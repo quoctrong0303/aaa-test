@@ -561,12 +561,18 @@ export function createEclipseVFX({ scene, palette }) {
     vN = normalize(mat3(modelMatrix) * normal); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
   const CORONA_FRAG = /* glsl */`uniform float uA, uR, uBurst;
     void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
+      if (r < uR - 0.04) discard;
       float n = fbm(vec2(a * 4.0, r * 3.0 - uTime * 3.0)), n2 = fbm2(vec2(a * 9.0 + 3.0, r * 5.0 - uTime * 5.0));
-      float reach = uR + (0.06 + 0.2 * uBurst) * (n * 0.7 + n2 * 0.5);
-      float f = smoothstep(reach, uR, r) * smoothstep(uR - 0.05, uR, r);
-      if (f < 0.01) discard;
-      vec3 col = mix(cCrimson * 1.1, mix(cOrange * 1.4, cGold * 1.7, f * f), smoothstep(0.0, 0.5, f)) * (0.6 + 0.7 * n2);
-      gl_FragColor = vec4(col * f * uA, 1.0); }`;
+      // the limb: a thin white-gold line on the moon's edge, a soft halo falling off outside it, and
+      // faint streamers swept round the disc (the reference's spiral corona), not tongues of flame
+      float d = r - uR;
+      float limb = exp(-abs(d) * 90.0);
+      float halo = exp(-max(d, 0.0) * (7.0 - 3.0 * uBurst)) * smoothstep(-0.02, 0.01, d);
+      float swirl = fbm(vec2(a * 3.0 + d * 14.0 - uTime * 1.2, d * 6.0));
+      float streak = smoothstep(0.45, 0.85, swirl) * exp(-max(d, 0.0) * 4.0) * step(0.0, d);
+      vec3 col = cHot * limb * 2.4 + mix(cOrange, cGold, exp(-max(d, 0.0) * 10.0)) * halo * (0.55 + 0.5 * n) + cGold * streak * 0.7;
+      float f = limb + halo + streak; if (f < 0.01) discard;
+      gl_FragColor = vec4(col * uA * smoothstep(1.0, 0.85, r), 1.0); }`;
 
   // A totality blade: a tapered cut lying across the arena, needle-sharp at both ends (half-width ~
   // sin(pi x)^0.55), a white-orange core at HDR and crimson flanks, drawn end to end in 70 ms. Under it a
