@@ -1721,19 +1721,19 @@ const DARK_FIRE_FRAG = `uniform sampler2D uTex; uniform float uTime, uCue; varyi
     float n = vn(q) * 0.65 + vn(q * 2.3 + 7.1) * 0.35;
     vec2 uv = vec2(0.5 + (vUv.x - 0.5) * 0.8 + (n - 0.5) * 0.22 * vUv.y, vUv.y + (n - 0.5) * 0.06);
     float f = texture2D(uTex, flip(clamp(uv, 0.0, 1.0), vF)).r;
-    f *= smoothstep(0.0, 0.14, vUv.y) * (0.75 + 0.5 * n);              // root fade + density breakup
+    f *= smoothstep(0.0, 0.32, vUv.y) * (0.75 + 0.5 * n);              // soft root (no hard base) + density breakup
     float a = smoothstep(0.04, 0.42, f) * vA;
     if (a < 0.01) discard;
     vec3 sheath = vec3(1.7, 0.62, 0.16), body = vec3(0.55, 0.03, 0.035), core = vec3(0.025, 0.006, 0.01);
     body = mix(body, vec3(1.3, 0.45, 0.08), uCue); core = mix(core, vec3(0.5, 0.12, 0.02), uCue * 0.8); sheath *= 1.0 + uCue;
-    vec3 col = mix(sheath, body, smoothstep(0.06, 0.3, f));
+    vec3 col = mix(sheath * smoothstep(0.15, 0.5, vUv.y), body, smoothstep(0.06, 0.3, f));
     col = mix(col, core, smoothstep(0.42, 0.9, f));
     gl_FragColor = vec4(col, a * 0.92); }`;
 const darkFire = (() => {
   const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2]); return g; };
   const dyn = (arr, k) => { const t = new THREE.InstancedBufferAttribute(arr, k); t.setUsage(THREE.DynamicDrawUsage); return t; };
   // anchored tongues
-  const K = 14;
+  const K = 28;
   const aP = new Float32Array(K * 3), aL = new Float32Array(K * 3), aS = new Float32Array(K * 4); // size w,h, phase, alpha
   const ag = quad(); ag.setAttribute('iP', dyn(aP, 3)); ag.setAttribute('iL', dyn(aL, 3)); ag.setAttribute('iS', dyn(aS, 4)); ag.instanceCount = K;
   const amat = new THREE.ShaderMaterial({
@@ -1763,7 +1763,7 @@ const darkFire = (() => {
       void main(){ vec2 d = (vUv - vec2(0.5, 0.3)) * vec2(1.0, 1.6); float r2 = dot(d, d);
         float core = exp(-r2 * 260.0), halo = exp(-r2 * 34.0) * 0.22;
         float flick = 0.75 + 0.25 * sin(vF * 3.1);
-        vec3 col = vec3(1.0, 0.78, 1.25) * core + vec3(0.42, 0.08, 0.9) * halo;
+        vec3 col = vec3(1.0, 0.72, 0.38) * core + vec3(0.8, 0.12, 0.04) * halo;   // red-gold, the skill palette
         gl_FragColor = vec4(col * vA * flick, 1.0); }`,
   });
   const embers = new THREE.Mesh(eg, emat); embers.frustumCulled = false; embers.renderOrder = 4; scene.add(embers);
@@ -1785,9 +1785,10 @@ const darkFire = (() => {
     const best = new Map();
     for (const [v, y] of cand) { const sec = Math.floor((Math.atan2(pos.getX(v), pos.getZ(v)) + Math.PI) / TAU * 28); const b = best.get(sec); if (!b || y < b[1]) best.set(sec, [v, y]); }
     const minY = Math.min(...[...best.values()].map(b => b[1]));
-    hem = [...best.values()].filter(b => b[1] < minY + 0.12).map(b => b[0]);
-    const sorted = [...hem].sort((a, b) => pos.getX(a) - pos.getX(b));
-    order = Array.from({ length: K }, (_, k) => sorted[Math.round(k / (K - 1) * (sorted.length - 1))]);
+    hem = [...best.values()].filter(b => b[1] < minY + 0.3).map(b => b[0]);
+    // one tongue per sector, going round the hem, so neighbours overlap into one continuous band of fire
+    const sorted = [...hem].sort((a, b) => Math.atan2(pos.getX(a), pos.getZ(a)) - Math.atan2(pos.getX(b), pos.getZ(b)));
+    order = Array.from({ length: K }, (_, k) => sorted[Math.floor(k / K * sorted.length)]);
   }
   const hemPoint = (v, out) => { skinned.getVertexPosition(v, out); return skinned.localToWorld(out); };
   function update(dt) {
@@ -1802,11 +1803,11 @@ const darkFire = (() => {
       order.forEach((v, k) => {
         hemPoint(v, tmp);
         const out = V(tmp.x - cen.x, 0, tmp.z - cen.z).normalize().multiplyScalar(0.02);
-        aP.set([tmp.x + out.x, tmp.y - 0.02, tmp.z + out.z], k * 3); aL.set([lean.x, 0, lean.z], k * 3);
+        aP.set([tmp.x + out.x, tmp.y + 0.005, tmp.z + out.z], k * 3); aL.set([lean.x, 0, lean.z], k * 3);
         // ends of the hem burn lower than its middle
-        const mid = 1 - Math.abs(k / (K - 1) - 0.5) * 1.1;
-        const h = (0.2 + 0.09 * mid) * (1 + 0.1 * Math.sin(simT * 7 + k * 2.3));
-        aS[k * 4] = h * 0.5; aS[k * 4 + 1] = h; aS[k * 4 + 3] = 0.95;
+        // low, wide, overlapping licks; each breathes on its own phase
+        const h = 0.17 * (1 + 0.18 * Math.sin(simT * 6.3 + k * 2.3) + 0.1 * Math.sin(simT * 11.7 + k * 0.9));
+        aS[k * 4] = h * 0.9; aS[k * 4 + 1] = h; aS[k * 4 + 3] = 0.95;
       });
       ag.attributes.iP.needsUpdate = ag.attributes.iL.needsUpdate = ag.attributes.iS.needsUpdate = true; anchored.visible = true;
       // embers tear off faster when the hem moves through the air

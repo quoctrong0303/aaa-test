@@ -571,9 +571,9 @@ export function createEclipseVFX({ scene, palette }) {
       float n2 = fbm2(vec2(u * 23.0 - uTime * 7.0 - uSeed, v * 5.0 + 3.0));
       float streak = (0.35 + smoothstep(0.25, 0.7, n)) * (0.65 + n2 * 0.7);
       float ends = smoothstep(0.0, 0.18, u - (n2 - 0.5) * 0.12) * smoothstep(1.0, 0.7, u + (n - 0.5) * 0.15);
-      float core = exp(-pow((v - 0.5) / 0.11, 2.0)) * smoothstep(0.45, 0.75, n2);
+      float core = exp(-pow((v - 0.5) / 0.1, 2.0)) * (0.55 + 0.45 * smoothstep(0.3, 0.7, n2));   // a continuous hot spine, as in the reference
       float body = smoothstep(0.0, 0.55, across) * streak;
-      vec3 col = mix(cBlood * 1.5, cCrimson * 1.6, across) * body + mix(cOrange * 1.7, cGold * 2.0, core * n) * core * streak;
+      vec3 col = mix(cBlood * 1.5, cCrimson * 1.6, across) * body + mix(cOrange * 1.1, cGold * 1.7, core * core) * core * (0.6 + 0.4 * streak);
       gl_FragColor = vec4(col * ends * uA * uBoost, 1.0); }`;
   function vortexRibbon({ center, dur, spin, tilt = [0, 0], boost = 1, phase = 0, ...shape }) {
     const U = { uA: { value: 0 }, uBoost: { value: boost }, uSeed: { value: rnd(0, 20) } };
@@ -688,19 +688,19 @@ export function createEclipseVFX({ scene, palette }) {
   // smoke rolled round the feet; embers pulled into the spin.
   api.crimsonVortex = ({ pos, radius, dur, perfect }) => {
     const boost = perfect ? 1.3 : 1, R = radius * (perfect ? 1.2 : 1);
-    vortexRibbon({ center: pos, dur, spin: 19, boost, r0: R * 0.42, r1: R * 0.95, y0: 0.08, y1: 0.78, turns: 1.05, w: 0.42, twist: 0.6, tilt: [0.12, -0.05] });
-    vortexRibbon({ center: pos, dur: dur * 0.98, spin: 17, boost: boost * 0.9, phase: 1.1, r0: R * 0.55, r1: R * 1.12, y0: 0.15, y1: 0.55, turns: 1.1, w: 0.34, twist: 0.25, tilt: [0.05, 0.08] });
+    vortexRibbon({ center: pos, dur, spin: 19, boost, r0: R * 0.42, r1: R * 0.95, y0: 0.08, y1: 0.78, turns: 1.05, w: 0.6, twist: 0.6, tilt: [0.12, -0.05] });
+    vortexRibbon({ center: pos, dur: dur * 0.98, spin: 17, boost: boost * 0.45, phase: 1.1, r0: R * 0.55, r1: R * 1.12, y0: 0.15, y1: 0.55, turns: 1.1, w: 0.2, twist: 0.25, tilt: [0.05, 0.08] });
     mistRing({ center: pos, r: R * 1.2, dur: dur + 0.6, rot: -3.5, r0: 0.18 });
-    groundRing({ center: pos, r1: R * 1.05, dur: dur * 0.8, width: 0.35, col: C.crimson_core, heat: 0.25 });
-    light({ pos: V(pos.x, 0.45, pos.z), intensity: perfect ? 8 : 6, dist: 3, dur: dur + 0.25, atk: 0.08, follow: (lp, u) => { const a = u * 40; lp.set(pos.x + Math.sin(a) * R * 0.5, 0.45, pos.z + Math.cos(a) * R * 0.5); } });
+    // (no floor ring: in the reference the floor only takes the band's red light)
+    light({ pos: V(pos.x, 0.45, pos.z), color: C.crimson_core, intensity: perfect ? 9 : 7, dist: 3.4, dur: dur + 0.25, atk: 0.08, follow: (lp, u) => { const a = u * 40; lp.set(pos.x + Math.sin(a) * R * 0.5, 0.45, pos.z + Math.cos(a) * R * 0.5); } });
     const att = V(pos.x, 0.42, pos.z);
-    for (let k = 0; k < (perfect ? 90 : 65); k++) setTimeoutGame(rnd(0, dur * 0.85), () => {
+    for (let k = 0; k < (perfect ? 45 : 32); k++) setTimeoutGame(rnd(0, dur * 0.85), () => {
       const a = rnd(0, TAU), r = R * rnd(0.85, 1.25), p = V(pos.x + Math.sin(a) * r, rnd(0.08, 0.8), pos.z + Math.cos(a) * r);
-      ember(p, V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(2.5, 4.5)), { life: rnd(0.4, 0.75), size: rnd(0.011, 0.018), heat: rnd(0.6, 1), g: 0, drag: 0.3, att, swirl: 11, pull: 10 });
+      ember(p, V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(2.5, 4.5)), { life: rnd(0.4, 0.75), size: rnd(0.011, 0.018), heat: rnd(0.3, 0.5), g: 0, drag: 0.3, att, swirl: 11, pull: 10 });
     });
     for (let k = 0; k < (perfect ? 420 : 340); k++) setTimeoutGame(rnd(0.05, dur), () => {
       const a = rnd(0, TAU), r = R * rnd(0.6, 1.2), p = V(pos.x + Math.sin(a) * r, rnd(0.05, 0.7), pos.z + Math.cos(a) * r);
-      api.dust(p, V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(1, 2.4)).add(V(Math.sin(a), 0, Math.cos(a)).multiplyScalar(rnd(0.2, 0.8))), { n: 2, spread: 0.3 }); });
+      api.dust(p, V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(1, 2.4)).add(V(Math.sin(a), 0, Math.cos(a)).multiplyScalar(rnd(0.2, 0.8))), { n: 2, spread: 0.3, heat: [0.1, 0.28], size: [0.009, 0.016] }); });
     for (let k = 0; k < 22; k++) setTimeoutGame(rnd(0, dur * 0.7), () => { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
       darkSmoke(V(pos.x, 0.06, pos.z).addScaledVector(d, R * rnd(0.4, 0.9)), V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(1.2, 2)), { life: rnd(0.9, 1.4), size: rnd(0.35, 0.55), alpha: 0.78, rise: 0.15, att, swirl: 5, drag: 1.2 }); });
   };
@@ -837,9 +837,9 @@ export function createEclipseVFX({ scene, palette }) {
   };
 
   // Hit flare at a struck point: a quick star of sparks and a dark puff (the blade's sparks off a body).
-  api.dust = (p, v, { n = 1, spread = 0.4, life = [0.5, 1.1] } = {}) => {
+  api.dust = (p, v, { n = 1, spread = 0.4, life = [0.5, 1.1], heat = [0.26, 0.42], size = [0.007, 0.012] } = {}) => {
     for (let k = 0; k < n; k++) ember(p, V(v.x + rnd(-spread, spread), v.y + rnd(-spread * 0.5, spread), v.z + rnd(-spread, spread)),
-      { life: rnd(life[0], life[1]), size: rnd(0.007, 0.012), heat: rnd(0.26, 0.42), g: rnd(-0.3, 0.4), drag: 2.2, alpha: 1 });
+      { life: rnd(life[0], life[1]), size: rnd(size[0], size[1]), heat: rnd(heat[0], heat[1]), g: rnd(-0.3, 0.4), drag: 2.2, alpha: 1 });
   };
   api.hitSpark = ({ p, dir, strength = 1 }) => {
     const n = Math.round(20 * strength);
