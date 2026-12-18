@@ -383,7 +383,7 @@ export function createEclipseVFX({ scene, palette }) {
       if (d < -0.2 || d > 1.0) discard;
       float front = exp(-max(d, 0.0) * 8.0) * smoothstep(-0.2, 0.0, d) * smoothstep(0.25, 0.6, n + an * 0.4);
       float wake = smoothstep(1.0, 0.1, d) * smoothstep(0.3, 0.8, n);
-      vec3 col = uC * wake * 0.6 + mix(uC * 1.3, cHot * 1.6, uHeat * front * front) * front * (0.7 + n);
+      vec3 col = uC * wake * 0.3 + mix(uC * 1.3, cHot * 1.6, uHeat * front * front) * front * (0.7 + n);
       gl_FragColor = vec4(col * uA, 1.0); }`;
   function groundRing({ center, r1, dur, width = 0.25, col = C.eclipse_gold_hot, heat = 0.6, delay = 0, y = 0.012 }) {
     const size = r1 * 2.5;
@@ -726,9 +726,8 @@ export function createEclipseVFX({ scene, palette }) {
     }
     light({ pos: V(c.x, 0.6, c.z), color: C.eclipse_gold_hot, intensity: totality ? 3.5 : 3, dist: 3, dur: 0.9, atk: 0.015 });
     // concentric crimson rings rolling out across the arena
-    for (let k = 0; k < 3; k++) groundRing({ center: c, r1: radius * (1.05 + k * 0.42) * sc, dur: 1.3 + k * 0.15, width: 0.12, col: C.crimson_core, heat: 0.12, delay: 0.04 * k });
-    groundRing({ center: c, r1: radius * sc, dur: 0.6, width: 0.3, col: C.eclipse_gold_hot, heat: 0.25 });
-    groundRing({ center: c, r1: radius * 1.2 * sc, dur: 0.85, width: 0.4, col: C.crimson_core, heat: 0.15, delay: 0.08 });
+    for (let k = 0; k < 3; k++) groundRing({ center: c, r1: radius * (1.05 + k * 0.42) * sc, dur: 1.3 + k * 0.15, width: 0.07, col: C.crimson_core, heat: 0.12, delay: 0.04 * k });
+    groundRing({ center: c, r1: radius * 0.7 * sc, dur: 0.7, width: 0.12, col: C.eclipse_orange, heat: 0.3, delay: 0.02 });
     moltenCracks({ center: c, radius: totality ? radius * 0.6 : radius * 0.42, dur: 2.2, hold: 0.3 });
     for (let k = 0; k < 150; k++) { const a = rnd(0, TAU), b = rnd(0.05, 0.9), s = rnd(2, 6.5);
       ember(V(c.x, 0.4, c.z), V(Math.cos(a) * Math.cos(b) * s, Math.sin(b) * s, Math.sin(a) * Math.cos(b) * s), { life: rnd(0.5, 1.4), size: rnd(0.012, 0.022), heat: rnd(0.7, 1), g: 3, drag: 1.1 }); }
