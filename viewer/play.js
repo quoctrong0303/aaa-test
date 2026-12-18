@@ -210,24 +210,44 @@ const END = 8.4;
 // ---------------------------------------------------------------- IK
 const _a = V(), _b = V(), _c = V(), _t = V(), _p = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const ac = V(), ab = V(), at = V(), ba = V(), bc = V(), ax0 = V(), ax1 = V();
-// analytic two-bone IK (law of cosines), bend plane chosen by a pole point
+// analytic two-bone IK (law of cosines), bend plane chosen by a pole point. Solved in absolute terms
+// every frame from the rest pose: the middle joint's target position E is placed by the law of cosines in
+// the plane of (root, target, pole), then each bone is turned by the shortest arc from its rest direction
+// onto its new direction. Nothing depends on the previous frame, and E, and so every rotation, varies
+// continuously with the target and the pole: no knee or elbow flips, no roll pops along the limb.
+const _E = V(), _d0 = V(), _d1 = V(), _pp = V(), _prevPerp = new Map();
+function aimBone(bone, from, to) {
+  _d0.copy(from).normalize(); _d1.copy(to).normalize();
+  const qW = _q.setFromUnitVectors(_d0, _d1);
+  const pW = bone.parent.getWorldQuaternion(_q2);
+  bone.quaternion.premultiply(pW).premultiply(qW).premultiply(pW.invert());
+  bone.updateMatrixWorld(true);
+}
 function twoBone(A, B, C, target, pole) {
   A.getWorldPosition(_a); B.getWorldPosition(_b); C.getWorldPosition(_c);
-  const lab = _b.distanceTo(_a), lcb = _c.distanceTo(_b), eps = 1e-4;
-  const lat = clamp(target.distanceTo(_a), eps, lab + lcb - eps);
-  ac.subVectors(_c, _a).normalize(); ab.subVectors(_b, _a).normalize(); at.subVectors(target, _a).normalize();
-  ba.subVectors(_a, _b).normalize(); bc.subVectors(_c, _b).normalize();
-  const ac_ab0 = Math.acos(clamp(ac.dot(ab), -1, 1)), ba_bc0 = Math.acos(clamp(ba.dot(bc), -1, 1)), ac_at0 = Math.acos(clamp(ac.dot(at), -1, 1));
-  const ac_ab1 = Math.acos(clamp((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat), -1, 1));
-  const ba_bc1 = Math.acos(clamp((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb), -1, 1));
-  ax0.crossVectors(ac, _p.subVectors(pole, _a)).normalize(); ax1.crossVectors(ac, at);
-  const aG = A.getWorldQuaternion(new THREE.Quaternion()).invert(), bG = B.getWorldQuaternion(new THREE.Quaternion()).invert();
-  const r0 = new THREE.Quaternion().setFromAxisAngle(ax0.clone().applyQuaternion(aG), ac_ab1 - ac_ab0);
-  const r1 = new THREE.Quaternion().setFromAxisAngle(ax0.clone().applyQuaternion(bG), ba_bc1 - ba_bc0);
-  A.quaternion.multiply(r0);
-  if (ax1.lengthSq() > 1e-10) { ax1.normalize(); A.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(ax1.applyQuaternion(aG), ac_at0)); }
-  B.quaternion.multiply(r1);
-  A.updateMatrixWorld(true);
+  const lab = _b.distanceTo(_a), lcb = _c.distanceTo(_b);
+  // soft IK: near full extension the joint angle is infinitely sensitive to reach (d(angle)/d(dist) ~
+  // 1/sin), which snaps a knee straight in one frame. Past L - s the reach eases in exponentially
+  // (s = 8% of the limb), so the limb approaches straight asymptotically and never pops.
+  const L = lab + lcb, soft = L * 0.08, da = L - soft;
+  let lat = target.distanceTo(_a);
+  if (lat > da) lat = da + soft * (1 - Math.exp(-(lat - da) / soft));
+  lat = Math.max(lat, Math.abs(lab - lcb) + 1e-3);
+  at.subVectors(target, _a).normalize();
+  // the bend plane: the pole's offset from the root->target line (kept from last frame if degenerate)
+  // As the pole nears the root->target line its offset shrinks and its direction spins; there the
+  // bend plane leans on last frame's instead (weight by how well defined the new one is).
+  _pp.subVectors(pole, _a); const pl = Math.max(_pp.length(), 1e-6); _pp.addScaledVector(at, -_pp.dot(at));
+  const prev = _prevPerp.get(A), wDef = smooth01((_pp.length() / pl - 0.05) / 0.3);
+  if (prev) { const pr = prev.clone().addScaledVector(at, -prev.dot(at));
+    if (pr.lengthSq() > 1e-8) { pr.normalize(); if (_pp.lengthSq() > 1e-10) _pp.normalize(); _pp.multiplyScalar(wDef).addScaledVector(pr, 1 - wDef); } }
+  if (_pp.lengthSq() < 1e-8) _pp.set(0, 0, 1).addScaledVector(at, -at.z);
+  _pp.normalize(); if (prev) prev.copy(_pp); else _prevPerp.set(A, _pp.clone());
+  const cosA = clamp((lab * lab + lat * lat - lcb * lcb) / (2 * lab * lat), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  _E.copy(_a).addScaledVector(at, lab * cosA).addScaledVector(_pp, lab * sinA);
+  aimBone(A, ab.subVectors(_b, _a), bc.subVectors(_E, _a));
+  B.getWorldPosition(_b); C.getWorldPosition(_c);
+  aimBone(B, ab.subVectors(_c, _b), bc.copy(_a).addScaledVector(at, lat).sub(_b));
 }
 // sword in the left hand: blade runs down the hand's -Y, its edge faces +X (from the mesh)
 const SW_ROOT = V(0.0, -0.06, 0), SW_TIP = V(0.0, -0.44, 0), D0 = V(0, -1, 0), E0 = V(1, 0, 0);
@@ -1307,8 +1327,8 @@ function skillEvents(s) {
       sfx('cut'); sfx('shatter', 0.9);
       impactFrame(s.totality ? HOTC : GOLD, 2, true); shockwave(V(ch.pos.x, 0.4, ch.pos.z), 0.6, 0.8, 1.3); grade.uniforms.uAb.value = 1.6;
       flashLight(V(ch.pos.x, 0.8, ch.pos.z), 0xffc070, 5, 0.35, 7); feel(SKC[3].feedback); s.detT = 0;
-      post.flash = s.totality ? 0.75 : 0.55;
-      if (s.totality) { flash(0.22); cue('totality'); }
+      post.flash = s.totality ? 0.6 : 0.5;
+      if (s.totality) { flash(0.08); cue('totality'); }
       detonateHit(s, R, 0); }]);
     E.push([at(2, 0.4), () => detonateHit(s, R, 1)]);
     E.push([at(2, 1.0), () => { if (s.totality) cds[3] = Math.max(0, cds[3] - TOTAL.cooldown_refund_sec); }]);
@@ -1407,7 +1427,7 @@ function startSwing(side, to, dur, H, moving) { const f = feet[side]; f.sw = { f
 function updateGait(dt, v) {
   if (v > 0.1) {
     gait.run = smooth01((v - 1.25) / 0.75);
-    gait.f = 1.5 + 0.95 * v;               // steps per second: 2.45 walking at 1 m/s, 3.7 running at 2.3 m/s
+    gait.f = 2.3 + 1.2 * v;                // steps per second: 3.5 walking at 1 m/s, 5.1 running at 2.3 m/s (short chibi legs take quick steps: step length ~1.2-1.9 x leg)
     gait.sf = gait.f / 2;                  // strides per second
     gait.D = lerp(0.62, 0.36, gait.run);   // duty factor: >0.5 double support (walk), <0.5 flight (run)
     if (!gait.moving) {
@@ -1513,7 +1533,7 @@ function skillPose(dt) {
 const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 const TUCK_LS = V(0.1, 0.17, 0.0), TUCK_RS = V(-0.1, 0.13, 0.07);
 const cape = [{ a: 0, v: 0, s: 0, sv: 0 }, { a: 0, v: 0, s: 0, sv: 0 }, { a: 0, v: 0, s: 0, sv: 0 }];
-const prevRoot = V(), rootVel = V(); let prevTipR = null;
+const prevRoot = V(), rootVel = V(), edgeS = V(1, 0, 0); let prevTipR = null;
 function applyPose(P, dt) {
   const B = rig.bones;
   for (const b of Object.values(B)) { b.position.copy(b.userData.rest); b.quaternion.identity(); }
@@ -1562,17 +1582,21 @@ function applyPose(P, dt) {
     const hs = sprHand.step(P.hand, dt), ds = sprDir.step(P.dir, dt);
     const hand = toW(hs), dirR = V(...ds).normalize(), dir = dirR.clone().transformDirection(rootM);
     const sh = B.upperarm_L.getWorldPosition(V());
-    twoBone(B.upperarm_L, B.forearm_L, B.hand_L, hand, sh.clone().add(V(0.35, -0.3, -0.3).transformDirection(rootM).multiplyScalar(0.4)));
+    twoBone(B.upperarm_L, B.forearm_L, B.hand_L, hand, sh.clone().add(V(1, -0.25, -0.45).transformDirection(rootM).multiplyScalar(0.4)));
     const tipR = V(...hs).addScaledVector(dirR, 0.4);
-    let edgeR = V(1, 0, 0);
-    if (prevTipR && dt > 0) { const vel = tipR.clone().sub(prevTipR); const sp = clamp(vel.length() / dt / 2, 0, 1); if (vel.lengthSq() > 1e-10) edgeR.lerp(vel.normalize(), sp); }
-    if (dt > 0) prevTipR = tipR;
+    // the edge leads a fast cut; it turns toward the tip's motion only as fast as a wrist can (k = 14/s),
+    // and never flips over: a reversing blade keeps its edge and leads with the back instead
+    const want = V(1, 0, 0);
+    if (prevTipR && dt > 0) { const vel = tipR.clone().sub(prevTipR); const sp = smooth01((vel.length() / dt - 0.6) / 2.2);
+      if (vel.lengthSq() > 1e-10) { vel.normalize(); if (vel.dot(edgeS) < 0) vel.negate(); want.lerp(vel, sp); } }
+    if (dt > 0) { prevTipR = tipR; edgeS.lerp(want, 1 - Math.exp(-14 * dt)).normalize(); }
+    const edgeR = edgeS.clone();
     orientHand(B.hand_L, dir, edgeR.transformDirection(rootM));
   }
   {
     const hr = sprHandR.step(P.handR, dt), hand = toW(hr);
     const sh = B.upperarm_R.getWorldPosition(V());
-    twoBone(B.upperarm_R, B.forearm_R, B.hand_R, hand, sh.clone().add(V(-0.35, -0.3, -0.25).transformDirection(rootM).multiplyScalar(0.4)));
+    twoBone(B.upperarm_R, B.forearm_R, B.hand_R, hand, sh.clone().add(V(-1, -0.25, -0.4).transformDirection(rootM).multiplyScalar(0.4)));
   }
   // cape: a damped spring chain driven by the body's velocity, fall speed and spin
   const rp = B.root.getWorldPosition(V());
@@ -1596,6 +1620,24 @@ function applyPose(P, dt) {
     if (w >= 1) blend = null;
   }
   rig.model.updateMatrixWorld(true);
+  popGuard(dt);
+}
+// Pop guard: a limb bone may not turn faster than ~40 degrees a frame (2400 deg/s, past the fastest
+// cut). Any rare solver discontinuity is spread over a few frames instead of snapping; ordinary motion
+// never reaches the limit. Parents first, so a corrected arm carries its hand.
+const POP_BONES = ['upperarm_L', 'forearm_L', 'hand_L', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'neck', 'head'];
+const popPrev = new Map(), _pq = new THREE.Quaternion(), _pq2 = new THREE.Quaternion();
+function popGuard(dt) {
+  if (!(dt > 0)) return;
+  const MAX = 40 * Math.PI / 180 * Math.min(2, dt * 60);
+  for (const n of POP_BONES) {
+    const b = rig.bones[n]; if (!b) continue;
+    const wq = b.getWorldQuaternion(_pq), prev = popPrev.get(n);
+    if (prev) { const ang = prev.angleTo(wq);
+      if (ang > MAX) { const lim = prev.clone().slerp(wq, MAX / ang);
+        b.quaternion.copy(b.parent.getWorldQuaternion(_pq2).invert().multiply(lim)); b.updateMatrixWorld(true); wq.copy(lim); } }
+    if (prev) prev.copy(wq); else popPrev.set(n, wq.clone());
+  }
 }
 
 // ---------------------------------------------------------------- footprints
