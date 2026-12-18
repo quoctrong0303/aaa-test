@@ -16,7 +16,10 @@ Rồi mở http://localhost:5173/.
 
 - `index.html`: xem 360° thanh bảo đao và Đao Phủ, mở được file `.glb` của bạn.
 - `combo.html`: combo chiêu dựng sẵn.
-- `play.html`: sân thử chiêu. WASD di chuyển, Shift chạy, Space nhảy, J đánh thường, phím 1–4 tung chiêu.
+- `play.html`: sân thử chiêu. WASD di chuyển, Shift chạy, Space nhảy, J/click mở combo "Nhịp Nhật Thực", phím 1–4 tung riêng từng chiêu, T chậm ¼.
+  - Combo 1→2→3→4: bấm J khi viền đao loé vàng (đúng nhịp, có đệm 0,12 s) để nối chiêu. Đúng nhịp: bớt 40% thời gian vung, hiệu ứng mạnh hơn và đặt 1 dấu Án Tử (tối đa 3).
+  - Chiêu 4 ở cuối chuỗi đúng nhịp, hoặc trúng mục tiêu đủ 3 dấu, thành Nhật Thực Toàn Phần: +65% sát thương, hồi chiêu −2 s.
+  - Thông số chiêu nằm ở `viewer/skills_config.json` (theo bộ `docs/executioner-vfx/`); khoảng cách trong spec nhân `world_scale` 0,5 cho vừa nhân vật chibi. Hiệu ứng nằm ở `viewer/vfx-eclipse.js`.
 
 ## Thư mục
 

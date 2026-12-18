@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#07090b;--ink:#ece7dc;--dim:#9aa1aa;--bronze:#c08a4a;--gold:#e9c27a;--teal:#43d6c4;--line:#2a3038;--glass:rgba(12,15,19,.72)}
+:root{color-scheme:dark;--bg:#07090b;--ink:#ece7dc;--dim:#9aa1aa;--bronze:#c08a4a;--gold:#ffb347;--teal:#ff5e00;--crimson:#b81d24;--ember:#ff5e00;--bone:#fff3d6;--line:#2a3038;--glass:rgba(12,15,19,.72)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
@@ -54,7 +54,31 @@ button[aria-pressed=true]{background:rgba(192,138,74,.9);color:#15110b;border-co
 .slot svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px #e9c27a44)}
 .slot .k{position:absolute;right:5px;bottom:3px;font:700 10px/1 'JetBrains Mono',monospace;color:#cfc6b4;opacity:.8}
 .slot .cd{position:absolute;inset:0;background:conic-gradient(rgba(5,7,9,.78) calc(var(--cd,0)*1turn),transparent 0);pointer-events:none}
-.slot.next{border-color:var(--teal);color:#bff6ee;box-shadow:0 0 0 1px #43d6c466,0 0 18px #43d6c455}
+.slot.next{border-color:var(--crimson);color:#ffd2b0;box-shadow:0 0 0 1px #b81d2488,0 0 18px #b81d2455}
+.slot.cue,#atk.cue{border-color:var(--gold);color:var(--bone);box-shadow:0 0 0 1px #ffb347aa,0 0 22px #ffb34799,inset 0 0 18px #ff5e0055}
+.slot.cue::after,#atk.cue::after{content:"";position:absolute;inset:-1px;border-radius:12px;border:2px solid #ffb347;animation:cuering .32s ease-out infinite;pointer-events:none}
+@keyframes cuering{from{opacity:.9;transform:scale(.92)}to{opacity:0;transform:scale(1.12)}}
+#chain i.broke{border-color:#b81d24;background:#3a0a0e;box-shadow:none}
+#skill.perfect .name{color:var(--bone);text-shadow:0 0 18px #ff5e0088,0 2px 24px #000a}
+#skill.perfect .rule{background:linear-gradient(90deg,var(--gold),transparent)}
+#tags{position:fixed;inset:0;pointer-events:none;z-index:2}
+.dtag{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:4px;transition:opacity .2s}
+.dtag .pips{display:flex;gap:5px}
+.dtag .pips i{width:9px;height:9px;transform:rotate(45deg);border:1px solid #b81d24cc;background:#120a0ecc}
+.dtag .pips i.on{background:radial-gradient(circle,#ffb347 0 30%,#b81d24 70%);border-color:#ffb347;box-shadow:0 0 8px #ff5e00aa}
+.dtag.full .pips i.on{animation:pip .5s ease-in-out infinite alternate}
+@keyframes pip{to{box-shadow:0 0 14px #ffb347;background:radial-gradient(circle,#fff3d6 0 30%,#ff5e00 75%)}}
+.dtag .st{font:800 9px/1 Manrope,sans-serif;letter-spacing:.24em;color:#ffcf9a;text-shadow:0 1px 6px #000}
+.dmg{position:absolute;transform:translate(-50%,-50%);font:800 14px/1 Manrope,sans-serif;color:#f4ece0;text-shadow:0 2px 8px #000c,0 0 2px #000;white-space:nowrap}
+.dmg.perfect{color:#ffb347;font-size:17px}
+.dmg.total{color:#fff3d6;font-size:24px;text-shadow:0 0 18px #ff5e00,0 2px 10px #000}
+.dmg.mark{color:#ff5e00;font-size:13px;letter-spacing:.2em}
+#cue{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%) scale(.94);z-index:3;pointer-events:none;opacity:0;font:700 13px/1 Manrope,sans-serif;letter-spacing:.5em;padding-left:.5em;color:var(--bone);transition:opacity .15s,transform .25s cubic-bezier(.2,.8,.2,1);text-shadow:0 2px 14px #000}
+#cue.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#cue.perfect{color:#ffb347;text-shadow:0 0 16px #ff5e0099,0 2px 14px #000}
+#cue.miss,#cue.late{color:#e0606a}
+#cue.cooldown{color:#9aa1aa}
+#cue.totality{font:400 clamp(26px,4vw,46px)/1 Marcellus,serif;letter-spacing:.24em;color:#fff3d6;text-shadow:0 0 30px #ff5e00,0 0 4px #ffb347,0 3px 20px #000}
 .slot.fire{animation:fire .3s ease-out}
 @keyframes fire{0%{box-shadow:0 0 0 2px #fff,0 0 30px #e9c27a}100%{box-shadow:none}}
 .slot .lbl{position:absolute;left:0;right:0;top:-22px;font:700 10px/1 Manrope;letter-spacing:.18em;color:var(--dim);text-align:center;opacity:0;transition:opacity .15s;white-space:nowrap}
@@ -102,7 +126,7 @@ kbd{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid #4a4236
 <div class="top">
   <div class="brand">ECLIPSE<small>SÂN THỬ CHIÊU · ĐAO PHỦ</small></div>
   <button id="sound" aria-pressed="true" title="Âm thanh">♪ <span>Âm thanh</span></button>
-  <button id="slow" aria-pressed="false" title="Chậm ½ (phím T)">◔ <span>Chậm ½</span></button>
+  <button id="slow" aria-pressed="false" title="Chậm ¼ (phím T)">◔ <span>Chậm ¼</span></button>
   <button id="bones" aria-pressed="false" title="Hiện khung xương (phím B)">⌖ <span>Khung xương</span></button>
   <button id="help" title="Điều khiển (phím H)">?</button>
   <a class="btnlink" href="index.html">← <span>360°</span></a>
@@ -116,13 +140,13 @@ kbd{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid #4a4236
   <div id="slots">
     <button class="slot" data-skill="0" aria-label="Nguyệt Trảm (phím 1)"><span class="lbl">NGUYỆT TRẢM</span>
       <svg viewBox="0 0 40 40"><path d="M27 7.5a13 13 0 1 0 0 25a10.5 10.5 0 1 1 0-25z"/><path d="M8 33l5-5" opacity=".6"/></svg><span class="cd"></span><span class="k">1</span></button>
-    <button class="slot" data-skill="1" aria-label="Toàn Phong (phím 2)"><span class="lbl">TOÀN PHONG</span>
+    <button class="slot" data-skill="1" aria-label="Huyết Toàn (phím 2)"><span class="lbl">HUYẾT TOÀN</span>
       <svg viewBox="0 0 40 40"><path d="M20 20m-3 0a3 3 0 1 1 6 0a6.5 6.5 0 1 1-13 0a10 10 0 1 1 20 0a13.5 13.5 0 0 1-13.5 13.5"/></svg><span class="cd"></span><span class="k">2</span></button>
-    <button class="slot" data-skill="2" aria-label="Thiên Lạc (phím 3)"><span class="lbl">THIÊN LẠC</span>
+    <button class="slot" data-skill="2" aria-label="Phán Quyết Trầm Trọng (phím 3)"><span class="lbl">PHÁN QUYẾT</span>
       <svg viewBox="0 0 40 40"><path d="M20 5v22M16 9l4-4 4 4M17 13h6"/><path d="M8 33h24M11 29l-3-3M29 29l3-3M20 30v4" opacity=".7"/></svg><span class="cd"></span><span class="k">3</span></button>
-    <button class="slot" data-skill="3" aria-label="Nhật Thực (phím 4)"><span class="lbl">NHẬT THỰC</span>
+    <button class="slot" data-skill="3" aria-label="Nhật Thực Đoạn Hồn (phím 4)"><span class="lbl">NHẬT THỰC</span>
       <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="7.5" fill="#0a0c0f"/><path d="M20 6v4M20 30v4M6 20h4M30 20h4M10 10l2.8 2.8M27.2 27.2L30 30M30 10l-2.8 2.8M12.8 27.2L10 30"/><circle cx="25.3" cy="14.7" r="1.4" fill="currentColor"/></svg><span class="cd"></span><span class="k">4</span></button>
-    <button class="slot" id="atk" aria-label="Đòn liên hoàn (phím J)" style="color:#bff6ee"><span class="lbl">LIÊN HOÀN</span>
+    <button class="slot" id="atk" aria-label="Đòn liên hoàn (phím J)" style="color:#ffd9a0"><span class="lbl">LIÊN HOÀN</span>
       <svg viewBox="0 0 40 40"><path d="M9 31L28 12M24 10l6-2-2 6M11 25l4 4M7 33l3-3"/></svg><span class="cd"></span><span class="k">J</span></button>
     <button class="slot" id="jump" aria-label="Nhảy"><svg viewBox="0 0 40 40"><path d="M20 30V10M13 17l7-7 7 7M12 33h16"/></svg></button>
   </div>
@@ -138,10 +162,10 @@ kbd{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid #4a4236
     <dl>
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Đi (theo hướng máy quay) · giữ <kbd>Shift</kbd> để chạy</dd>
       <dt><kbd>Space</kbd></dt><dd>Nhảy</dd>
-      <dt><kbd>J</kbd> / click</dt><dd>Đòn liên hoàn: bấm tiếp đúng nhịp để nối 4 chiêu</dd>
-      <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Tung riêng từng chiêu (chiêu 4 hồi 6 giây)</dd>
+      <dt><kbd>J</kbd> / click</dt><dd>Nhịp Nhật Thực: bấm tiếp khi viền đao loé vàng để nối 1→2→3→4. Đúng nhịp: ra đòn nhanh hơn, hiệu ứng mạnh hơn, đặt 1 dấu Án Tử (tối đa 3)</dd>
+      <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Tung riêng từng chiêu (chiêu 4 hồi 8 giây). Chiêu 4 cuối chuỗi đúng nhịp, hoặc trúng mục tiêu đủ 3 dấu, kích hoạt <b>Nhật Thực Toàn Phần</b>: +65% sát thương, hồi chiêu −2 giây</dd>
       <dt>Kéo chuột · cuộn</dt><dd>Xoay và thu phóng máy quay</dd>
-      <dt><kbd>T</kbd> · <kbd>B</kbd></dt><dd>Chậm ½ · hiện khung xương để xem chuyển động</dd>
+      <dt><kbd>T</kbd> · <kbd>B</kbd></dt><dd>Chậm ¼ (mọi hiệu ứng, rung máy và khựng đòn chậm theo) · hiện khung xương</dd>
     </dl>
     <button id="go" disabled>Đang tải nhân vật…</button>
     <div class="note">Trên điện thoại: cần gạt bên trái để đi, nút bên phải để đánh.</div>

@@ -1,0 +1,224 @@
+{
+  "character": {
+    "id": "executioner_eclipse",
+    "name_vi": "Đao Phủ",
+    "name_en": "Executioner",
+    "project": "ECLIPSE",
+    "archetype": "Heavy-Rhythm Melee Finisher (Chibi Dark Fantasy)",
+    "controls": {
+      "combo_chain_key": [
+        "KeyJ",
+        "MouseLeft"
+      ],
+      "direct_skill_keys": [
+        "Digit1",
+        "Digit2",
+        "Digit3",
+        "Digit4"
+      ],
+      "movement": [
+        "KeyW",
+        "KeyA",
+        "KeyS",
+        "KeyD"
+      ],
+      "sprint": "ShiftLeft",
+      "jump": "Space",
+      "slow_mo_debug": "KeyT",
+      "skeleton_debug": "KeyB"
+    }
+  },
+  "color_palette": {
+    "crimson_core": "#B81D24",
+    "blood_dark": "#5A0A10",
+    "shadow_void": "#120A0E",
+    "eclipse_gold_hot": "#FFB347",
+    "eclipse_orange": "#FF5E00",
+    "ember_white_core": "#FFF3D6",
+    "arena_contrast_cyan": "#2DE2E6"
+  },
+  "rhythm_combo_system": {
+    "name": "Eclipse Rhythm Chain (Nhịp Nhật Thực)",
+    "max_eclipse_marks": 3,
+    "mark_duration_sec": 6.0,
+    "perfect_rhythm_bonuses": {
+      "windup_reduction_ratio": 0.4,
+      "vfx_scale_multiplier": 1.2,
+      "vfx_emissive_boost": 1.5,
+      "cue_visual": "Molten gold flash on weapon edge & cloak trim during rhythm window"
+    },
+    "chain_order": [
+      "skill_1",
+      "skill_2",
+      "skill_3",
+      "skill_4"
+    ],
+    "eclipse_totality_trigger": {
+      "required_marks": 3,
+      "triggered_by": "skill_4",
+      "bonus_damage_multiplier": 1.65,
+      "cooldown_refund_sec": 2.0,
+      "vfx_upgrade": "Adds crisscrossing full-arena crimson execution slash beams & brief darkening vignette"
+    }
+  },
+  "skills": [
+    {
+      "id": "skill_1",
+      "slot": 1,
+      "name_vi": "Nguyệt Trảm",
+      "name_en": "Crescent Cleave",
+      "role": "Opener / Mark Applier",
+      "icon_motif": "Crescent Moon",
+      "concept_image": "assets/skill1_crescent_cleave.png",
+      "cooldown_sec": 0.0,
+      "timing_sec": {
+        "windup": 0.18,
+        "active": 0.14,
+        "recovery": 0.36,
+        "rhythm_window_start": 0.32,
+        "rhythm_window_end": 0.56
+      },
+      "hitbox": {
+        "shape": "cone",
+        "radius": 3.2,
+        "angle_deg": 180,
+        "hits": 1
+      },
+      "combo_effect": {
+        "applies_marks": 1,
+        "on_perfect_chain": "Wider 210 deg arc + brighter molten gold leading edge"
+      },
+      "feedback": {
+        "hitstop_ms": 35,
+        "camera_shake_intensity": 0.18,
+        "camera_shake_duration_sec": 0.12
+      },
+      "vfx_layers": [
+        "Curved ribbon/arc mesh (180-210 deg) with UV-scrolling noise shader",
+        "Additive molten-gold leading edge (#FFB347 -> #FFF3D6)",
+        "Dark shadow smoke trail (#120A0E) trailing inner arc",
+        "12-20 directional ember sparks following swing tangent"
+      ]
+    },
+    {
+      "id": "skill_2",
+      "slot": 2,
+      "name_vi": "Huyết Toàn",
+      "name_en": "Crimson Vortex",
+      "role": "Pull / Gap-Closer / Multi-Hit",
+      "icon_motif": "Spiral Vortex",
+      "concept_image": "assets/skill2_crimson_vortex.png",
+      "cooldown_sec": 0.0,
+      "timing_sec": {
+        "windup": 0.16,
+        "active": 0.42,
+        "recovery": 0.34,
+        "rhythm_window_start": 0.58,
+        "rhythm_window_end": 0.84
+      },
+      "hitbox": {
+        "shape": "circle",
+        "radius": 3.5,
+        "hits": 3,
+        "pull_force_inward": 4.5
+      },
+      "combo_effect": {
+        "applies_marks": 1,
+        "on_perfect_chain": "+25% pull radius (4.4m), pulls all marked enemies tightly to center"
+      },
+      "feedback": {
+        "hitstop_ms": 20,
+        "camera_shake_intensity": 0.15,
+        "camera_shake_duration_sec": 0.35
+      },
+      "vfx_layers": [
+        "2-3 layered toroidal/cylindrical slash ribbons rotating at high angular velocity",
+        "Counter-rotating dark mist ring hugging the hexagonal floor",
+        "Inward-spiraling ember particles (negative radial velocity + tangential swirl)",
+        "Subtle ground dust ring"
+      ]
+    },
+    {
+      "id": "skill_3",
+      "slot": 3,
+      "name_vi": "Phán Quyết Trầm Trọng",
+      "name_en": "Executioner's Slam",
+      "role": "Heavy CC / Armor Shatter / Setup",
+      "icon_motif": "Downward Slam / Impact",
+      "concept_image": "assets/skill3_executioners_slam.png",
+      "cooldown_sec": 0.0,
+      "timing_sec": {
+        "windup": 0.34,
+        "active": 0.16,
+        "recovery": 0.46,
+        "rhythm_window_start": 0.52,
+        "rhythm_window_end": 0.86
+      },
+      "hitbox": {
+        "shape": "circle_offset_front",
+        "offset_forward": 1.8,
+        "radius": 3.0,
+        "hits": 1,
+        "cc": "stun_0.8s_or_micro_knockup"
+      },
+      "combo_effect": {
+        "applies_marks": 1,
+        "on_perfect_chain": "Creates molten fissure zone (slow 35% for 2s), reaches 3 marks ('Death Sentence')"
+      },
+      "feedback": {
+        "hitstop_ms": 75,
+        "camera_shake_intensity": 0.55,
+        "camera_shake_duration_sec": 0.25
+      },
+      "vfx_layers": [
+        "Vertical overhead crimson-gold cleave ribbon",
+        "Expanding additive shockwave ring on floor (fast ease-out scale)",
+        "Procedural cracked-ground decal with emissive orange-gold fissures (#FF5E00 -> #FFB347) fading over 1.8s",
+        "6-10 instanced angular stone debris chunks launched upward with gravity + bounce",
+        "Upward column of fire sparks & heat smoke"
+      ]
+    },
+    {
+      "id": "skill_4",
+      "slot": 4,
+      "name_vi": "Nhật Thực Đoạn Hồn",
+      "name_en": "Eclipse Execution",
+      "role": "Ultimate Finisher / Mark Detonator",
+      "icon_motif": "8-Pointed Eclipse Burst",
+      "concept_image": "assets/skill4_eclipse_execution.png",
+      "cooldown_sec": 8.0,
+      "timing_sec": {
+        "windup": 0.28,
+        "compression_phase": 0.25,
+        "detonation_active": 0.35,
+        "recovery": 0.55,
+        "rhythm_window_start": null,
+        "rhythm_window_end": null
+      },
+      "hitbox": {
+        "shape": "circle",
+        "radius": 6.5,
+        "hits": 2
+      },
+      "combo_effect": {
+        "consumes_all_marks": true,
+        "standalone_cast": "Standard radial eclipse blast AoE",
+        "on_3_marks_totality": "Eclipse Totality: triggers full-arena crisscrossing crimson slash beams, +65% execute damage, -2s cooldown"
+      },
+      "feedback": {
+        "hitstop_ms": 110,
+        "camera_shake_intensity": 0.85,
+        "camera_shake_duration_sec": 0.45,
+        "screen_effect": "Brief dark vignette during compression -> sharp gold-white impact flash on detonation"
+      },
+      "vfx_layers": [
+        "Phase 1 (Compression 0.25s): Pitch-black void sphere (#050204) with Fresnel molten-gold rim shader pulling particles inward",
+        "Phase 2 (Detonation): Blazing golden eclipse corona ring expanding rapidly across floor",
+        "Phase 2 (Totality / Finisher): 8-12 crisscrossing razor-sharp crimson-gold slash beam planes slicing across the arena",
+        "Secondary crimson shockwave rings + lingering embers and cracked scorch decal"
+      ]
+    }
+  ],
+  "world_scale": 0.5,
+  "world_scale_note": "Distances in this file are for a full-size fighter; the chibi executioner is 0.8 m tall, so the prototype multiplies every radius and offset by world_scale."
+}

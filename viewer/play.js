@@ -10,6 +10,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createEclipseVFX } from './vfx-eclipse.js';
+const CFG = await (await fetch('skills_config.json')).json();
 
 const REC = new URLSearchParams(location.search).has('rec');
 if (REC) document.body.classList.add('rec');
@@ -708,7 +710,7 @@ function sfx(name, gain = 1) {
 // procedural human gait, an overlap (follow-through) layer for the whole body, and the four
 // skills replayed from the combo's key tracks in the character's own frame.
 
-let playing = false, slowMo = false, timeScale = 1, realT = 0, freeze = 0;
+let playing = false, slowMo = false, timeScale = 1, realT = 0, simT = 0, freeze = 0;
 const lerp = (a, b, u) => a + (b - a) * u;
 const smooth01 = (x) => smooth(clamp(x, 0, 1));
 const rotY = (v, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); return V(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); };
@@ -725,8 +727,9 @@ const FEET_DX = PASS_X - 0.36; // the combo's post-dash footholds were laid out 
 const FR = 40;
 const colliders = []; // {x, z, r, on()}
 const targets = [];
+const decorStones = []; // rune obelisks standing round the arena as scenery
 class Target {
-  constructor(x, z) {
+  constructor(x, z, decor = false) {
     this.home = V(x, 0, z);
     this.U = { uHit: { value: 0 }, uCrack: { value: 0 }, uTime: FU.uTime, uCharge: { value: 0 }, uCut: { value: 0 } };
     this.mat = stoneMaterial(true, this.U);
@@ -747,7 +750,7 @@ class Target {
     }
     this.state = 'alive'; this.t = 0; this.vel = V(); this.off = V();
     colliders.push({ x, z, r: 0.32, on: () => this.state !== 'broken' });
-    targets.push(this);
+    if (decor) decorStones.push(this); else targets.push(this);
   }
   get alive() { return this.state === 'alive'; }
   hit(k, push) {
@@ -772,7 +775,7 @@ class Target {
     this.vel.addScaledVector(this.off, -260 * dt).multiplyScalar(Math.exp(-9 * dt)); this.off.addScaledVector(this.vel, dt);
     if (this.state !== 'broken') {
       this.g.rotation.x = this.off.z * 0.12; this.g.rotation.z = -this.off.x * 0.12;
-      if (U.uCut.value > 0) U.uCut.value = 0.75 + 0.25 * Math.sin(realT * 40);
+      if (U.uCut.value > 0) U.uCut.value = 0.75 + 0.25 * Math.sin(simT * 40);
     }
     if (this.state === 'broken') {
       this.t += dt;
@@ -802,7 +805,145 @@ class Target {
     } else if (this.state === 'alive') this.g.position.set(this.home.x + this.off.x * 0.06, 0, this.home.z + this.off.z * 0.06);
   }
 }
-new Target(0, 2.2); new Target(-2.4, 3.6); new Target(2.6, 3.2);
+// the rune obelisks now stand back at the arena's edge, as in the concept sheets
+new Target(0, 5.7, true); new Target(-4.1, 4.2, true); new Target(4.2, 4.0, true); new Target(-5.3, 0.9, true); new Target(5.4, 0.6, true);
+
+// ---------------------------------------------------------------- training dummies
+// A straw man on a weighted iron-bound base: the base is heavy and round, so a hit rocks him and a pull
+// slides him across the floor; a stun knocks him a hand's breadth into the air. His tag shows the Eclipse
+// marks he carries, and every hit throws a damage number.
+const dummyTex = (() => {
+  const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+  const rnd = (() => { let s = 11; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  // straw: thousands of thin stalks in sun-bleached ochre, mostly running along the binding
+  const straw = mk(256, 256, (g, w, h) => {
+    g.fillStyle = '#6b5226'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) { const x = rnd() * w, y = rnd() * h, l = 10 + rnd() * 34, a = Math.PI / 2 + (rnd() - 0.5) * 0.35, L = 40 + rnd() * 45;
+      g.strokeStyle = `hsl(${38 + rnd() * 10},${45 + rnd() * 25}%,${L}%)`; g.lineWidth = 0.6 + rnd() * 1.2; g.globalAlpha = 0.55 + rnd() * 0.45;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+    g.globalAlpha = 1;
+  });
+  // burlap: an over-under weave of coarse jute with slubs
+  const burlap = mk(128, 128, (g, w, h) => {
+    g.fillStyle = '#5c4630'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) { const over = ((x + y) / 4) % 2 === 0, L = 34 + rnd() * 14;
+      g.fillStyle = `hsl(32,${28 + rnd() * 10}%,${over ? L + 6 : L - 4}%)`; g.fillRect(x, y, over ? 4 : 3, over ? 3 : 4); }
+  });
+  // wood: long grain with a few knots
+  const wood = mk(64, 256, (g, w, h) => {
+    g.fillStyle = '#4a3322'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) { const x = rnd() * w; g.strokeStyle = `hsla(25,40%,${18 + rnd() * 16}%,0.6)`; g.lineWidth = 0.5 + rnd() * 1.5;
+      g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= h; y += 16) g.lineTo(x + Math.sin(y * 0.03 + i) * 2, y); g.stroke(); }
+  });
+  return { straw, burlap, wood };
+})();
+const dummyMats = {
+  straw: new THREE.MeshStandardMaterial({ map: dummyTex.straw, roughness: 0.95 }),
+  burlap: new THREE.MeshStandardMaterial({ map: dummyTex.burlap, roughness: 1 }),
+  wood: new THREE.MeshStandardMaterial({ map: dummyTex.wood, roughness: 0.8 }),
+  iron: new THREE.MeshStandardMaterial({ color: 0x2a2826, roughness: 0.55, metalness: 0.85 }),
+  rope: new THREE.MeshStandardMaterial({ color: 0x7a6440, roughness: 1 }),
+  stitch: new THREE.MeshStandardMaterial({ color: 0x1a1210, roughness: 1 }),
+  rag: new THREE.MeshStandardMaterial({ color: 0x5a0a10, roughness: 0.9, side: THREE.DoubleSide }),
+};
+const tagLayer = document.createElement('div'); tagLayer.id = 'tags'; document.body.appendChild(tagLayer);
+const dummies = [];
+class Dummy {
+  constructor(x, z) {
+    this.pos = V(x, 0, z); this.home = this.pos; this.spawn = V(x, 0, z);
+    this.vel = V(); this.off = V(); this.offV = V(); this.y = 0; this.vy = 0;
+    this.marks = 0; this.markT = 0; this.stun = 0; this.slow = 0; this.pulled = 0; this.hitFlash = 0; this.face = 0;
+    this.g = new THREE.Group(); scene.add(this.g);
+    const body = new THREE.Group(); this.g.add(body); this.body = body;
+    const M = dummyMats, add = (m, parent = body) => { m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+    // weighted base: an iron-bound oak disc
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.07, 28), M.wood)).position.y = 0.035;
+    add(new THREE.Mesh(new THREE.TorusGeometry(0.212, 0.012, 6, 32), M.iron)).rotation.x = Math.PI / 2;
+    body.children[1].position.y = 0.05;
+    for (let i = 0; i < 6; i++) { const r = add(new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), M.iron)); const a = i / 6 * TAU; r.position.set(Math.cos(a) * 0.2, 0.072, Math.sin(a) * 0.2); }
+    // post
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.42, 10), M.wood)).position.y = 0.26;
+    // straw torso: a lathe with a barrel bulge, bound by three rope bands
+    const prof = []; for (let i = 0; i <= 14; i++) { const t = i / 14; prof.push(new THREE.Vector2(0.075 + 0.05 * Math.sin(t * Math.PI) ** 0.8 + 0.006 * Math.sin(t * 40), t * 0.34)); }
+    const torso = add(new THREE.Mesh(new THREE.LatheGeometry(prof, 28), M.straw)); torso.position.y = 0.3;
+    for (const [y, r] of [[0.34, 0.098], [0.46, 0.126], [0.6, 0.104]]) add(new THREE.Mesh(new THREE.TorusGeometry(r, 0.01, 6, 28), M.rope)).position.y = y, body.children[body.children.length - 1].rotation.x = Math.PI / 2;
+    // crossbar arms wrapped in straw, tied at the ends
+    const arm = add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.44, 10), M.straw)); arm.rotation.z = Math.PI / 2; arm.position.y = 0.55;
+    for (const sx of [-1, 1]) { const t = add(new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.008, 6, 16), M.rope)); t.rotation.y = Math.PI / 2; t.position.set(sx * 0.19, 0.55, 0);
+      const tuft = add(new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.06, 10, 1, true), M.straw)); tuft.rotation.z = -sx * Math.PI / 2; tuft.position.set(sx * 0.245, 0.55, 0); }
+    // burlap head with a stitched cross for eyes, tied at the neck
+    const head = add(new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 14), M.burlap)); head.position.y = 0.73; head.scale.set(1, 1.08, 0.95);
+    add(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.009, 6, 16), M.rope)).position.y = 0.655; body.children[body.children.length - 1].rotation.x = Math.PI / 2;
+    for (const sx of [-1, 1]) for (const r of [0.7, -0.7]) { const st = add(new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.006, 0.006), M.stitch)); st.position.set(sx * 0.032, 0.745, 0.079); st.rotation.z = r; }
+    // a strip of old crimson rag knotted to one arm
+    const rag = add(new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.12, 1, 4), M.rag)); rag.position.set(0.15, 0.49, 0.03); rag.rotation.set(0, 0.3, 0.15); this.rag = rag;
+    // tag: marks and state
+    this.tag = document.createElement('div'); this.tag.className = 'dtag';
+    this.tag.innerHTML = '<div class="pips"><i></i><i></i><i></i></div><div class="st"></div>'; tagLayer.appendChild(this.tag);
+    this.pips = [...this.tag.querySelectorAll('.pips i')]; this.st = this.tag.querySelector('.st');
+    this.col = { get x() { return 0; }, get z() { return 0; }, r: 0.21, on: () => true };
+    const self = this; Object.defineProperty(this.col, 'x', { get: () => self.pos.x }); Object.defineProperty(this.col, 'z', { get: () => self.pos.z });
+    colliders.push(this.col);
+    this.state = 'alive';
+    dummies.push(this); targets.push(this);
+  }
+  get alive() { return true; }
+  center(y = 0.45) { return V(this.pos.x, y + this.y, this.pos.z); }
+  hit(k, push) { this.offV.addScaledVector(push, 2.2); this.hitFlash = 1; }
+  addMark(n = 1) { this.marks = Math.min(COMBO.max_eclipse_marks, this.marks + n); this.markT = COMBO.mark_duration_sec; }
+  update(dt) {
+    // marks expire together after mark_duration_sec without a fresh application
+    if (this.marks > 0) { this.markT -= dt; if (this.markT <= 0) this.marks = 0; }
+    this.stun = Math.max(0, this.stun - dt); this.slow = Math.max(0, this.slow - dt); this.pulled = Math.max(0, this.pulled - dt);
+    // sliding on an iron-shod base: Coulomb friction, a little slower in the molten zone
+    const sp = this.vel.length(), fr = 6 * dt;
+    if (sp > fr) this.vel.multiplyScalar((sp - fr) / sp); else this.vel.set(0, 0, 0);
+    if (this.slow > 0) this.vel.multiplyScalar(1 - 0.35 * Math.min(1, dt * 8));
+    this.pos.addScaledVector(this.vel, dt);
+    // knocked up: ballistic hop, a thud on landing
+    if (this.y > 0 || this.vy > 0) { this.vy -= G * dt; this.y += this.vy * dt; if (this.y <= 0) { this.y = 0; this.vy = 0; this.offV.x += (Math.random() - 0.5) * 2; } }
+    // keep clear of the executioner, the stones and each other, and inside the arena
+    for (const c of colliders) { if (c === this.col || !c.on()) continue; const dx = this.pos.x - c.x, dz = this.pos.z - c.z, d = Math.hypot(dx, dz), m = c.r + this.col.r;
+      if (d < m && d > 1e-5) { const k = (m - d) / d; this.pos.x += dx * k; this.pos.z += dz * k; const vn = (this.vel.x * dx + this.vel.z * dz) / d; if (vn < 0) { this.vel.x -= vn * dx / d; this.vel.z -= vn * dz / d; } } }
+    { const dx = this.pos.x - ch.pos.x, dz = this.pos.z - ch.pos.z, d = Math.hypot(dx, dz), m = BODY_R + this.col.r; if (d < m && d > 1e-5) { const k = (m - d) / d; this.pos.x += dx * k; this.pos.z += dz * k; } }
+    const r = Math.hypot(this.pos.x, this.pos.z), RM = ARENA_R - 0.4; if (r > RM) this.pos.multiplyScalar(RM / r);
+    // a weighted base rocks back upright: a stiff, lightly damped spring on the tilt
+    this.offV.addScaledVector(this.off, -120 * dt).multiplyScalar(Math.exp(-5 * dt)); this.off.addScaledVector(this.offV, dt);
+    const stunWob = this.stun > 0 ? Math.sin(simT * 9) * 0.12 * Math.min(1, this.stun * 2) : 0;
+    this.g.position.set(this.pos.x, this.y, this.pos.z);
+    this.body.rotation.set(clamp(this.off.z * 0.35, -0.6, 0.6), this.face, clamp(-this.off.x * 0.35, -0.6, 0.6) + stunWob);
+    this.rag.rotation.z = 0.15 + Math.sin(simT * 3 + this.pos.x) * 0.15 - this.off.x * 0.3;
+    this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
+  }
+  drawTag() {
+    const p = this.center(0.98).project(camera);
+    const vis = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+    this.tag.style.display = vis ? '' : 'none'; if (!vis) return;
+    this.tag.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`;
+    this.pips.forEach((el, i) => el.classList.toggle('on', i < this.marks));
+    this.tag.classList.toggle('full', this.marks >= COMBO.max_eclipse_marks);
+    const tags = [];
+    if (this.stun > 0) tags.push('CHOÁNG'); if (this.pulled > 0) tags.push('BỊ HÚT'); if (this.slow > 0) tags.push('CHẬM 35%');
+    if (this.marks >= COMBO.max_eclipse_marks) tags.unshift('ÁN TỬ');
+    this.st.textContent = tags.join(' · ');
+  }
+}
+function damageNumber(p, n, kind = '') {
+  const el = document.createElement('div'); el.className = 'dmg ' + kind; el.textContent = Math.round(n);
+  tagLayer.appendChild(el);
+  floaters.push({ el, p: p.clone(), t: 0, vx: (Math.random() - 0.5) * 0.4 });
+}
+const floaters = [];
+function updateFloaters(dt) {
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i]; f.t += dt; f.p.y += dt * (0.9 - f.t * 0.8); f.p.x += f.vx * dt;
+    const q = f.p.clone().project(camera);
+    f.el.style.transform = `translate(${((q.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - q.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-50%) scale(${(1 + 0.6 * Math.exp(-f.t * 14)).toFixed(3)})`;
+    f.el.style.opacity = f.t < 0.6 ? 1 : Math.max(0, 1 - (f.t - 0.6) / 0.4);
+    if (f.t > 1) { f.el.remove(); floaters.splice(i, 1); }
+  }
+}
+new Dummy(0, 1.4); new Dummy(-1.35, 2.15); new Dummy(1.4, 2.05);
 
 // broken columns ringing the arena: weathered drums with jagged tops; they block like the obelisks
 const ruinMat = stoneMaterial(false);
@@ -912,8 +1053,9 @@ function camBasis() { const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)); retu
 // ---------------------------------------------------------------- HUD
 const skillEl = $('#skill'), comboEl = $('#combo'), flashEl = $('#flash');
 const slotEls = [...document.querySelectorAll('.slot[data-skill]')], chainEls = [...document.querySelectorAll('#chain i')];
-function showSkill(i) {
-  skillEl.querySelector('.step').textContent = SK[i].step; skillEl.querySelector('.name').textContent = SK[i].name;
+function showSkill(i, perfect = false) {
+  skillEl.classList.toggle('perfect', perfect);
+  skillEl.querySelector('.step').textContent = SK[i].step + (perfect ? ' · Đúng nhịp' : ''); skillEl.querySelector('.name').textContent = SK[i].name;
   skillEl.classList.remove('on'); void skillEl.offsetWidth; skillEl.classList.add('on');
   slotEls[i].classList.remove('fire'); void slotEls[i].offsetWidth; slotEls[i].classList.add('fire');
 }
@@ -938,7 +1080,7 @@ function updatePost(rdt) {
     U[k].value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5, 0.04 + w.r1 * (1 - (1 - u) ** 2.4), w.k * 0.7 * (1 - u) ** 1.5);
   });
   post.waves = post.waves.filter(w => w.t < w.dur);
-  U.uSpeed.value = post.speed; U.uTime.value = realT; U.uAspect.value = camera.aspect;
+  U.uSpeed.value = post.speed; U.uTime.value = simT; U.uAspect.value = camera.aspect;
   if (rig) { const sp = rig.bones.chest.getWorldPosition(V()).project(camera); U.uSpeedC.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5); }
 }
 function flash(a) { flashEl.style.transition = 'none'; flashEl.style.opacity = a; requestAnimationFrame(() => { flashEl.style.transition = 'opacity .35s'; flashEl.style.opacity = 0; }); }
@@ -951,26 +1093,39 @@ function sfxR(name, gain, rate) {
   const g = actx.createGain(); g.gain.value = gain; s.connect(g).connect(actx.destination); s.start();
 }
 
-// ---------------------------------------------------------------- skills: segments of the combo's key tracks
-const SK = [
-  { name: 'Nguyệt Trảm', step: 'Đòn I', a: 0.70, b: 1.62, cancel: 1.50, cd: 0 },
-  { name: 'Toàn Phong', step: 'Đòn II', a: 1.62, b: 2.55, cancel: 2.40, cd: 0 },
-  { name: 'Thiên Lạc', step: 'Đòn III', a: 2.55, b: 3.88, cancel: 3.80, cd: 0 },
-  { name: 'Nhật Thực', step: 'Đòn IV · Kết', a: 3.88, aSolo: 3.97, b: 7.35, cancel: 7.35, cd: 6 },
+// ---------------------------------------------------------------- skills: Eclipse Rhythm Chain (docs/executioner-vfx)
+// Every number below comes from skills_config.json. Its distances are for a full-size fighter; the chibi
+// executioner stands 0.8 m, so they are scaled by WORLD (0.5) to keep each hitbox the size the concept
+// sheets draw it relative to the body.
+const WORLD = CFG.world_scale ?? 0.5;
+const SKC = CFG.skills, COMBO = CFG.rhythm_combo_system, PERFECT = COMBO.perfect_rhythm_bonuses, TOTAL = COMBO.eclipse_totality_trigger;
+const BUFFER = 0.12;
+// Each skill's phases (spec seconds) are mapped piecewise-linearly onto the keyframed motion: the
+// animation keys at which windup ends, the blade connects, and the body is free again.
+const ANIM = [
+  [0.70, 1.08, 1.34, 1.62],
+  [1.62, 1.86, 2.28, 2.55],
+  [2.55, 3.40, 3.62, 3.88],
+  [3.88, 4.45, 5.10, 5.62, 6.35],
 ];
+const ANIM_SOLO = [0.70, 1.62, 2.55, 3.97];
+const phaseDur = (i) => { const t = SKC[i].timing_sec; return i < 3 ? [t.windup, t.active, t.recovery] : [t.windup, t.compression_phase, t.detonation_active, t.recovery]; };
+const SK = SKC.map((k, i) => ({ name: k.name_vi, step: ['Đòn I', 'Đòn II', 'Đòn III', 'Đòn IV · Kết'][i], cd: k.cooldown_sec }));
+const DMG = [120, 45, 165, 150]; // per hit; the dummy has no health, the numbers are for reading the totality bonus
 const cds = [0, 0, 0, 0];
 const TRAIL_WIN = [[1.08, 1.34], [1.86, 2.24], [2.84, 3.47], [5.1, 5.36]];
-const SLOW = [[5.15, 5.3, 0.45], [5.6, 6.25, 0.35]];
-const TEAL = new THREE.Color(0.16, 1.0, 0.85), GOLD = new THREE.Color(1.0, 0.72, 0.35);
-let cur = null, blend = null, eclipseBurst = 0;
+const CRIMSON = new THREE.Color(CFG.color_palette.crimson_core), GOLD = new THREE.Color(CFG.color_palette.eclipse_gold_hot), HOTC = new THREE.Color(CFG.color_palette.ember_white_core);
+const TEAL = GOLD; // (legacy name used by the combo page's helpers)
+let cur = null, blend = null, chainN = 0, lastCast = { i: -1, perfect: false }, rhythmCue = 0, pendingFresh = false;
+const vfx = createEclipseVFX({ scene, palette: CFG.color_palette });
+vfx.setCamera(camera);
 
-function pickTarget(prefYaw, range = 4.5) {
+function pickTarget(prefYaw, range = 3) {
   let best = null, bs = 1e9;
-  for (const t of targets) {
-    if (!t.alive) continue;
-    const dx = t.home.x - ch.pos.x, dz = t.home.z - ch.pos.z, d = Math.hypot(dx, dz);
+  for (const t of dummies) {
+    const dx = t.pos.x - ch.pos.x, dz = t.pos.z - ch.pos.z, d = Math.hypot(dx, dz);
     const da = Math.abs(angDiff(prefYaw, Math.atan2(dx, dz)));
-    if (d > range || da > 1.75) continue;
+    if (d > range || da > 1.4) continue;
     const score = d + da * 1.2; if (score < bs) { bs = score; best = t; }
   }
   return best;
@@ -980,100 +1135,181 @@ function snapshotPose(dur) {
   blend = { t: 0, dur, q: new Map(), hp: rig.bones.hips.position.clone() };
   for (const b of Object.values(rig.bones)) if (b !== rig.root) blend.q.set(b, b.quaternion.clone());
 }
-function cast(i, chained) {
+// spec time (tau) -> animation time (st)
+function animAt(s, tau) {
+  const K = s.keys, D = s.durs; let acc = 0;
+  for (let k = 0; k < D.length; k++) { if (tau <= acc + D[k] || k === D.length - 1) return K[k] + (K[k + 1] - K[k]) * clamp((tau - acc) / D[k], 0, 1); acc += D[k]; }
+  return K[K.length - 1];
+}
+const phaseStart = (s, k) => s.durs.slice(0, k).reduce((a, b) => a + b, 0);
+function cast(i, { perfect = false, chained = false } = {}) {
   if (!rig || cds[i] > 0 || !ch.grounded) return false;
   const inp = moveInput(), { f, r } = camBasis();
   const want = inp.mag > 0.2 ? Math.atan2(f.x * inp.y + r.x * inp.x, f.z * inp.y + r.z * inp.x) : ch.yaw;
   const tgt = pickTarget(want);
-  const yaw0 = tgt ? Math.atan2(tgt.home.x - ch.pos.x, tgt.home.z - ch.pos.z) : want;
-  const a = chained ? SK[i].a : (SK[i].aSolo ?? SK[i].a);
-  const s = { i, st: a, a, yaw0, pos0: ch.pos.clone(), corr: V(), target: tgt, queued: false, yawFrom: ch.yaw, blendT: chained ? 0.12 : 0.18,
-    c0x: tr.rootX(a)[0], c0z: tr.rootZ(a)[0], cyaw0: tr.rootYaw(a)[0], evI: 0, fissureT: null, cutT: null };
+  const yaw0 = tgt ? Math.atan2(tgt.pos.x - ch.pos.x, tgt.pos.z - ch.pos.z) : want;
+  const keys = ANIM[i].slice(); if (!chained) keys[0] = ANIM_SOLO[i];
+  const durs = phaseDur(i); const cut = perfect ? durs[0] * PERFECT.windup_reduction_ratio : 0; durs[0] -= cut;
+  const a = keys[0];
+  const tm = SKC[i].timing_sec;
+  const s = { i, tau: 0, st: a, a, keys, durs, total: durs.reduce((x, y) => x + y, 0), perfect, chained, cut,
+    win: tm.rhythm_window_start != null ? [tm.rhythm_window_start - cut, tm.rhythm_window_end - cut] : null,
+    yaw0, pos0: ch.pos.clone(), corr: V(), target: tgt, yawFrom: ch.yaw, blendT: chained ? 0.1 : 0.16,
+    c0x: tr.rootX(a)[0], c0z: tr.rootZ(a)[0], cyaw0: tr.rootYaw(a)[0], evI: 0, buffered: false, missed: false, late: false, hitOnce: new Set(),
+    pin: i === 3, warp: 0, totality: false };
   s.fwd = rotY(V(0, 0, 1), yaw0);
-  // where the combo's obelisk stood relative to this segment's start, and where the real target is
-  const aimRel = 1.6 - s.c0z;
-  const d = tgt ? s.fwd.dot(V().subVectors(tgt.home, ch.pos)) : aimRel;
-  s.warp = i === 3 ? clamp(d, 0.4, 3.2) - aimRel : 0;
-  s.aim = tgt ? tgt.home.clone() : ch.pos.clone().addScaledVector(s.fwd, Math.max(1.2, aimRel));
-  s.events = EV.filter(e => e[0] >= a - 1e-6 && e[0] < SK[i].b);
+  s.aim = tgt ? tgt.pos.clone() : ch.pos.clone().addScaledVector(s.fwd, 1.2);
+  s.events = skillEvents(s).sort((x, y) => x[0] - y[0]);
   snapshotPose(s.blendT);
   cur = s; ch.mode = 'skill'; ch.vel.set(0, 0, 0); cds[i] = SK[i].cd;
-  showSkill(i);
+  chainN = chained ? chainN + 1 : 1; lastCast = { i, perfect };
+  showSkill(i, perfect);
   return true;
 }
+// J / left click: start the chain, or answer the rhythm window of the skill in progress
 function attack() {
   if (!started) return;
-  if (!cur) { cast(0, false); return; }
-  if (cur.i < 3 && cur.st > cur.a + 0.12) cur.queued = true;
+  if (!cur) { cast(0); return; }
+  const s = cur;
+  if (s.i === 3 || s.missed || s.buffered || s.late) return;
+  const [ws, we] = s.win;
+  if (s.tau < ws - BUFFER) { s.missed = true; cue('miss'); }
+  else if (s.tau < ws) s.buffered = true;                    // early but inside the buffer: fires when the window opens
+  else if (s.tau <= we) chainNext();
+  else { s.late = true; pendingFresh = true; cue('late'); }   // after the window: the chain is over, a fresh opener follows
 }
+function chainNext() {
+  const n = cur.i + 1;
+  if (n === 3 && cds[3] > 0) { cur.missed = true; cue('cooldown'); return; }
+  const prev = cur; cur = null;
+  if (cast(n, { perfect: true, chained: true })) { cue('perfect'); }
+  else { cur = prev; prev.missed = true; }
+}
+// 1-4: test any skill on its own, any time the body is free (recovery can be cancelled)
 function castDirect(i) {
   if (!started) return;
-  if (!cur) cast(i, false);
-  else if (cur.st >= SK[cur.i].cancel) { const prev = cur; cur = null; if (!cast(i, false)) cur = prev; }
+  if (!cur) { cast(i); return; }
+  const activeEnd = phaseStart(cur, cur.durs.length - 1);
+  if (cur.tau >= activeEnd && cds[i] <= 0) { const prev = cur; cur = null; if (!cast(i)) cur = prev; }
 }
 function endSkill() {
   // hand the body back to the gait: feet stay where the skill planted them
   for (const s of ['L', 'R']) { const b = rig.bones['foot_' + s].getWorldPosition(V()); feet[s].pos.set(b.x, ANKLE, b.z); feet[s].yaw = ch.yaw; feet[s].sw = null; }
   ch.mode = 'loco'; cur = null; gait.moving = false; snapshotPose(0.22);
   skillEl.classList.remove('on');
+  if (pendingFresh) { pendingFresh = false; cast(0); }
 }
 const swordW = (local) => rig.bones.hand_L.localToWorld(local.clone());
 const rootW = () => ch.pos.clone();
-const inCone = (t, maxD, cosA) => { const v = V().subVectors(t.home, ch.pos); const d = Math.hypot(v.x, v.z); v.y = 0; v.normalize(); return d <= maxD && v.dot(cur.fwd) >= cosA; };
-function sparksAt(p, n, colA, colB, spd = 1.6) {
-  for (let k = 0; k < n; k++) { const a = Math.random() * TAU; sparks.emit([p.x, p.y + (Math.random() - 0.5) * 0.2, p.z], [Math.cos(a) * spd * Math.random(), Math.random() * 1.8, Math.sin(a) * spd * Math.random()],
-    0.4 + Math.random() * 0.5, Math.random() < 0.6 ? colA : colB, 0.6 + Math.random()); }
+// hit feel: hitstop in game time (so it lengthens with slow motion) and a decaying camera shake
+const shake = { amp: 0, dur: 1, t: 1 };
+function feel(fb) {
+  freeze = Math.max(freeze, fb.hitstop_ms / 1000);
+  if (fb.camera_shake_intensity >= shake.amp * (1 - shake.t / shake.dur)) Object.assign(shake, { amp: fb.camera_shake_intensity, dur: fb.camera_shake_duration_sec, t: 0 });
 }
-const EV = [
-  // I · Nguyệt Trảm: a rising cut that throws a crescent at the target
-  [1.10, () => sfx('whoosh1')],
-  [1.20, () => { const from = swordW(V(0, -0.25, 0)); from.y = 0.62; const to = cur.aim.clone().addScaledVector(cur.fwd, -0.16); to.y = 0.62;
-    if (from.distanceTo(to) > 2.6) to.copy(from).addScaledVector(cur.fwd, 2.6);
-    crescent(from, to, -0.55); sfx('crescent'); }],
-  [1.43, () => { let any = false;
-    for (const t of targets) if (t.alive && inCone(t, 2.8, 0.8)) { any = true; t.hit(0.18, cur.fwd.clone().multiplyScalar(0.6)); burns.ignite(t, t.home.clone().addScaledVector(cur.fwd, -0.14).setY(0.62), cur.fwd, 4);
-      const p = t.home.clone().addScaledVector(cur.fwd, -0.16); p.y = 0.62; flashLight(p, 0x7ff5e0, 3, 0.15); sparksAt(p, 40, [1, 0.85, 0.55], [0.4, 1, 0.9], 2.6); hitStar(p, TEAL, 0.5); shockwave(p, 0.12, 0.3, 0.6); }
-    if (any) { freeze = 0.07; trauma = Math.min(1, trauma + 0.45); sfx('impact1'); addHit(); impactFrame(TEAL, 2, false); } }],
-  // II · Toàn Phong: one turn, a ring of cutting wind
-  [1.88, () => sfx('spin')],
-  [1.98, () => { const c = rootW(); ring(c, 0.5, 0.25, 1.75, 0.42, TEAL, 0.16, false); ring(c, 0.42, 0.2, 1.55, 0.36, TEAL, 0.07, false); ring(c, 0.012, 0.2, 1.3, 0.7, new THREE.Color(0.36, 0.35, 0.36), 0.22, true); shockwave(V(c.x, 0.4, c.z), 0.2, 0.45, 0.5);
-    for (let k = 0; k < 32; k++) { const a = Math.random() * TAU, s = 0.8 + Math.random() * 1.2; dust.emit([c.x + Math.cos(a) * 0.25, 0.04, c.z + Math.sin(a) * 0.25], [Math.cos(a) * s, 0.08 + Math.random() * 0.15, Math.sin(a) * s], 1.0 + Math.random() * 0.8, [0.36, 0.36, 0.38], 0.8 + Math.random()); } }],
-  [2.26, () => { let any = false; const c = rootW();
-    for (const t of targets) { if (!t.alive) continue; const v = V().subVectors(t.home, c); v.y = 0; const d = v.length();
-      if (d < 1.9) { any = true; v.normalize(); t.hit(0.2, v.clone().multiplyScalar(0.5)); burns.ignite(t, t.home.clone().addScaledVector(v, -0.14).setY(0.5), v, 3); const p = t.home.clone().addScaledVector(v, -0.15); p.y = 0.5; flashLight(p, 0x7ff5e0, 2.5, 0.15); sparksAt(p, 40, [0.5, 1, 0.9], [1, 0.9, 0.6], 2.4); hitStar(p, TEAL, 0.42); } }
-    if (any) { freeze = 0.06; trauma = Math.min(1, trauma + 0.4); sfx('impact2'); addHit(); } }],
-  // III · Thiên Lạc: somersault, the blade driven into the floor
-  [2.80, () => { sfx('leap'); const c = rootW(); for (let k = 0; k < 26; k++) { const a = Math.random() * TAU; dust.emit([c.x, 0.03, c.z], [Math.cos(a) * 0.6, 0.15, Math.sin(a) * 0.6], 0.9, [0.35, 0.35, 0.37], 0.7); } }],
-  [3.45, () => { const tip = swordW(SW_TIP), c = V(tip.x, 0, tip.z);
-    freeze = 0.1; trauma = 1; sfx('slam'); impactFrame(GOLD, 3, true); shockwave(V(c.x, 0.05, c.z), 0.3, 0.55, 1.1); grade.uniforms.uAb.value = 1.2;
-    ring(c, 0.01, 0.15, 2.4, 0.8, new THREE.Color(0.34, 0.33, 0.33), 0.3, true);
-    runeCircle(c, 0.8, 1.9, TEAL); cracks(c, 0.85, 2.6); debris(c, 80, 1.7, 2.4); flashLight(V(c.x, 0.25, c.z), 0xffc070, 2, 0.2, 2.5);
-    for (let k = 0; k < 60; k++) { const a = Math.random() * TAU, s = 0.5 + Math.random() * 1.6; dust.emit([c.x + Math.cos(a) * 0.1, 0.05, c.z + Math.sin(a) * 0.1], [Math.cos(a) * s, 0.2 + Math.random() * 0.5, Math.sin(a) * s], 1.2 + Math.random(), [0.34, 0.33, 0.33], 1.0 + Math.random() * 1.2); }
-    sparksAt(V(c.x, 0.05, c.z), 70, [1, 0.7, 0.35], [1, 0.85, 0.5], 3.2);
-    let near = null, nd = 3.0;
-    for (const t of targets) { if (!t.alive) continue; const d = Math.hypot(t.home.x - c.x, t.home.z - c.z);
-      if (d < 1.3) { t.hit(0.12, V(t.home.x - c.x, 0, t.home.z - c.z).normalize().multiplyScalar(0.4)); }
-      if (d < nd) { nd = d; near = t; } }
-    if (near) { fissure(c, V(near.home.x, 0, near.home.z).addScaledVector(V(near.home.x - c.x, 0, near.home.z - c.z).normalize(), -0.12), 0.9); cur.fissureT = near; }
-    addHit(); }],
-  [3.62, () => { const t = cur.fissureT; if (!t || !t.alive) return;
-    freeze = 0.05; trauma = Math.min(1, trauma + 0.35); t.hit(0.3, cur.fwd.clone().multiplyScalar(0.3)); burns.ignite(t, t.home.clone().setY(0.3), cur.fwd, 4); sfx('crack'); addHit();
-    pillar(V(t.home.x, 0.02, t.home.z), 2.6, 0.7, TEAL); flashLight(V(t.home.x, 0.6, t.home.z), 0x7ff5e0, 3, 0.3); hitStar(V(t.home.x, 0.55, t.home.z), TEAL, 0.6); }],
-  // IV · Nhật Thực: the eclipse over the target, a dash that cuts it, and the break
-  [4.30, () => { sfx('charge'); eclipse.grp.position.copy(cur.aim).setY(1.42); eclipse.grp.visible = true; eclipseBurst = 0; eclipse.rays.visible = false; }],
-  [5.12, () => { sfx('dash'); post.speed = 1; }],
-  [5.19, () => { freeze = 0.12; trauma = Math.min(1, trauma + 0.6); sfx('cut'); impactFrame(GOLD, 3, true); grade.uniforms.uAb.value = 1.4;
-    const t = cur.target && cur.target.alive ? cur.target : pickTarget(cur.yaw0, 1.4);
-    const p = (t ? t.home : cur.aim).clone().setY(0.6); flashLight(p, 0xfff1dc, 2, 0.12); hitStar(p, GOLD, 0.75, 0.6);
-    // the cut throws sparks along the blade's line, not in a sphere
-    for (let k = 0; k < 90; k++) { const sp = 1.5 + Math.random() * 3.5, side = (Math.random() - 0.5) * 1.4; const d = cur.fwd.clone().multiplyScalar(sp).add(V(-cur.fwd.z, 0, cur.fwd.x).multiplyScalar(side)); sparks.emit([p.x, p.y + (Math.random() - 0.5) * 0.15, p.z], [d.x, (Math.random() - 0.3) * 1.8, d.z], 0.35 + Math.random() * 0.5, Math.random() < 0.7 ? [1, 0.85, 0.55] : [1, 0.6, 0.3], 0.7 + Math.random()); }
-    if (t) { t.hit(0.35, cur.fwd.clone().multiplyScalar(0.2)); t.U.uCut.value = 1; cur.cutT = t; addHit(); burns.ignite(t, t.home.clone().addScaledVector(V(-cur.fwd.z, 0, cur.fwd.x), -0.14).setY(0.6), V(-cur.fwd.z, 0, cur.fwd.x), 6); } }],
-  [5.60, () => { sfx('shatter'); trauma = 1; post.speed = 0; impactFrame(new THREE.Color(1, 0.92, 0.8), 4, true); grade.uniforms.uAb.value = 1.8; eclipseBurst = 0.0001;
-    const O = eclipse.grp.position; flashLight(V(O.x, 1.0, O.z), 0xffd8a0, 4, 0.3, 6); shockwave(O, 0.45, 0.7, 1.2);
-    for (let k = 0; k < 110; k++) { const a = Math.random() * TAU, b = Math.acos(Math.random() * 2 - 1), s = 1.5 + Math.random() * 3; glow.emit([O.x, O.y, O.z], [Math.sin(b) * Math.cos(a) * s, Math.cos(b) * s, Math.sin(b) * Math.sin(a) * s], 0.6 + Math.random() * 0.9, Math.random() < 0.5 ? [1, 0.8, 0.5] : [0.4, 1, 0.9], 0.5 + Math.random() * 0.8); }
-    if (cur.cutT) { cur.cutT.shatter(cur.fwd); debris(V(cur.cutT.home.x, 0.4, cur.cutT.home.z), 60, 2.2, 2.5); } }],
-  [7.00, () => sfx('sheathe')],
-];
+function strike(t, dmg, dir, { push = 0.6, kind = '' } = {}) {
+  t.hit(0, dir.clone().multiplyScalar(push));
+  t.face = Math.atan2(-dir.x, -dir.z);
+  damageNumber(t.center(0.85), dmg, kind);
+  vfx.hitSpark({ p: t.center(0.45).addScaledVector(dir, -0.1), dir, strength: kind === 'total' ? 1.6 : 1 });
+  addHit();
+}
+function inArc(t, center, R, halfAng, fwd) {
+  const v = V(t.pos.x - center.x, 0, t.pos.z - center.z), d = v.length();
+  if (d > R + t.col.r) return false;
+  if (halfAng >= Math.PI) return true;
+  return d < 1e-3 || v.normalize().dot(fwd) >= Math.cos(halfAng);
+}
+// events: [spec time, fn], built per cast from (phase, fraction) so perfect timing shifts them with the windup
+function skillEvents(s) {
+  const at = (k, u) => phaseStart(s, k) + s.durs[k] * u;
+  const fb = SKC[s.i].feedback, hb = SKC[s.i].hitbox, boost = s.perfect ? PERFECT.vfx_scale_multiplier : 1;
+  const E = [];
+  if (s.i === 0) {
+    const R = hb.radius * WORLD, span = s.perfect ? 210 : hb.angle_deg;
+    E.push([at(0, 0.2), () => sfx('whoosh1')]);
+    E.push([at(1, 0), () => { vfx.crescentCleave({ pos: rootW(), yaw: s.yaw0, radius: R * boost, spanDeg: span, sweep: s.durs[1], perfect: s.perfect }); sfx('crescent', 0.8); }]);
+    E.push([at(1, 0.6), () => { let any = false;
+      for (const t of dummies) if (inArc(t, ch.pos, R, span / 2 * Math.PI / 180, s.fwd)) { any = true; const dir = V(t.pos.x - ch.pos.x, 0, t.pos.z - ch.pos.z).normalize();
+        strike(t, DMG[0], dir, { push: 0.7, kind: s.perfect ? 'perfect' : '' }); t.addMark(SKC[0].combo_effect.applies_marks); burns.ignite(t, t.center(0.5).addScaledVector(dir, -0.13), dir, 3); }
+      if (any) { feel(fb); sfx('impact1'); } }]);
+  } else if (s.i === 1) {
+    const R = hb.radius * WORLD * (s.perfect ? 4.4 / hb.radius : 1);
+    E.push([at(0, 0.3), () => sfx('spin')]);
+    E.push([at(1, 0), () => vfx.crimsonVortex({ pos: rootW(), radius: R, dur: s.durs[1] + 0.2, perfect: s.perfect })]);
+    for (let k = 0; k < hb.hits; k++) E.push([at(1, (k + 0.5) / hb.hits), () => { let any = false;
+      for (const t of dummies) if (inArc(t, ch.pos, R, Math.PI, s.fwd)) { any = true; const dir = V(t.pos.x - ch.pos.x, 0, t.pos.z - ch.pos.z).normalize();
+        strike(t, DMG[1], dir, { push: 0.25, kind: s.perfect ? 'perfect' : '' });
+        if (!s.hitOnce.has(t)) { s.hitOnce.add(t); t.addMark(SKC[1].combo_effect.applies_marks); burns.ignite(t, t.center(0.45).addScaledVector(dir, -0.13), dir, 2); } }
+      if (any) { feel(fb); sfx('impact2', 0.7); } }]);
+    s.pull = { R, force: hb.pull_force_inward * WORLD };
+  } else if (s.i === 2) {
+    const R = hb.radius * WORLD, off = hb.offset_forward * WORLD;
+    E.push([at(0, 0.05), () => sfx('leap')]);
+    E.push([at(0, 0.72), () => vfx.slamCleave({ pos: rootW(), yaw: s.yaw0, sweep: s.durs[0] * 0.28 + s.durs[1] * 0.23, perfect: s.perfect })]);
+    E.push([at(1, 0.23), () => {
+      const tip = swordW(SW_TIP), c = V(tip.x, 0, tip.z), hc = ch.pos.clone().addScaledVector(s.fwd, off);
+      vfx.slamImpact({ at: c, radius: R * 0.75 * boost, perfect: s.perfect });
+      sfx('slam'); sfx('crack', 0.6); impactFrame(GOLD, 2, true); shockwave(V(c.x, 0.05, c.z), 0.3, 0.55, 1.0); grade.uniforms.uAb.value = 1.0;
+      flashLight(V(c.x, 0.3, c.z), 0xff8a3a, 3, 0.3, 3);
+      let any = false;
+      for (const t of dummies) if (inArc(t, hc, R, Math.PI, s.fwd)) { any = true; const dir = V(t.pos.x - c.x, 0, t.pos.z - c.z); if (dir.lengthSq() < 1e-4) dir.copy(s.fwd); dir.normalize();
+        strike(t, DMG[2], dir, { push: 1.2, kind: s.perfect ? 'perfect' : '' }); t.addMark(SKC[2].combo_effect.applies_marks);
+        t.stun = 0.8; t.vy = 1.9; t.y = 0.001; t.vel.addScaledVector(dir, 0.6);
+        if (s.perfect) t.slow = 2; burns.ignite(t, t.center(0.3).addScaledVector(dir, -0.13), dir, 3); }
+      if (s.perfect) { s.zone = { c, R: R * 0.9, t: 2 }; zones.push(s.zone); }
+      feel(fb); if (any) sfx('impact2', 0.5); }]);
+  } else {
+    const R = hb.radius * WORLD;
+    E.push([at(0, 0.0), () => sfx('charge')]);
+    E.push([at(1, 0.0), () => { s.void = vfx.eclipseCompress({ pos: rootW(), dur: s.durs[1] }); }]);
+    E.push([at(2, 0.0), () => {
+      const marked = dummies.some(t => t.marks >= TOTAL.required_marks && inArc(t, ch.pos, R, Math.PI, s.fwd));
+      s.totality = (s.chained && s.perfect) || marked;
+      vfx.eclipseDetonate({ pos: rootW(), radius: R, perfect: s.perfect, totality: s.totality });
+      sfx('cut'); sfx('shatter', 0.9);
+      impactFrame(s.totality ? HOTC : GOLD, 2, true); shockwave(V(ch.pos.x, 0.4, ch.pos.z), 0.6, 0.8, 1.3); grade.uniforms.uAb.value = 1.6;
+      flashLight(V(ch.pos.x, 0.8, ch.pos.z), 0xffc070, 5, 0.35, 7); feel(SKC[3].feedback); s.detT = 0;
+      if (s.totality) { flash(0.22); cue('totality'); }
+      detonateHit(s, R, 0); }]);
+    E.push([at(2, 0.4), () => detonateHit(s, R, 1)]);
+    E.push([at(2, 1.0), () => { if (s.totality) cds[3] = Math.max(0, cds[3] - TOTAL.cooldown_refund_sec); }]);
+    E.push([at(3, 0.35), () => sfx('sheathe')]);
+  }
+  return E;
+}
+const zones = [];
+function detonateHit(s, R, k) {
+  const mult = s.totality ? TOTAL.bonus_damage_multiplier : 1;
+  for (const t of dummies) if (inArc(t, ch.pos, R, Math.PI, s.fwd)) {
+    const dir = V(t.pos.x - ch.pos.x, 0, t.pos.z - ch.pos.z); if (dir.lengthSq() < 1e-4) dir.copy(s.fwd); dir.normalize();
+    strike(t, DMG[3] * mult, dir, { push: 1.4, kind: s.totality ? 'total' : '' });
+    if (k === 0) {
+      t.vel.addScaledVector(dir, 2.2 * (1 - Math.hypot(t.pos.x - ch.pos.x, t.pos.z - ch.pos.z) / (R + 0.5))); t.vy = 1.4; t.y = 0.001;
+      if (t.marks > 0) { vfx.markBurst({ p: t.center(0.98), stacks: t.marks }); damageNumber(t.center(1.05), t.marks * 40 * mult, 'mark'); t.marks = 0; }
+      burns.ignite(t, t.center(0.5).addScaledVector(dir, -0.13), dir, 4);
+    }
+  }
+  if (k === 1) sfx('impact2', 0.8);
+}
+// the rhythm cue: what the HUD and the blade show for perfect, miss, late and totality
+const cueEl = document.createElement('div'); cueEl.id = 'cue'; document.body.appendChild(cueEl);
+function cue(kind) {
+  const txt = { perfect: 'NHỊP CHUẨN', miss: 'LỆCH NHỊP', late: 'TRỄ NHỊP', cooldown: 'CHIÊU 4 ĐANG HỒI', totality: 'NHẬT THỰC TOÀN PHẦN' }[kind];
+  cueEl.textContent = txt; cueEl.className = ''; void cueEl.offsetWidth; cueEl.className = 'on ' + kind;
+  clearTimeout(cue.h); cue.h = setTimeout(() => cueEl.classList.remove('on'), (kind === 'totality' ? 1500 : 700) * (slowMo ? 2 : 1));
+  if (kind === 'perfect') { chime(1); rhythmCue = 1; }
+  else if (kind === 'totality') chime(1.5);
+  else chime(0);
+}
+// a small synthesized bell for the rhythm (two inharmonic partials, like struck bronze); a dull tick for a miss
+function chime(k) {
+  if (!actx || !soundOn) return;
+  const t0 = actx.currentTime, out = actx.createGain(); out.connect(actx.destination);
+  const parts = k > 0 ? [[880 * k, 0.16], [880 * k * 2.76, 0.06], [880 * k * 5.4, 0.025]] : [[180, 0.12]];
+  for (const [f, g] of parts) { const o = actx.createOscillator(), e = actx.createGain(); o.frequency.value = f; o.type = k > 0 ? 'sine' : 'triangle';
+    e.gain.setValueAtTime(0, t0); e.gain.linearRampToValueAtTime(g, t0 + 0.005); e.gain.exponentialRampToValueAtTime(0.0001, t0 + (k > 0 ? 0.9 : 0.12)); o.connect(e).connect(out); o.start(t0); o.stop(t0 + 1); }
+}
 
 // ---------------------------------------------------------------- jump
 function jump() {
@@ -1115,7 +1351,7 @@ function updateLoco(dt) {
     ch.vy -= G * dt; ch.y += ch.vy * dt;
     if (ch.y <= 0) {
       const impact = -ch.vy; ch.y = 0; ch.vy = 0; ch.grounded = true;
-      ch.hsv -= 0.12 * impact; trauma = Math.min(1, trauma + 0.12); sfxR('land', 0.9, 0.95 + Math.random() * 0.1);
+      ch.hsv -= 0.12 * impact; feel({ hitstop_ms: 0, camera_shake_intensity: 0.1 * Math.min(1, impact), camera_shake_duration_sec: 0.15 }); sfxR('land', 0.9, 0.95 + Math.random() * 0.1);
       for (const s of ['L', 'R']) { const b = rig.bones['foot_' + s].getWorldPosition(V()); feet[s].pos.set(b.x, ANKLE, b.z); feet[s].yaw = ch.yaw; feet[s].sw = null; prints.stamp(s); }
       for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, s = 0.3 + Math.random() * 0.5; dust.emit([ch.pos.x + Math.cos(a) * 0.1, 0.03, ch.pos.z + Math.sin(a) * 0.1], [Math.cos(a) * s, 0.05 + Math.random() * 0.1, Math.sin(a) * s], 0.8, [0.35, 0.35, 0.37], 0.6); }
       gait.moving = false;
@@ -1193,7 +1429,7 @@ function locoPose() {
   const c2 = Math.cos(TAU * (2 * p - D));
   const bob = move * lerp(-0.011 + 0.011 * c2, -0.026 - 0.02 * c2, run);
   const side = Math.cos(TAU * (p - D / 2)); // +1 at left mid-stance
-  const sway = move * lerp(0.014, 0.004, run) * side + (1 - move) * 0.006 * Math.sin(realT * 0.9);
+  const sway = move * lerp(0.014, 0.004, run) * side + (1 - move) * 0.006 * Math.sin(simT * 0.9);
   const roll = move * lerp(0.05, 0.02, run) * side;
   const pelvYaw = clamp(-0.45 * fwd, -0.2, 0.2) * move;
   const lean = 0.04 + 0.1 * vr + clamp(0.035 * ch.accF, -0.08, 0.12);
@@ -1207,7 +1443,7 @@ function locoPose() {
   // arms swing against the legs; elbows fold and hands rise as the run builds
   const kA = lerp(0.07, 0.12, run) * move;
   const RUN_HAND = [0.2, 0.52, -0.03], RUN_DIR = [0.25, -0.55, -0.8];
-  const hand = [lerp(STANCE.hand[0], RUN_HAND[0], run), lerp(STANCE.hand[1], RUN_HAND[1], run) + 0.05 * ch.air + 0.006 * Math.sin(realT * 1.3) * idle, lerp(STANCE.hand[2], RUN_HAND[2], run) - kA * 0.6 * armPh];
+  const hand = [lerp(STANCE.hand[0], RUN_HAND[0], run), lerp(STANCE.hand[1], RUN_HAND[1], run) + 0.05 * ch.air + 0.006 * Math.sin(simT * 1.3) * idle, lerp(STANCE.hand[2], RUN_HAND[2], run) - kA * 0.6 * armPh];
   const dir = [lerp(STANCE.dir[0], RUN_DIR[0], run), lerp(STANCE.dir[1], RUN_DIR[1], run), lerp(STANCE.dir[2], RUN_DIR[2], run)];
   const handR = [-0.2 + 0.04 * run, 0.5 + 0.07 * run + 0.015 * Math.abs(armPh) + 0.09 * ch.air, 0.1 + kA * armPh];
   return { pos: ch.pos, y: ch.y, yaw: ch.yaw, pitch: 0, hipsOff, hipsRot, chest, hand, dir, handR,
@@ -1219,15 +1455,16 @@ function locoPose() {
 function warpAt(s, t) { if (s.i !== 3 || t < 5.12) return 0; const u = clamp((t - 5.12) / 0.2, 0, 1); return s.warp * (1 - (1 - u) ** 3); }
 function skillPose(dt) {
   const s = cur, t = s.st;
-  const rel = V(tr.rootX(t)[0] - s.c0x, 0, tr.rootZ(t)[0] - s.c0z + warpAt(s, t));
+  const rel = s.pin ? V() : V(tr.rootX(t)[0] - s.c0x, 0, tr.rootZ(t)[0] - s.c0z);
   ch.pos.copy(s.pos0).add(rotY(rel, s.yaw0)).add(s.corr);
   s.corr.add(collide(ch.pos));
   let yaw = s.yaw0 + tr.rootYaw(t)[0] - s.cyaw0;
-  const bw = smooth01((t - s.a) / s.blendT); yaw = s.yawFrom + angDiff(s.yawFrom, yaw) * bw;
+  const bw = smooth01(s.tau / s.blendT); yaw = s.yawFrom + angDiff(s.yawFrom, yaw) * bw;
   const prevYaw = ch.yaw; ch.yaw = yaw; ch.yawRate = angDiff(prevYaw, yaw) / Math.max(dt, 1e-4);
-  const foot = (k, side) => { const f = tr[k](t); const dx = t >= 5.3 && s.i === 3 ? FEET_DX : 0, dz = t >= 5.3 && s.i === 3 ? s.warp : 0;
-    return s.pos0.clone().add(rotY(V(f[0] + dx - s.c0x, 0, f[2] + dz - s.c0z), s.yaw0)).add(s.corr).setY(f[1]); };
-  const look = t > 4.3 && t < 5.15 && s.i === 3 ? eclipse.grp.position : s.target ? s.target.home.clone().setY(0.6) : s.aim.clone().setY(0.6);
+  // pinned (IV): the feet keep their place relative to the body, not to where the keyed dash would carry it
+  const foot = (k, side) => { const f = tr[k](t); const ox = s.pin ? tr.rootX(t)[0] : s.c0x, oz = s.pin ? tr.rootZ(t)[0] : s.c0z;
+    return (s.pin ? ch.pos.clone() : s.pos0.clone().add(s.corr)).add(rotY(V(f[0] - ox, 0, f[2] - oz), s.yaw0)).setY(f[1]); };
+  const look = s.target ? s.target.pos.clone().setY(0.6) : s.aim.clone().setY(0.6);
   const fy = s.yaw0 + tr.rootYaw(t)[0] - s.cyaw0 + tr.hipsRot(t)[1] * 0.5;
   return { pos: ch.pos, y: tr.rootY ? 0 : 0, yTrack: rootY(t), yaw, pitch: tr.rootPitch(t)[0], hipsOff: tr.hipsOff(t).map((v, k) => v + (k === 1 ? ch.hs : 0)), hipsRot: tr.hipsRot(t), chest: tr.chest(t),
     hand: tr.hand(t), dir: tr.dir(t), handR: tr.handR(t), feetW: { L: foot('footL'), R: foot('footR') }, footYaw: { L: fy, R: fy }, footPitch: { L: 0, R: 0 },
@@ -1252,7 +1489,7 @@ function applyPose(P, dt) {
   const lagH = [H[0] - P.hipsRot[0], H[1] - P.hipsRot[1], H[2] - P.hipsRot[2]];
   const lagC = [C[0] - P.chest[0], C[1] - P.chest[1], C[2] - P.chest[2]];
   const spinLag = clamp(-P.yawRate * 0.02, -0.3, 0.3);
-  const breath = Math.sin(realT * 2.4) * 0.025;
+  const breath = Math.sin(simT * 2.4) * 0.025;
   B.hips.position.add(V(...P.hipsOff));
   B.hips.quaternion.copy(Q(P.hipsRot[0], P.hipsRot[1], P.hipsRot[2]));
   B.spine.quaternion.copy(Q(P.chest[0] * 0.4 + lagH[0] * 0.5, P.chest[1] * 0.4 + lagH[1] * 0.5 + spinLag * 0.3, P.chest[2] * 0.4 + lagH[2] * 0.5));
@@ -1308,7 +1545,7 @@ function applyPose(P, dt) {
   const swayC = clamp(-vLocal.x * 0.3, -0.5, 0.5);
   if (dt > 0) cape.forEach((c, i) => {
     const k = [70, 95, 120][i], damp = [6, 7, 8][i];
-    const tgt = lift * [0.6, 0.35, 0.25][i] + (i ? cape[i - 1].a * 0.25 : 0) + 0.03 * Math.sin(realT * 1.3 + i);
+    const tgt = lift * [0.6, 0.35, 0.25][i] + (i ? cape[i - 1].a * 0.25 : 0) + 0.03 * Math.sin(simT * 1.3 + i);
     c.v += (k * (tgt - c.a) - damp * c.v) * dt; c.a += c.v * dt;
     c.sv += (k * (swayC * [0.5, 0.3, 0.2][i] - c.s) - damp * c.sv) * dt; c.s += c.sv * dt;
   });
@@ -1374,7 +1611,7 @@ const prints = (() => {
       const f = rig.bones['foot_' + side].getWorldPosition(V()), yaw = feet[side].yaw;
       // the ankle sits over the back third of the sole: move the print centre forward along the foot
       const fx = f.x + Math.sin(yaw) * 0.03, fz = f.z + Math.cos(yaw) * 0.03;
-      iD.set([fx, fz, yaw, side === 'L' ? 1 : -1], i * 4); iT.set([realT, lerp(0.75, 1.15, gait.run)], i * 2);
+      iD.set([fx, fz, yaw, side === 'L' ? 1 : -1], i * 4); iT.set([simT, lerp(0.75, 1.15, gait.run)], i * 2);
       i = (i + 1) % N; aD.needsUpdate = true; aT.needsUpdate = true;
     },
   };
@@ -1389,10 +1626,12 @@ const prints = (() => {
 // Shading is a "dark fire" ramp on flame intensity: a thin bright lilac rim where the flame is thinnest,
 // a saturated violet body, and a black-violet core where it is densest. Normal blending lets the core
 // darken what is behind it; only the rim is above 1.0, so bloom picks out the outline, not the mass.
-const DARK_FIRE_FRAG = `uniform sampler2D uTex; uniform float uTime; varying vec2 vUv; varying float vF, vA; ${FLIP}
+const CUE_U = { value: 0 };
+const DARK_FIRE_FRAG = `uniform sampler2D uTex; uniform float uTime, uCue; varying vec2 vUv; varying float vF, vA; ${FLIP}
   // Soft volumetric tongue, not a sticker: the baked flame drives density, a rising domain warp frays the
   // edge into wisps, the root fades in (no hard base line) and the colour follows temperature, a thin hot
-  // violet sheath over a deep body and a near-black core (the "darkness" flame absorbs at its hottest).
+  // molten-gold sheath over a crimson body and a near-black core (the palette of skills_config.json);
+  // inside a rhythm window the whole flame flares toward Eclipse gold, the "now" cue on the blade and cloak.
   float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
@@ -1405,7 +1644,8 @@ const DARK_FIRE_FRAG = `uniform sampler2D uTex; uniform float uTime; varying vec
     f *= smoothstep(0.0, 0.14, vUv.y) * (0.75 + 0.5 * n);              // root fade + density breakup
     float a = smoothstep(0.04, 0.42, f) * vA;
     if (a < 0.01) discard;
-    vec3 sheath = vec3(0.95, 0.5, 1.45), body = vec3(0.36, 0.05, 0.78), core = vec3(0.05, 0.0, 0.09);
+    vec3 sheath = vec3(1.7, 0.62, 0.16), body = vec3(0.55, 0.03, 0.035), core = vec3(0.025, 0.006, 0.01);
+    body = mix(body, vec3(1.3, 0.45, 0.08), uCue); core = mix(core, vec3(0.5, 0.12, 0.02), uCue * 0.8); sheath *= 1.0 + uCue;
     vec3 col = mix(sheath, body, smoothstep(0.06, 0.3, f));
     col = mix(col, core, smoothstep(0.42, 0.9, f));
     gl_FragColor = vec4(col, a * 0.92); }`;
@@ -1417,7 +1657,7 @@ const darkFire = (() => {
   const aP = new Float32Array(K * 3), aL = new Float32Array(K * 3), aS = new Float32Array(K * 4); // size w,h, phase, alpha
   const ag = quad(); ag.setAttribute('iP', dyn(aP, 3)); ag.setAttribute('iL', dyn(aL, 3)); ag.setAttribute('iS', dyn(aS, 4)); ag.instanceCount = K;
   const amat = new THREE.ShaderMaterial({
-    uniforms: { uTex: { value: FIRE_TEX }, uTime: FU.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uTex: { value: FIRE_TEX }, uTime: FU.uTime, uCue: CUE_U }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 iP, iL; attribute vec4 iS; uniform float uTime; varying vec2 vUv; varying float vF, vA;
       void main(){ vUv = position.xy + vec2(0.5, 0.0); vF = mod(uTime * 24.0 + iS.z * 64.0, 64.0); vA = iS.w;
         vec4 base = viewMatrix * vec4(iP, 1.0);
@@ -1484,7 +1724,7 @@ const darkFire = (() => {
         aP.set([tmp.x + out.x, tmp.y - 0.02, tmp.z + out.z], k * 3); aL.set([lean.x, 0, lean.z], k * 3);
         // ends of the hem burn lower than its middle
         const mid = 1 - Math.abs(k / (K - 1) - 0.5) * 1.1;
-        const h = (0.2 + 0.09 * mid) * (1 + 0.1 * Math.sin(realT * 7 + k * 2.3));
+        const h = (0.2 + 0.09 * mid) * (1 + 0.1 * Math.sin(simT * 7 + k * 2.3));
         aS[k * 4] = h * 0.5; aS[k * 4 + 1] = h; aS[k * 4 + 3] = 0.95;
       });
       ag.attributes.iP.needsUpdate = ag.attributes.iL.needsUpdate = ag.attributes.iS.needsUpdate = true; anchored.visible = true;
@@ -1534,7 +1774,7 @@ function flameSet(K) {
   g.setAttribute('iP', dyn(aP, 3)); g.setAttribute('iL', dyn(aL, 3)); g.setAttribute('iS', dyn(aS, 4)); g.instanceCount = K;
   for (let k = 0; k < K; k++) aS[k * 4 + 2] = Math.random();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTex: { value: FIRE_TEX }, uTime: FU.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uTex: { value: FIRE_TEX }, uTime: FU.uTime, uCue: CUE_U }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 iP, iL; attribute vec4 iS; uniform float uTime; varying vec2 vUv; varying float vF, vA;
       void main(){ vUv = position.xy + vec2(0.5, 0.0); vF = mod(uTime * 24.0 + iS.z * 64.0, 64.0); vA = iS.w;
         vec4 base = viewMatrix * vec4(iP, 1.0); vec3 leanV = (viewMatrix * vec4(iL, 0.0)).xyz;
@@ -1557,7 +1797,7 @@ function flameSet(K) {
 const bladeFire = (() => {
   const K = 9, fs = flameSet(K), prev = [], lean = Array.from({ length: K }, () => V());
   const local = Array.from({ length: K }, (_, k) => V(0.012, -0.1 - k * 0.04, 0)); // root to tip, on the edge side
-  const light = new THREE.PointLight(0x9b4dff, 0, 1.4, 2); scene.add(light);
+  const light = new THREE.PointLight(0xff4a1c, 0, 1.4, 2); scene.add(light);
   function update(dt) {
     if (!rig || dt <= 0) return;
     let speedMax = 0;
@@ -1568,13 +1808,13 @@ const bladeFire = (() => {
       const want = v.multiplyScalar(-0.045); if (want.length() > 0.28) want.setLength(0.28);
       lean[k].lerp(want, 1 - Math.exp(-25 * dt));
       // flames grow toward the middle of the blade and stretch when dragged
-      const h = (0.07 + 0.05 * Math.sin(Math.PI * (k + 0.5) / K)) * (1 + 0.1 * Math.sin(realT * 9 + k * 1.7));
+      const h = (0.07 + 0.05 * Math.sin(Math.PI * (k + 0.5) / K)) * (1 + 0.1 * Math.sin(simT * 9 + k * 1.7));
       fs.set(k, p, lean[k], h, 0.95);
       if (sp > 2.5 && Math.random() < dt * sp * 1.6) darkFire.emit(p, V(-v.x * 0.012, 0.3 + Math.random() * 0.2, -v.z * 0.012).add(lean[k].clone().multiplyScalar(2)), 0.07 + Math.random() * 0.05);
     }
     fs.commit();
     light.position.copy(rig.bones.hand_L.localToWorld(V(0, -0.26, 0)));
-    light.intensity = 0.55 + 0.12 * Math.sin(realT * 13) + 0.08 * Math.sin(realT * 29);
+    light.intensity = 0.55 + 0.12 * Math.sin(simT * 13) + 0.08 * Math.sin(simT * 29);
   }
   return { update };
 })();
@@ -1596,7 +1836,7 @@ const burns = (() => {
       if (spots.length >= K) spots.shift();
       spots.push({ t, off, age: 0, life: 3 + Math.random() * 2, h: 0.17 + Math.random() * 0.1 });
     }
-    if (!lights.has(t)) { const l = new THREE.PointLight(0x9b4dff, 0, 1.6, 2); scene.add(l); lights.set(t, l); }
+    if (!lights.has(t)) { const l = new THREE.PointLight(0xff4a1c, 0, 1.6, 2); scene.add(l); lights.set(t, l); }
   }
   function update(dt) {
     const per = new Map();
@@ -1616,7 +1856,7 @@ const burns = (() => {
       if (dt > 0 && Math.random() < dt * 4 * (1 - u)) darkFire.emit(p.clone().add(V(0, h * 0.6, 0)), V((Math.random() - 0.5) * 0.1, 0.35, (Math.random() - 0.5) * 0.1), 0.06 + 0.04 * Math.random());
     }
     fs.commit();
-    for (const [t, l] of lights) { const n = per.get(t) || 0; l.position.copy(t.g.position).add(V(0, 0.6, 0)); l.intensity = Math.min(1.2, n * 0.18) * (0.85 + 0.15 * Math.sin(realT * 17)); }
+    for (const [t, l] of lights) { const n = per.get(t) || 0; l.position.copy(t.g.position).add(V(0, 0.6, 0)); l.intensity = Math.min(1.2, n * 0.18) * (0.85 + 0.15 * Math.sin(simT * 17)); }
   }
   return { ignite, update };
 })();
@@ -1633,22 +1873,36 @@ new ResizeObserver(resize).observe(stage);
 const _m4 = new THREE.Matrix4();
 function frame(rdt) {
   realT += rdt;
-  let ts = slowMo ? 0.5 : 1;
-  if (cur && cur.i === 3) for (const [a, b, s] of SLOW) if (cur.st >= a && cur.st < b) ts *= s;
+  // one game clock for everything: slow motion (Chậm ¼) and hitstop stretch shaders, particles, fades and shake
+  const ts = slowMo ? 0.25 : 1;
   timeScale = ts;
   let dt;
-  if (freeze > 0) { freeze -= rdt; dt = 0; } else dt = rdt * ts;
-  FU.uTime.value = realT;
-  for (let i = 0; i < 4; i++) cds[i] = Math.max(0, cds[i] - rdt);
+  if (freeze > 0) { freeze -= rdt * ts; dt = 0; } else dt = rdt * ts;
+  simT += dt;
+  FU.uTime.value = simT;
+  for (let i = 0; i < 4; i++) cds[i] = Math.max(0, cds[i] - dt);
   ch.hsv += (-170 * ch.hs - 18 * ch.hsv) * dt; ch.hs += ch.hsv * dt; // pelvis spring (landing squash, push-off)
 
+  let dark = 0;
   if (rig) {
     let P;
     if (cur) {
-      cur.st += dt;
-      while (cur.evI < cur.events.length && cur.st >= cur.events[cur.evI][0]) { cur.events[cur.evI][1](); cur.evI++; }
-      if (cur.queued && cur.st >= SK[cur.i].cancel && cur.i < 3) { const n = cur.i + 1; cur = null; if (!cast(n, true)) endSkill(); }
-      else if (cur.st >= SK[cur.i].b) endSkill();
+      const s = cur;
+      s.tau += dt; s.st = animAt(s, s.tau);
+      while (s.evI < s.events.length && s.tau >= s.events[s.evI][0]) { s.events[s.evI][1](); s.evI++; if (cur !== s) break; }
+      if (cur === s) {
+        // rhythm window: the blade and cloak trim flare gold; a buffered press fires the moment it opens
+        if (s.win && s.tau >= s.win[0] && s.tau <= s.win[1] && !s.missed && !s.late) { rhythmCue = Math.max(rhythmCue, 0.7); if (s.buffered) chainNext(); }
+        if (cur === s && s.pull && s.tau > phaseStart(s, 1) && s.tau < phaseStart(s, 2)) {
+          // Huyết Toàn draws everything in reach toward the spin: an inward acceleration, capped speed
+          for (const t of dummies) { const v = V(ch.pos.x - t.pos.x, 0, ch.pos.z - t.pos.z), d = v.length();
+            if (d < s.pull.R + t.col.r && d > 0.45) { t.vel.addScaledVector(v.normalize(), s.pull.force * 4 * dt); const sp = t.vel.length(), mx = s.pull.force * 1.1; if (sp > mx) t.vel.multiplyScalar(mx / sp); t.pulled = 0.25; } }
+        }
+        if (cur === s && s.tau >= s.total) endSkill();
+      }
+      // Nhật Thực: the world dims while the void forms, then snaps back at the detonation
+      if (cur && cur.i === 3) { const c0 = phaseStart(cur, 1), c1 = phaseStart(cur, 2);
+        dark = cur.tau < c0 ? smooth01((cur.tau - c0 + 0.12) / 0.12) * 0.3 : cur.tau < c1 ? 0.3 + 0.55 * smooth01((cur.tau - c0) / (c1 - c0)) : 0.85 * Math.exp(-(cur.tau - c1) * 9); }
     }
     if (cur) P = skillPose(dt);
     else { if (started && dt > 0) updateLoco(dt); P = locoPose(); }
@@ -1656,39 +1910,14 @@ function frame(rdt) {
     // blade trail
     const tip = swordW(SW_TIP), root = swordW(SW_ROOT);
     const active = !!cur && TRAIL_WIN.some(([a, b]) => cur.st > a && cur.st < b);
-    updateTrail(realT, root, tip, active);
-    trail.mat.uniforms.uCol.value.copy(cur && cur.i === 3 ? GOLD : TEAL);
-    if (cur && cur.i === 3 && cur.st > 4.4 && cur.st < 5.1 && Math.random() < 0.6) glow.emit([tip.x, tip.y, tip.z], [(Math.random() - 0.5) * 0.2, 0.3 + Math.random() * 0.3, (Math.random() - 0.5) * 0.2], 0.8, [1, 0.8, 0.5], 0.5);
-    if (cur && cur.i === 2 && cur.st > 3.45 && cur.st < 3.85 && Math.random() < 0.5) sparks.emit([tip.x, 0.02, tip.z], [(Math.random() - 0.5) * 0.8, 0.6 + Math.random(), (Math.random() - 0.5) * 0.8], 0.4, [1, 0.7, 0.35], 0.5);
+    updateTrail(simT, root, tip, active);
+    trail.mat.uniforms.uCol.value.copy(CRIMSON);
+    if (cur && cur.i === 2 && cur.st > 3.45 && cur.st < 3.85 && Math.random() < 0.5 && dt > 0) vfx.ember(V(tip.x, 0.02, tip.z), V((Math.random() - 0.5) * 0.8, 0.6 + Math.random(), (Math.random() - 0.5) * 0.8), { life: 0.4, size: 0.009 });
   }
-  // eclipse: grows, pulls light in, dims the world; bursts at the break
-  let dark = 0;
-  if (eclipse.grp.visible) {
-    const t = cur && cur.i === 3 ? cur.st : 99, ORB = eclipse.grp.position;
-    const g = clamp((t - 4.3) / 0.7, 0, 1);
-    const fade = eclipseBurst ? Math.max(0, 1 - eclipseBurst * 6) : 1;
-    eclipse.disc.scale.setScalar(Math.max(0.001, smooth(g) * fade)); eclipse.corona.scale.setScalar(Math.max(0.001, smooth(g) * fade * (1 + (eclipseBurst ? eclipseBurst * 3 : 0))));
-    eclipse.coronaMat.uniforms.uU.value = realT;
-    eclipse.coronaMat.uniforms.uA.value = smooth(g) * (eclipseBurst ? Math.max(0, 1 - eclipseBurst * 1.6) : 1) * (1 + (eclipseBurst ? 2 * Math.exp(-eclipseBurst * 10) : 0));
-    eclipse.coronaMat.uniforms.uCol.value.r = clamp((t - 4.85) / 0.2, 0, 1) * (t < 5.6 ? 1 : 0);
-    eclipse.corona.quaternion.copy(camera.quaternion);
-    dark = smooth(g) * (eclipseBurst ? Math.max(0, 1 - eclipseBurst * 1.2) : 1);
-    sucked.attract = ORB;
-    if (t < 5.12 && dt > 0) for (let i = 0; i < 3; i++) { const a = Math.random() * TAU, b = Math.acos(Math.random() * 2 - 1), r = 0.9 + Math.random() * 0.5;
-      sucked.emit([ORB.x + Math.sin(b) * Math.cos(a) * r, ORB.y + Math.cos(b) * r, ORB.z + Math.sin(b) * Math.sin(a) * r], [0, 0, 0], 0.7, Math.random() < 0.5 ? [1, 0.75, 0.4] : [0.35, 1, 0.9], 0.6); }
-    if (eclipseBurst) {
-      eclipseBurst += dt; eclipse.rays.visible = true;
-      const u = clamp(eclipseBurst / 0.9, 0, 1);
-      eclipse.rays.quaternion.copy(camera.quaternion);
-      eclipse.rays.children.forEach(r => r.scale.set(1, r.userData.len * (0.2 + 2.6 * (1 - (1 - u) ** 3)), 1));
-      eclipse.rayMat.uniforms.uA.value = (1 - u) ** 1.5;
-      if (u >= 1) { eclipse.grp.visible = false; eclipseBurst = 0; }
-    }
-    if (!cur) { eclipse.grp.visible = false; eclipseBurst = 0; }
-    if (!eclipse.light) { eclipse.light = new THREE.PointLight(0xffd7a0, 0, 5, 2); scene.add(eclipse.light); }
-    eclipse.light.position.copy(ORB); eclipse.light.intensity = 2.5 * dark;
-  } else if (eclipse.light) eclipse.light.intensity = 0;
-  for (const t of targets) t.U.uCharge.value = dark;
+  rhythmCue = Math.max(0, rhythmCue - dt * 3);
+  CUE_U.value = rhythmCue;
+  for (const z of zones) z.t -= dt;
+  for (let i = zones.length - 1; i >= 0; i--) { const z = zones[i]; if (z.t <= 0) { zones.splice(i, 1); continue; } for (const t of dummies) if (Math.hypot(t.pos.x - z.c.x, t.pos.z - z.c.z) < z.R) t.slow = Math.max(t.slow, 0.2); }
   key.intensity = LIGHT0.key * (1 - dark * 0.75); fill.intensity = LIGHT0.fill * (1 - dark * 0.5); scene.environmentIntensity = LIGHT0.env * (1 - dark * 0.6);
   grade.uniforms.uDark.value = dark;
   // effects, particles, debris, targets
@@ -1708,37 +1937,44 @@ function frame(rdt) {
     debMesh.setMatrixAt(i, _m4.compose(d.p, d.q, V(d.s, d.s, d.s)));
   });
   debMesh.instanceMatrix.needsUpdate = true;
-  for (const t of targets) t.update(dt, rdt);
+  for (const t of decorStones) t.update(dt, rdt);
+  for (const d of dummies) d.update(dt);
+  vfx.update(dt);
+  updateFloaters(dt);
   grade.uniforms.uAb.value = Math.max(0, grade.uniforms.uAb.value - rdt * 5);
-  if (post.speed > 0 && !(cur && cur.i === 3 && cur.st < 5.26)) post.speed = Math.max(0, post.speed - rdt * 10);
+  if (post.speed > 0) post.speed = Math.max(0, post.speed - dt * 10);
   // camera: orbit the character, follow with a little lag, shake by trauma
   {
     const want = V(ch.pos.x, 0.5 + (cur ? rootY(cur.st) * 0.6 : ch.y * 0.7), ch.pos.z);
     camT.lerp(want, 1 - Math.exp(-9 * rdt));
-    const d = camDist + (cur && cur.i === 3 ? 0.5 : 0);
+    const d = camDist + (cur && cur.i === 3 ? 0.9 : cur && cur.i === 1 ? 0.3 : 0);
     const off = V(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch)).multiplyScalar(d);
     camera.position.copy(camT).add(off); if (camera.position.y < 0.12) camera.position.y = 0.12;
     camera.lookAt(camT);
-    trauma = Math.max(0, trauma - rdt * 1.6);
-    const k = trauma * trauma, T = realT * 24 + shakeSeed;
-    camera.position.add(V(nz(T) * 0.03 * k, nz(T + 31) * 0.026 * k, 0).applyQuaternion(camera.quaternion));
-    camera.rotateZ(nz(T + 77) * 0.018 * k);
+    // shake: amplitude from the config, decaying over its duration on the game clock
+    shake.t += dt; const k = shake.amp * Math.max(0, 1 - shake.t / shake.dur) ** 2, T = simT * 26 + shakeSeed;
+    camera.position.add(V(nz(T) * 0.05 * k, nz(T + 31) * 0.042 * k, 0).applyQuaternion(camera.quaternion));
+    camera.rotateZ(nz(T + 77) * 0.028 * k);
   }
   updatePost(rdt);
   composer.render();
   hud(rdt);
 }
 function hud(rdt) {
-  comboT -= rdt;
+  comboT -= rdt * timeScale;
   if (comboT <= 0 && comboN) { comboN = 0; comboEl.classList.remove('on'); }
   comboEl.querySelector('.meter i').style.transform = `scaleX(${clamp(comboT / 3, 0, 1)})`;
+  const inWin = cur && cur.win && !cur.missed && !cur.late && cur.tau >= cur.win[0] - BUFFER && cur.tau <= cur.win[1];
   slotEls.forEach((el, i) => { el.style.setProperty('--cd', SK[i].cd ? (cds[i] / SK[i].cd).toFixed(3) : 0);
-    el.classList.toggle('next', cur ? (cur.i < 3 && i === cur.i + 1 && cur.st > cur.a + 0.12) : i === 0); });
-  chainEls.forEach((el, i) => el.classList.toggle('on', !!cur && i <= cur.i));
+    el.classList.toggle('next', cur ? (cur.i < 3 && i === cur.i + 1 && !cur.missed) : i === 0);
+    el.classList.toggle('cue', !!inWin && i === cur.i + 1); });
+  $('#atk').classList.toggle('cue', !!inWin);
+  chainEls.forEach((el, i) => { el.classList.toggle('on', !!cur && i <= cur.i && (cur.perfect || i === cur.i)); el.classList.toggle('broke', !!cur && cur.missed && i === cur.i + 1); });
+  for (const d of dummies) d.drawTag();
   if ((gaitTxtT -= rdt) <= 0 && rig) {
     gaitTxtT = 0.12;
     const v = ch.vel.length(), L = 0.235, fr = v * v / (G * L);
-    const state = cur ? `Chiêu: ${SK[cur.i].name}` : !ch.grounded ? 'Trên không' : v < 0.1 ? 'Đứng' : gait.run > 0.5 ? 'Chạy' : 'Đi';
+    const state = cur ? `Chiêu: ${SK[cur.i].name}${cur.perfect ? ' · đúng nhịp' : ''}` : !ch.grounded ? 'Trên không' : v < 0.1 ? 'Đứng' : gait.run > 0.5 ? 'Chạy' : 'Đi';
     $('#gait').innerHTML = `<b>${state}</b><br>${v.toFixed(2)} m/s · ${cur || v < 0.1 ? '—' : gait.f.toFixed(1)} bước/s<br>Froude ${fr.toFixed(2)} · tựa ${cur || v < 0.1 ? '—' : Math.round(gait.D * 100) + '%'}`;
   }
 }
@@ -1797,5 +2033,5 @@ if (rig) {
 }
 resize();
 if (new URLSearchParams(location.search).has('rec')) {
-  window.__dbgScene = scene; window.__play = { frame, start: () => { $('#start').style.display = 'none'; started = true; }, keys, attack, castDirect, jump, ch, gait, feet, get cur() { return cur; }, camera, set cam(v) { [camYaw, camPitch, camDist] = v; } };
+  window.__dbgScene = scene; window.__play = { frame, start: () => { $('#start').style.display = 'none'; started = true; }, keys, attack, castDirect, jump, ch, gait, feet, get cur() { return cur; }, dummies, vfx, get slow() { return slowMo; }, set slow(v) { slowMo = v; }, camera, set cam(v) { [camYaw, camPitch, camDist] = v; } };
 } else renderer.setAnimationLoop(() => frame(Math.min(clock.getDelta(), 0.05)));
