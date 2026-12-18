@@ -393,7 +393,7 @@ const trail = (() => {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aAge', new THREE.BufferAttribute(age, 1)); g.setAttribute('aV', new THREE.BufferAttribute(vv, 1));
   const idx = []; for (let i = 0; i < TK - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: new THREE.Color(0.15, 0.9, 0.8) }, uHot: { value: new THREE.Color(1.0, 0.7, 0.32) } },
+    uniforms: { uCol: { value: new THREE.Color(0.15, 0.9, 0.8) }, uHot: { value: new THREE.Color(1.0, 0.82, 0.5) } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
     vertexShader: `attribute float aAge, aV; varying float vAge, vV; void main(){ vAge = aAge; vV = aV; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     // crescent: hot white along the tip's path, colour toward the root, fading with age (quadratic)
@@ -406,16 +406,20 @@ const trail = (() => {
       // white-hot cutting edge, saturated body, a thin dark ink rim on the inner side for contrast.
       // (flagged for the selective bloom below via mat.userData.bloom)
       void main(){ float age = clamp(vAge, 0.0, 1.0);
-        float w = 0.6 * pow(1.0 - age, 0.7);
+        float w = 0.85 * pow(1.0 - age, 0.6);
         float x = (vV - (1.0 - w)) / max(w, 1e-3);           // 0 = inner edge, 1 = the tip's path
         if (x < 0.0 || vAge > 1.0) discard;
         float n = n2(vec2(vV * 5.0 + vAge * 2.0, vAge * 9.0)) * 0.6 + n2(vec2(vV * 17.0, vAge * 23.0)) * 0.4;
-        float erode = smoothstep(0.15, 1.0, age);
-        float keep = smoothstep(erode - 0.04, erode + 0.04, n * 0.75 + x * 0.45);
+        float erode = smoothstep(0.2, 1.0, age);
+        float keep = smoothstep(erode - 0.05, erode + 0.05, n * 0.75 + x * 0.45);
         if (keep < 0.02) discard;
-        vec3 ink = uCol * 0.12;
-        vec3 col = x > 0.92 ? uHot * 1.25 : (x > 0.3 ? uCol * (0.8 + 0.5 * x) : ink);
-        float a = keep * (x > 0.3 ? 0.92 : 0.7) * smoothstep(0.0, 0.06, vAge + 0.02);
+        // a blade of fire, as in the reference cut: a yellow-white edge on the tip's path, molten orange
+        // through the body, crimson toward the root, burning out to embers-black where it erodes
+        float heat = pow(x, 1.6) * (1.0 - 0.6 * age) * (0.75 + 0.5 * n);
+        vec3 col = mix(uCol * 0.9, vec3(1.0, 0.34, 0.06) * 1.25, smoothstep(0.1, 0.6, heat));
+        col = mix(col, uHot * 1.5, smoothstep(0.6, 0.95, heat));
+        col *= smoothstep(0.0, 0.25, keep - 0.02) * 0.6 + 0.4;
+        float a = keep * mix(0.55, 0.95, smoothstep(0.0, 0.4, x)) * smoothstep(0.0, 0.06, vAge + 0.02);
         gl_FragColor = vec4(col, a); }`,
   });
   mat.userData.bloom = true;
