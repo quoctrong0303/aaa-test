@@ -260,7 +260,7 @@ export function createEclipseVFX({ scene, palette }) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vHeat; varying vec3 vLP; ${PAL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float under = smoothstep(0.05, -0.3, vLP.y);       // the broken underside glows, the walked face stays stone
-        totalEmissiveRadiance += mix(cCrimson, mix(cOrange, cGold, vHeat), vHeat) * under * vHeat * vHeat * 1.2;`);
+        totalEmissiveRadiance += mix(cCrimson, mix(cOrange, cGold, vHeat), vHeat) * under * vHeat * vHeat * 0.6;`);
   };
   const rocks = new THREE.InstancedMesh(rkGeo, rkMat, RK); rocks.castShadow = true; rocks.frustumCulled = false; rocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const rkHeat = new Float32Array(RK); rkGeo.setAttribute('iHeat', new THREE.InstancedBufferAttribute(rkHeat, 1)); rkGeo.attributes.iHeat.setUsage(THREE.DynamicDrawUsage);
@@ -287,6 +287,57 @@ export function createEclipseVFX({ scene, palette }) {
       rkHeat[i] = r.heat;
     }
     rocks.instanceMatrix.needsUpdate = true; rkGeo.attributes.iHeat.needsUpdate = true;
+  }
+
+  // Levitating pebbles (the reference's slam): round dark stones lifted by the blast and held in the air
+  // by the blade's energy. Each one rises to its own height on a critically-damped spring, bobs and
+  // turns slowly there, then the hold breaks and it falls under gravity and settles. The stone is
+  // basalt-dark; a Fresnel rim and the lit side carry an ember glow that cools over the hold.
+  const PB = 44;
+  const pbGeo = new THREE.IcosahedronGeometry(1, 1);
+  { const p = pbGeo.attributes.position; const off = new Map();
+    for (let i = 0; i < p.count; i++) { const k = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+      if (!off.has(k)) off.set(k, rnd(0.82, 1.1)); const f = off.get(k); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * 0.85, p.getZ(i) * f); }
+    pbGeo.computeVertexNormals(); }
+  const pbMat = new THREE.MeshStandardMaterial({ color: 0x17120f, roughness: 0.85, metalness: 0 });
+  pbMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float iHeat; varying float vHeat;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeat = iHeat;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vHeat; ${PAL}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0);
+        totalEmissiveRadiance += mix(cCrimson, cOrange, vHeat) * (fr * 1.5 + 0.04) * vHeat;`);
+  };
+  const pebbles = new THREE.InstancedMesh(pbGeo, pbMat, PB); pebbles.castShadow = true; pebbles.frustumCulled = false; pebbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const pbHeat = new Float32Array(PB); pbGeo.setAttribute('iHeat', new THREE.InstancedBufferAttribute(pbHeat, 1)); pbGeo.attributes.iHeat.setUsage(THREE.DynamicDrawUsage);
+  scene.add(pebbles);
+  const pb = Array.from({ length: PB }, () => ({ on: false, p: V(0, -5, 0), v: V(), q: new THREE.Quaternion(), w: V(), s: 1, t: 0, h: 1, hold: 2, ph: 0 }));
+  let pbI = 0;
+  for (let i = 0; i < PB; i++) pebbles.setMatrixAt(i, _m.compose(pb[i].p, pb[i].q, _z));
+  function pebble(p, v, size, h, hold) {
+    const r = pb[pbI]; pbI = (pbI + 1) % PB;
+    Object.assign(r, { on: true, t: 0, s: size, h, hold, ph: rnd(0, TAU) }); r.p.copy(p); r.v.copy(v);
+    r.q.setFromEuler(_e.set(rnd(0, TAU), rnd(0, TAU), rnd(0, TAU))); r.w.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(rnd(0.6, 2));
+  }
+  function updatePebbles(dt) {
+    for (let i = 0; i < PB; i++) {
+      const r = pb[i]; if (!r.on) continue;
+      r.t += dt;
+      if (r.t < r.hold) {
+        // spring to the hover height (omega 6, critically damped) plus a slow bob; horizontal drift dies out
+        const want = r.h + 0.03 * Math.sin(r.t * 2.1 + r.ph), w0 = 6;
+        r.v.y += (w0 * w0 * (want - r.p.y) - 2 * w0 * r.v.y) * dt;
+        r.v.x *= Math.exp(-2.5 * dt); r.v.z *= Math.exp(-2.5 * dt);
+      } else r.v.y -= 9.8 * dt;
+      r.p.addScaledVector(r.v, dt);
+      const hh = r.s * 0.8;
+      if (r.p.y < hh) { r.p.y = hh; r.v.y = r.v.y < -0.8 ? -r.v.y * 0.25 : 0; r.v.x *= 0.5; r.v.z *= 0.5; r.w.multiplyScalar(0.5); }
+      r.q.multiply(_q.setFromEuler(_e.set(r.w.x * dt, r.w.y * dt, r.w.z * dt)));
+      if (r.t > r.hold + 2.5) r.on = false;
+      _p.copy(r.p); pebbles.setMatrixAt(i, _m.compose(_p, r.q, r.on ? V(r.s, r.s, r.s) : _z));
+      pbHeat[i] = Math.max(0, 1 - r.t / (r.hold + 0.6)) ** 0.7;
+    }
+    pebbles.instanceMatrix.needsUpdate = true; pbGeo.attributes.iHeat.needsUpdate = true;
   }
 
   // ------------------------------------------------------------------ building blocks
@@ -677,8 +728,9 @@ export function createEclipseVFX({ scene, palette }) {
     const nr = perfect ? 22 : 18;
     for (let k = 0; k < nr; k++) { const a = (k / nr) * TAU + rnd(-0.3, 0.3), d = V(Math.sin(a), 0, Math.cos(a));
       rock(V(c.x, 0.03, c.z).addScaledVector(d, rnd(0.08, 0.45)), d.multiplyScalar(rnd(0.7, 2.2)).add(V(0, rnd(2.2, 4.4), 0)), k < 5 ? rnd(0.08, 0.11) : rnd(0.035, 0.07)); }
-    for (let k = 0; k < 40; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
-      rock(V(c.x, 0.05, c.z).addScaledVector(d, rnd(0.2, 1.6)), d.multiplyScalar(rnd(0.2, 0.8)).add(V(0, rnd(1.4, 2.8), 0)), rnd(0.03, 0.055), rnd(0.4, 1.2)); }
+    // stones lifted into the air and held there by the blade's energy (the reference's hovering debris)
+    for (let k = 0; k < (perfect ? 44 : 36); k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a)), rr = rnd(0.5, 2.2);
+      pebble(V(c.x, 0.04, c.z).addScaledVector(d, rr), d.clone().multiplyScalar(rnd(0.3, 1.0)).add(V(0, rnd(2, 4), 0)), rnd(0.018, 0.05), rnd(0.25, 1.9) * (1.15 - rr * 0.2), rnd(1.6, 2.6)); }
     for (let k = 0; k < (perfect ? 70 : 55); k++) { const a = rnd(0, TAU), s = rnd(0.2, 1.1);
       ember(V(c.x, 0.05, c.z), V(Math.sin(a) * s, rnd(2.5, 6.5), Math.cos(a) * s), { life: rnd(0.5, 1.2), size: rnd(0.012, 0.02), heat: rnd(0.55, 0.9), g: 5.5, drag: 0.9 }); }
     for (let k = 0; k < 45; k++) { const a = rnd(0, TAU), s = rnd(1.5, 3.8);
@@ -817,7 +869,7 @@ export function createEclipseVFX({ scene, palette }) {
       e.update(u, e.t, dt);
       if (u >= 1) { scene.remove(e.obj); e.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== emMat) o.material.dispose?.(); }); live.splice(i, 1); }
     }
-    updateEmbers(dt); updateSmoke(dt); updateRocks(dt); updateLights(dt);
+    updateEmbers(dt); updateSmoke(dt); updateRocks(dt); updatePebbles(dt); updateLights(dt);
   };
   return api;
 }
