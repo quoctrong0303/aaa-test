@@ -199,7 +199,7 @@ const tr = {
 };
 // ballistic hops: [take-off, apex, landing, height]; rising and falling halves are parabolas with
 // zero vertical speed at the apex (rise: g = 2h/t^2 = 9.4 m/s^2 for the leap; the plunge is driven faster)
-const HOPS = [[1.86, 2.05, 2.24, 0.07], [2.81, 3.18, 3.45, 0.75], [3.92, 4.06, 4.22, 0.12]];
+const HOPS = [[1.86, 2.05, 2.24, 0.07], [2.81, 3.18, 3.45, 1.0], [3.92, 4.06, 4.22, 0.12]];
 function rootY(t) {
   for (const [a, p, b, h] of HOPS) if (t > a && t < b) { const u = t < p ? (t - p) / (p - a) : (t - p) / (b - p); return h * (1 - u * u); }
   return 0;
