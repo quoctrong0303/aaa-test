@@ -348,11 +348,12 @@ export function createEclipseVFX({ scene, palette }) {
       float a = tr * smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.45, vUv.y) * smoothstep(uFade + 0.25, uFade + 0.55, wisp) * uA * smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
       gl_FragColor = vec4(cShadow * (0.5 + 0.7 * n), a * 0.92); }`;
 
-  function slashArc({ center, yaw, r0, r1, span, tilt = 0, roll = 0, from = -1, sweep, fade, len = 0.55, boost = 1, shadow = true, y = 0, vertical = false, shape = {} }) {
+  function slashArc({ center, yaw, r0, r1, span, tilt = 0, roll = 0, from = -1, sweep, fade, len = 0.55, boost = 1, shadow = true, y = 0, vertical = false, bank = 0, shape = {} }) {
     // `from` = which side the sweep starts on (-1 right-to-left as seen from behind the character)
     const grp = new THREE.Group(); grp.position.copy(center); grp.position.y += y;
     const inner = new THREE.Group(); grp.add(inner);
-    if (vertical) { inner.rotation.set(0, yaw + Math.PI / 2, 0); inner.rotateZ(-Math.PI / 2); inner.rotateY(-span / 2 + Math.PI / 2 + tilt); }
+    if (vertical) { inner.rotation.set(0, yaw + Math.PI / 2, 0); inner.rotateZ(-Math.PI / 2); inner.rotateY(-span / 2 + Math.PI / 2 + tilt);
+      if (bank) inner.rotateOnWorldAxis(V(Math.sin(yaw), 0, Math.cos(yaw)), bank); }
     else { inner.rotation.set(tilt, yaw - span / 2, roll); }
     const U = { uHead: { value: 0 }, uLen: { value: len }, uFade: { value: 0 }, uBoost: { value: boost } };
     const m = new THREE.Mesh(arcGeo(r0, r1, span, shape), mat(SLASH_FRAG, U)); m.renderOrder = 7;
@@ -655,7 +656,9 @@ export function createEclipseVFX({ scene, palette }) {
 
   // III · Phán Quyết: a vertical cleave falling in front of the body...
   api.slamCleave = ({ pos, yaw, sweep, perfect }) => {
-    slashArc({ center: pos, yaw, r0: 0.22, r1: 0.98, span: Math.PI * 0.62, tilt: 0, from: -1, sweep, fade: 0.3, len: 0.7, boost: perfect ? 1.35 : 1, y: 0.08, vertical: true, shadow: false });
+    // the reference's airborne crescent: a big vertical moon of fire drawn beside the body, overhead to floor
+    // (the swing plane turned ~57 deg toward the sword side, so the moon faces a camera behind or in front)
+    slashArc({ center: pos, yaw: yaw + 1.0, r0: 0.72, r1: 1.05, span: Math.PI * 0.85, tilt: Math.PI / 2, from: -1, sweep, fade: 0.38, len: 0.8, boost: perfect ? 1.4 : 1.15, y: 0.85, vertical: true, shadow: false });
   };
   // ... and its landing: a white-hot vertical bite down the line of the blow (0.18 s), a column of fire
   // and sparks out of the floor, a broken shock front, lava running out along the joints, hex
@@ -669,14 +672,13 @@ export function createEclipseVFX({ scene, palette }) {
     // two flat rings of flame streaks whirling out round the impact (the concept's fiery swirl)
     if (0) vortexRibbon({ center: c, dur: 0.85, spin: 5, boost: 0.9, r0: radius * 0.95, r1: radius * 1.2, y0: 0.03, y1: 0.1, turns: 1.05, w: 0.26, twist: 0.04, twist0: Math.PI / 2, tilt: [0.03, -0.02] });
     if (0) vortexRibbon({ center: c, dur: 0.75, spin: -4, boost: 0.7, phase: 2, r0: radius * 0.7, r1: radius * 0.92, y0: 0.05, y1: 0.16, turns: 0.9, w: 0.2, twist: 0.06, twist0: Math.PI / 2, tilt: [-0.03, 0.03] });
-    groundRing({ center: c, r1: radius * 1.45, dur: 0.5, width: 0.24, col: C.eclipse_orange, heat: 0.3 });
-    groundRing({ center: c, r1: radius * 1.5, dur: 0.65, width: 0.22, col: C.crimson_core, heat: 0.1, delay: 0.05 });
+    // (no flat shock rings: in the reference the force reads through the cracks, the column and the lifted stones)
     const mc = moltenCracks({ center: c, radius: radius * 1.75, dur: 1.9, hold: perfect ? 2.0 : 0.2 });
     const nr = perfect ? 22 : 18;
     for (let k = 0; k < nr; k++) { const a = (k / nr) * TAU + rnd(-0.3, 0.3), d = V(Math.sin(a), 0, Math.cos(a));
       rock(V(c.x, 0.03, c.z).addScaledVector(d, rnd(0.08, 0.45)), d.multiplyScalar(rnd(0.7, 2.2)).add(V(0, rnd(2.2, 4.4), 0)), k < 5 ? rnd(0.08, 0.11) : rnd(0.035, 0.07)); }
-    for (let k = 0; k < 24; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
-      rock(V(c.x, 0.05, c.z).addScaledVector(d, rnd(0.2, 1.1)), d.multiplyScalar(rnd(0.2, 0.8)).add(V(0, rnd(1.4, 2.8), 0)), rnd(0.03, 0.055), rnd(0.4, 1.2)); }
+    for (let k = 0; k < 40; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
+      rock(V(c.x, 0.05, c.z).addScaledVector(d, rnd(0.2, 1.6)), d.multiplyScalar(rnd(0.2, 0.8)).add(V(0, rnd(1.4, 2.8), 0)), rnd(0.03, 0.055), rnd(0.4, 1.2)); }
     for (let k = 0; k < (perfect ? 70 : 55); k++) { const a = rnd(0, TAU), s = rnd(0.2, 1.1);
       ember(V(c.x, 0.05, c.z), V(Math.sin(a) * s, rnd(2.5, 6.5), Math.cos(a) * s), { life: rnd(0.5, 1.2), size: rnd(0.012, 0.02), heat: rnd(0.55, 0.9), g: 5.5, drag: 0.9 }); }
     for (let k = 0; k < 45; k++) { const a = rnd(0, TAU), s = rnd(1.5, 3.8);
