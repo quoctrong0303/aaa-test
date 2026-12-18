@@ -385,6 +385,7 @@ const trail = (() => {
       // Studio-style slash: a solid shape, not a glow. The swept band narrows toward the tip's path as it
       // ages, noise eats it from the inside (alpha erosion), and a three-step ramp gives it volume:
       // white-hot cutting edge, saturated body, a thin dark ink rim on the inner side for contrast.
+      // (flagged for the selective bloom below via mat.userData.bloom)
       void main(){ float age = clamp(vAge, 0.0, 1.0);
         float w = 0.9 * pow(1.0 - age, 0.7);
         float x = (vV - (1.0 - w)) / max(w, 1e-3);           // 0 = inner edge, 1 = the tip's path
@@ -398,6 +399,7 @@ const trail = (() => {
         float a = keep * (x > 0.3 ? 0.92 : 0.7) * smoothstep(0.0, 0.06, vAge + 0.02);
         gl_FragColor = vec4(col, a); }`,
   });
+  mat.userData.bloom = true;
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; scene.add(mesh);
   return { mesh, pos, age, hist: [], g, mat, on: false };
 })();
@@ -596,7 +598,7 @@ function hitStar(pos, col, size, rot = Math.random() * 0.6 - 0.3) {
 // impact light: a real point light so the stone, the floor and the character catch the flash
 const lights = [];
 function flashLight(pos, col, intensity, dur, dist = 4) {
-  const l = new THREE.PointLight(col, intensity, dist, 2); l.position.copy(pos); scene.add(l); lights.push({ l, t: 0, dur, i0: intensity });
+  vfx.light({ pos, color: new THREE.Color(col), intensity, dist, dur }); // pooled: a new PointLight would recompile every lit material
 }
 // debris: rock chips with gravity, floor bounce, friction and tumbling
 const DEB = 90;
@@ -649,13 +651,46 @@ const eclipse = (() => {
 const composer = new EffectComposer(renderer);
 const camera = new THREE.PerspectiveCamera(35, 1, 0.02, 60);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.3, 0.92); composer.addPass(bloom);
+// Selective bloom (the three.js selective-bloom recipe): a second, half-resolution composer renders the
+// scene with every opaque surface swapped for black (so it still occludes) and every non-additive
+// transparent hidden, leaving only the additive VFX and the materials flagged userData.bloom. The
+// UnrealBloomPass runs on that alone (threshold 0.85 on linear HDR, strength 1.2, radius 0.55), and the
+// result is added back before grading. Only the HDR fire cores (2.5-4x) glow; the character stays crisp.
+const bloomComposer = new EffectComposer(renderer); bloomComposer.renderToScreen = false;
+bloomComposer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 1.2, 0.55, 0.85); bloomComposer.addPass(bloom);
+const BLOOM_BLACK = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
+const _bloomHidden = [], _bloomSwapped = [];
+function renderBloom() {
+  const bg = scene.background, fog = scene.fog; scene.background = null; scene.fog = null;
+  scene.traverseVisible((o) => {
+    if (!o.material || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+    const m = o.material;
+    if (!Array.isArray(m) && (m.userData.bloom || m.blending === THREE.AdditiveBlending)) return;
+    if (o.isMesh && !(Array.isArray(m) ? m.some(x => x.transparent) : m.transparent)) { _bloomSwapped.push(o, m); o.material = BLOOM_BLACK; }
+    else { _bloomHidden.push(o); o.visible = false; }
+  });
+  bloomComposer.render();
+  for (let i = 0; i < _bloomSwapped.length; i += 2) _bloomSwapped[i].material = _bloomSwapped[i + 1];
+  for (const o of _bloomHidden) o.visible = true;
+  _bloomSwapped.length = 0; _bloomHidden.length = 0;
+  scene.background = bg; scene.fog = fog;
+}
+const bloomMix = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, tBloom: { value: null } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv) + vec4(texture2D(tBloom, vUv).rgb, 0.0); }`,
+});
+// the glow alone (the composited mip chain inside the pass), so the VFX are not added to the frame twice;
+// set after construction: ShaderPass cannot clone a render-target texture
+bloomMix.uniforms.tBloom.value = bloom.renderTargetsHorizontal[0].texture;
+composer.addPass(bloomMix);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uAb: { value: 0 }, uVig: { value: 1 }, uDark: { value: 0 }, uImp: { value: 0 }, uInv: { value: 0 }, uImpCol: { value: new THREE.Color(1, 1, 1) },
+  uniforms: { tDiffuse: { value: null }, uAb: { value: 0 }, uVig: { value: 1 }, uDark: { value: 0 }, uFlash: { value: 0 }, uImp: { value: 0 }, uInv: { value: 0 }, uImpCol: { value: new THREE.Color(1, 1, 1) },
     uW0: { value: new THREE.Vector4(0, 0, 0, 0) }, uW1: { value: new THREE.Vector4(0, 0, 0, 0) }, uSpeed: { value: 0 }, uSpeedC: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1 }, uTime: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   // runs before tone mapping (linear HDR): radial chromatic split on impacts, soft vignette, a cool shadow tint
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uAb, uVig, uDark, uImp, uInv, uSpeed, uAspect, uTime; uniform vec3 uImpCol; uniform vec4 uW0, uW1; uniform vec2 uSpeedC; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uAb, uVig, uDark, uFlash, uImp, uInv, uSpeed, uAspect, uTime; uniform vec3 uImpCol; uniform vec4 uW0, uW1; uniform vec2 uSpeedC; varying vec2 vUv;
     float hs(float x){ return fract(sin(x * 91.17) * 43758.5453); }
     // a shockwave bends the picture behind it: a thin refracting band (Gaussian in radius) pushes pixels outward
     vec2 wave(vec2 uv, vec4 w){ if (w.w <= 0.0) return uv; vec2 d = uv - w.xy; d.x *= uAspect; float r = length(d);
@@ -674,6 +709,7 @@ const grade = new ShaderPass({
       col = mix(col, col * vec3(0.86, 0.95, 1.08), smoothstep(0.3, 0.0, lum) * 0.6);
       col *= 1.0 - uVig * smoothstep(0.08, 0.55, d) * 0.55;
       col *= 1.0 - uDark * 0.35;
+      col += vec3(1.0, 0.82, 0.55) * uFlash * exp(-d * 38.0) * 1.3;  // r^2 falloff: ~0.2 of the frame  // detonation flash (HDR, before tone mapping)
       // impact frame: two or three frames reduced to two tones by luminance (the hand-drawn hit frame);
       // the very first is inverted (light becomes ink)
       if (uImp > 0.0) { float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); float t = step(0.16, l);
@@ -1066,7 +1102,8 @@ function addHit() {
   comboEl.classList.add('on');
 }
 // impact frames, shockwaves and speed lines (driven in real time, so hit-stop does not hold them)
-const post = { imp: 0, impDur: 0, inv: 0, waves: [], speed: 0 };
+const post = { imp: 0, impDur: 0, inv: 0, waves: [], speed: 0, flash: 0 };
+let fovOff = 0, fovNow = 35;
 function impactFrame(col, frames = 3, inverted = true) { post.imp = post.impDur = frames / 60; post.inv = inverted ? 1 / 60 : 0; grade.uniforms.uImpCol.value.copy(col); }
 function shockwave(pos, r1, dur, k = 1) { post.waves.unshift({ p: pos.clone(), t: 0, dur, r1, k }); post.waves.length = Math.min(post.waves.length, 2); }
 function updatePost(rdt) {
@@ -1249,7 +1286,7 @@ function skillEvents(s) {
     E.push([at(0, 0.72), () => vfx.slamCleave({ pos: rootW(), yaw: s.yaw0, sweep: s.durs[0] * 0.28 + s.durs[1] * 0.23, perfect: s.perfect })]);
     E.push([at(1, 0.23), () => {
       const tip = swordW(SW_TIP), c = V(tip.x, 0, tip.z), hc = ch.pos.clone().addScaledVector(s.fwd, off);
-      vfx.slamImpact({ at: c, radius: R * 0.75 * boost, perfect: s.perfect });
+      vfx.slamImpact({ at: c, radius: R * 0.75 * boost, perfect: s.perfect, yaw: s.yaw0 });
       sfx('slam'); sfx('crack', 0.6); impactFrame(GOLD, 2, true); shockwave(V(c.x, 0.05, c.z), 0.3, 0.55, 1.0); grade.uniforms.uAb.value = 1.0;
       flashLight(V(c.x, 0.3, c.z), 0xff8a3a, 3, 0.3, 3);
       let any = false;
@@ -1270,6 +1307,7 @@ function skillEvents(s) {
       sfx('cut'); sfx('shatter', 0.9);
       impactFrame(s.totality ? HOTC : GOLD, 2, true); shockwave(V(ch.pos.x, 0.4, ch.pos.z), 0.6, 0.8, 1.3); grade.uniforms.uAb.value = 1.6;
       flashLight(V(ch.pos.x, 0.8, ch.pos.z), 0xffc070, 5, 0.35, 7); feel(SKC[3].feedback); s.detT = 0;
+      post.flash = s.totality ? 0.75 : 0.55;
       if (s.totality) { flash(0.22); cue('totality'); }
       detonateHit(s, R, 0); }]);
     E.push([at(2, 0.4), () => detonateHit(s, R, 1)]);
@@ -1666,6 +1704,7 @@ const darkFire = (() => {
         gl_Position = projectionMatrix * vec4(p, 1.0); }`,
     fragmentShader: DARK_FIRE_FRAG,
   });
+  amat.userData.bloom = true;
   const anchored = new THREE.Mesh(ag, amat); anchored.frustumCulled = false; anchored.renderOrder = 4; anchored.visible = false; scene.add(anchored);
   // embers
   const N = 160;
@@ -1782,6 +1821,7 @@ function flameSet(K) {
         gl_Position = projectionMatrix * vec4(p, 1.0); }`,
     fragmentShader: DARK_FIRE_FRAG,
   });
+  mat.userData.bloom = true;
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 4; scene.add(mesh);
   return {
     K,
@@ -1866,7 +1906,7 @@ const clock = new THREE.Clock();
 let started = false, skel = null, gaitTxtT = 0;
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
-  renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); composer.setSize(w, h); bloomComposer.setPixelRatio(renderer.getPixelRatio() * 0.5); bloomComposer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
   const sc = h * renderer.getPixelRatio() * 0.5; for (const p of PARTS) p.mat.uniforms.uScale.value = sc;
 }
 new ResizeObserver(resize).observe(stage);
@@ -1883,7 +1923,7 @@ function frame(rdt) {
   for (let i = 0; i < 4; i++) cds[i] = Math.max(0, cds[i] - dt);
   ch.hsv += (-170 * ch.hs - 18 * ch.hsv) * dt; ch.hs += ch.hsv * dt; // pelvis spring (landing squash, push-off)
 
-  let dark = 0;
+  let dark = 0; fovOff = 0;
   if (rig) {
     let P;
     if (cur) {
@@ -1902,7 +1942,9 @@ function frame(rdt) {
       }
       // Nhật Thực: the world dims while the void forms, then snaps back at the detonation
       if (cur && cur.i === 3) { const c0 = phaseStart(cur, 1), c1 = phaseStart(cur, 2);
-        dark = cur.tau < c0 ? smooth01((cur.tau - c0 + 0.12) / 0.12) * 0.3 : cur.tau < c1 ? 0.3 + 0.55 * smooth01((cur.tau - c0) / (c1 - c0)) : 0.85 * Math.exp(-(cur.tau - c1) * 9); }
+        dark = cur.tau < c0 ? smooth01((cur.tau - c0 + 0.12) / 0.12) * 0.3 : cur.tau < c1 ? 0.3 + 0.7 * smooth01((cur.tau - c0) / (c1 - c0)) : Math.exp(-(cur.tau - c1) * 9);
+        // lens: a slow push-in while the void compresses, then a kick out on the detonation that settles back
+        fovOff = cur.tau < c0 ? 0 : cur.tau < c1 ? -4 * smooth01((cur.tau - c0) / (c1 - c0)) : 7 * Math.exp(-(cur.tau - c1) * 5) * Math.min(1, (cur.tau - c1) / 0.03) - 4 * Math.exp(-(cur.tau - c1) * 40); }
     }
     if (cur) P = skillPose(dt);
     else { if (started && dt > 0) updateLoco(dt); P = locoPose(); }
@@ -1918,8 +1960,11 @@ function frame(rdt) {
   CUE_U.value = rhythmCue;
   for (const z of zones) z.t -= dt;
   for (let i = zones.length - 1; i >= 0; i--) { const z = zones[i]; if (z.t <= 0) { zones.splice(i, 1); continue; } for (const t of dummies) if (Math.hypot(t.pos.x - z.c.x, t.pos.z - z.c.z) < z.R) t.slow = Math.max(t.slow, 0.2); }
-  key.intensity = LIGHT0.key * (1 - dark * 0.75); fill.intensity = LIGHT0.fill * (1 - dark * 0.5); scene.environmentIntensity = LIGHT0.env * (1 - dark * 0.6);
+  key.intensity = LIGHT0.key * (1 - dark * 0.5); fill.intensity = LIGHT0.fill * (1 - dark * 0.5); rim.intensity = LIGHT0.rim * (1 - dark * 0.5); scene.environmentIntensity = LIGHT0.env * (1 - dark * 0.5);
   grade.uniforms.uDark.value = dark;
+  fovNow += (35 + fovOff - fovNow) * (1 - Math.exp(-(fovOff > fovNow - 35 ? 30 : 12) * rdt));
+  if (Math.abs(camera.fov - fovNow) > 1e-3) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
+  post.flash = Math.max(0, post.flash - dt * 12); grade.uniforms.uFlash.value = post.flash * post.flash;
   // effects, particles, debris, targets
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; const u = Math.min(1, f.t / f.dur); f.update(u, dt); if (u >= 1) { scene.remove(f.mesh); f.mesh.geometry.dispose(); fx.splice(i, 1); } }
   for (let i = lights.length - 1; i >= 0; i--) { const L = lights[i]; L.t += dt; const u = L.t / L.dur; L.l.intensity = L.i0 * Math.max(0, 1 - u) ** 2; if (u >= 1) { scene.remove(L.l); lights.splice(i, 1); } }
@@ -1957,6 +2002,7 @@ function frame(rdt) {
     camera.rotateZ(nz(T + 77) * 0.028 * k);
   }
   updatePost(rdt);
+  renderBloom();
   composer.render();
   hud(rdt);
 }
