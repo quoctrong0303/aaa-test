@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0;background:#1d2025"><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search);
+const W = 1400, H = 700;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x1d2025);
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(2, 3, 4); s.add(d);
+const g = await new GLTFLoader().loadAsync(q.get('f')); const root = g.scene; s.add(root);
+const B = {}; root.traverse(o => { if (o.isBone) B[o.name] = o; });
+const pose = JSON.parse(decodeURIComponent(q.get('p') || '{}'));
+for (const [n, e] of Object.entries(pose)) B[n].rotation.set(...e);
+const cam = new THREE.PerspectiveCamera(30, (W / 4) / H, 0.01, 100);
+r.setScissorTest(true);
+[0, 90, 180, 300].forEach((a, i) => { a *= Math.PI / 180; cam.position.set(Math.sin(a) * 3, 0.3, Math.cos(a) * 3); cam.lookAt(0, 0, 0); r.setViewport(i * W / 4, 0, W / 4, H); r.setScissor(i * W / 4, 0, W / 4, H); r.render(s, cam); });
+window.done = true;
+</script></body></html>

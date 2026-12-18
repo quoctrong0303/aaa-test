@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eclipse character studio</title>
+<meta name="claude:search" content="Character studio for the Eclipse browser game: describe a character or upload a reference image, generate a textured 3D model with Hunyuan3D-2.1 on Hugging Face, auto-rig it and play it in the game. A dark 3D model viewer with orbit and zoom, weight and skeleton views, a pose test and GLB download. Also called an AI image-to-3D character pipeline or avatar creator.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@300;400;500;600&family=Archivo+Narrow:wght@500;600&family=Cinzel:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#e9e6df;--dim:#9a9a94;--bg:#090b0c;--acc:#6cc9c3;--gold:#e7c77c;--err:#ef8a76;--line:rgba(233,230,223,.14);--plate:rgba(10,13,14,.86);color-scheme:dark;
+  --cham:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px),0 9px)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:400px minmax(0,1fr);height:100%}
+aside{overflow-y:auto;border-right:1px solid var(--line);background:linear-gradient(#0c1112,#080a0b);padding:22px 22px 40px;scrollbar-width:thin}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
+h1{font:600 30px/1.05 Cinzel,Georgia,serif;letter-spacing:.06em;margin:0}
+header a{color:var(--acc);font:500 14px 'Archivo Narrow',sans-serif;text-decoration:none;letter-spacing:.04em}
+.lede{color:var(--dim);margin:0 0 18px;font-size:14px}
+section{border-top:1px solid var(--line);padding:16px 0 14px}
+h2{font:600 15px 'Archivo Narrow',sans-serif;letter-spacing:.05em;margin:0 0 10px;display:flex;align-items:center;gap:9px}
+h2 i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--dim);flex:none}
+section.done h2 i{background:var(--acc);border-color:var(--acc)}section.busy h2 i{border-color:var(--gold);animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(231,199,124,.18)}}
+label{display:block;font-size:13px;color:var(--dim);margin:8px 0 4px}
+textarea,input[type=password],input[type=text],input[type=number],select{width:100%;font:16px Archivo,sans-serif;color:var(--ink);background:#0f1516;border:1px solid var(--line);border-radius:3px;padding:9px 10px}
+textarea{min-height:84px;resize:vertical}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+button{font:600 14px 'Archivo Narrow',sans-serif;letter-spacing:.05em;color:var(--ink);background:#141b1c;border:1px solid var(--line);min-height:44px;padding:0 16px;cursor:pointer;clip-path:var(--cham)}
+button.primary{background:var(--acc);color:#071012;border-color:var(--acc)}
+button:disabled{opacity:.4;cursor:default}
+button:not(:disabled):hover{filter:brightness(1.15)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row button{flex:1 1 auto}
+.drop{display:grid;place-items:center;text-align:center;min-height:150px;border:1px dashed rgba(233,230,223,.3);border-radius:3px;padding:10px;color:var(--dim);cursor:pointer;position:relative;overflow:hidden;background:repeating-linear-gradient(45deg,#0d1213 0 8px,#0b1011 8px 16px)}
+.drop.over{border-color:var(--acc);color:var(--ink)}
+.drop img{max-height:240px;max-width:100%;display:block}
+.note{font-size:13px;color:var(--dim);margin:8px 0 0}
+.note b{color:var(--ink);font-weight:500}
+.warn{font-size:13px;color:var(--gold);margin:8px 0 0}
+.err{color:var(--err)}
+.status{font:500 13px 'Archivo Narrow',sans-serif;letter-spacing:.03em;color:var(--gold);min-height:20px;margin-top:8px}
+.bar{height:3px;background:var(--line);margin-top:6px;overflow:hidden}.bar b{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px;margin:8px 0 0}dt{color:var(--dim)}dd{margin:0}
+details{margin-top:10px;font-size:13px;color:var(--dim)}summary{cursor:pointer;color:var(--ink);min-height:30px}
+main{position:relative;overflow:hidden;background:radial-gradient(ellipse 80% 70% at 50% 40%,#1a2628 0,#0b1213 50%,#050708 100%)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;pointer-events:none}
+.hud>*{pointer-events:auto}
+.seg{display:flex;background:var(--plate);clip-path:var(--cham);padding:4px}
+.seg button{clip-path:none;background:none;border:0;min-height:38px;padding:0 13px;color:var(--dim)}
+.seg button[aria-pressed=true]{color:#071012;background:var(--acc)}
+#hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--dim);pointer-events:none;padding:30px}
+#hint h3{font:600 26px/1.1 Cinzel,serif;color:var(--ink);margin:0 0 8px;letter-spacing:.05em}
+#stats{position:absolute;right:16px;top:14px;font:500 13px 'Archivo Narrow',sans-serif;color:var(--dim);text-align:right;background:var(--plate);padding:6px 12px;clip-path:var(--cham)}
+#stats:empty{display:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:860px){
+  body{overflow:auto}#app{grid-template-columns:1fr;grid-template-rows:58vh auto;height:auto}
+  main{grid-row:1;height:58vh;position:sticky;top:0;z-index:1}aside{grid-row:2;border:0}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside>
+  <header><h1>Character studio</h1><a href="./index.html">Back to the game</a></header>
+  <p class="lede">From a description or a picture to a rigged, textured character that walks, casts and flies in Eclipse.</p>
+
+  <section id="sTok">
+    <h2><i></i>Hugging Face access</h2>
+    <label for="token">Access token (read). Kept in this tab's memory only.</label>
+    <input type="password" id="token" autocomplete="off" placeholder="hf_…" spellcheck="false">
+    <p class="note">Generation runs on free ZeroGPU Spaces; a token from <a href="https://huggingface.co/settings/tokens" style="color:var(--acc)">huggingface.co/settings/tokens</a> raises your daily quota. Without one, a run may be refused.</p>
+    <p class="warn" id="sandboxNote" hidden>This copy of the studio runs inside the Claude viewer, which blocks calls to other sites, so the two generation steps cannot reach Hugging Face here. Open a GLB you generated elsewhere, or run the studio from <b>npm run dev</b> or any web server.</p>
+  </section>
+
+  <section id="sDesc">
+    <h2><i></i>Describe the character</h2>
+    <label for="desc">Who are they? Body, face, hair, outfit, colours.</label>
+    <textarea id="desc">a chibi forest ranger girl with a short copper bob, big amber eyes and freckles, moss-green hooded cloak over a cream tunic, brown leather boots and belt pouches</textarea>
+    <div class="row"><button id="bConcept">Draw reference image</button></div>
+    <div class="status" id="conceptStatus" aria-live="polite"></div>
+  </section>
+
+  <section id="sImg">
+    <h2><i></i>Reference image</h2>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop a reference image">
+      <span id="dropText">Drop a front-view picture here, or click to choose one.<br>One character, whole body, plain background works best.</span>
+    </div>
+    <input type="file" id="imgFile" accept="image/png,image/jpeg,image/webp" class="vh">
+  </section>
+
+  <section id="sGen">
+    <h2><i></i>Generate the 3D model</h2>
+    <div class="grid2">
+      <div><label for="steps">Shape steps</label><input type="number" id="steps" min="5" max="50" value="30"></div>
+      <div><label for="guid">Guidance</label><input type="number" id="guid" min="1" max="12" step="0.5" value="5"></div>
+      <div><label for="oct">Detail</label><select id="oct"><option value="256">Standard (256)</option><option value="384" selected>High (384)</option><option value="512">Ultra (512)</option></select></div>
+      <div><label for="seed">Seed</label><input type="number" id="seed" value="1234"></div>
+    </div>
+    <div class="row"><button class="primary" id="bGen" disabled>Generate with Hunyuan3D-2.1</button></div>
+    <div class="status" id="genStatus" aria-live="polite"></div><div class="bar"><b id="genBar"></b></div>
+    <p class="note">Shape about 30 s, PBR texture about 90 s on the Space's GPU, plus any queue.</p>
+    <div class="row"><button id="bOpen">Open a GLB file…</button></div>
+    <input type="file" id="glbFile" accept=".glb,.gltf,model/gltf-binary" class="vh">
+  </section>
+
+  <section id="sRig">
+    <h2><i></i>Rig for the game</h2>
+    <div class="grid2">
+      <div><label for="height">Height (m)</label><input type="number" id="height" min="0.5" max="2.5" step="0.05" value="1.15"></div>
+      <div><label for="extra">Tail and wings</label><select id="extra"><option value="auto">Detect</option><option value="none">Neither</option><option value="tail">Tail</option><option value="wings">Wings</option><option value="both">Both</option></select></div>
+    </div>
+    <div class="row"><button class="primary" id="bRig" disabled>Fit skeleton and skin</button></div>
+    <div class="status" id="rigStatus" aria-live="polite"></div><div class="bar"><b id="rigBar"></b></div>
+    <dl id="rigReport" hidden></dl>
+    <details><summary>How the rig is made</summary>
+      <p>The body is voxelised and measured slice by slice: the narrowest cross-section of the upper body is the neck, and the head-to-body ratio picks proportions between adult anthropometry (Drillis and Contini) and chibi. Knees, ankles, elbows and wrists are the centres of the limb cross-sections. Skin weights fall off with the distance measured through the body (geodesic voxel binding, Dionne and de Lasa 2013), so an arm never pulls the torso.</p>
+    </details>
+  </section>
+
+  <section id="sOut">
+    <h2><i></i>Use it</h2>
+    <div class="row"><button class="primary" id="bUse" disabled>Play as this character</button><button id="bDl" disabled>Download GLB</button></div>
+    <div class="row"><button id="bReset">Play as Vessa again</button></div>
+    <div class="status" id="outStatus" aria-live="polite"></div>
+    <p class="note">Hunyuan3D-2.1 output is under the Tencent Hunyuan Community License, which does not apply in the EU, the UK or South Korea. FLUX.1 [schnell] images are Apache-2.0.</p>
+  </section>
+</aside>
+
+<main>
+  <canvas id="view" aria-label="3D character preview, drag to orbit, scroll or pinch to zoom"></canvas>
+  <div id="hint"><div><h3>No model yet</h3>Generate one, open a GLB, or look at Vessa.<div class="row" style="justify-content:center;pointer-events:auto"><button id="bVessa">Load Vessa</button></div></div></div>
+  <div id="stats"></div>
+  <div class="hud">
+    <div class="seg" role="group" aria-label="Shading"><button aria-pressed="true" data-v="tex">Textured</button><button aria-pressed="false" data-v="clay">Clay</button><button aria-pressed="false" data-v="w">Weights</button></div>
+    <div class="seg" role="group" aria-label="Preview"><button aria-pressed="false" id="tBones">Skeleton</button><button aria-pressed="false" id="tPose">Pose test</button><button aria-pressed="true" id="tSpin">Turntable</button></div>
+  </div>
+</main>
+</div>
+<script type="module" src="./src/studio/main.js"></script>
+</body>
+</html>

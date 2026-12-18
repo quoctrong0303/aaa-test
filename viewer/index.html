@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eclipse 360</title>
+<meta name="claude:search" content="A 360-degree 3D viewer for Eclipse game assets: a chibi hooded executioner with big amber eyes, a crimson rune cape and a curved sword, and the Eclipse Dao, a curved fantasy saber with a Damascus blade, glowing teal runes and a bronze eclipse guard. Drag to orbit, scroll or pinch to zoom, auto-rotate, jump to preset angles, and open your own GLB or glTF file to inspect it. Dark studio stage, like a game armory or model turntable.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1216;--panel:#171b21;--ink:#ece7dc;--dim:#9aa1aa;--bronze:#c08a4a;--teal:#43d6c4;--line:#2a3038}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto}
+header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;padding:16px 20px 8px}
+h1{font:400 clamp(28px,4vw,44px)/1.05 Marcellus,serif;margin:0;letter-spacing:.01em}
+header p{margin:0;color:var(--dim);font-size:15px}
+#stage{position:relative;overflow:hidden;background:#0f1216;touch-action:none}
+canvas{display:block;width:100%;height:100%;cursor:grab}
+canvas:active{cursor:grabbing}
+#drop{position:absolute;inset:12px;border:2px dashed var(--teal);border-radius:14px;display:none;place-items:center;font-size:20px;background:#0f1216cc;pointer-events:none}
+#stage.over #drop{display:grid}
+#msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--dim);font-size:15px;text-align:center}
+#info{position:absolute;left:16px;bottom:14px;color:var(--dim);font-size:13px;pointer-events:none}
+#hint{position:absolute;right:16px;bottom:14px;color:var(--dim);font-size:13px;pointer-events:none;text-align:right}
+footer{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 16px;align-items:center;border-top:1px solid var(--line);background:var(--panel)}
+button,label.btn{font:600 15px Manrope,sans-serif;color:var(--ink);background:#222830;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:hover,label.btn:hover{border-color:var(--bronze)}
+a.combo{font:700 15px Manrope,sans-serif;color:#1a1206;background:var(--gold,#e9c27a);border-radius:10px;min-height:44px;padding:0 16px;display:inline-flex;align-items:center;text-decoration:none}
+a.combo:hover{filter:brightness(1.08)}a.combo:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button:focus-visible,label.btn:focus-within{outline:2px solid var(--teal);outline-offset:2px}
+#slash{background:#3a1e14;border-color:#7a3b22}
+button[aria-pressed=true]{background:var(--bronze);color:#15110b;border-color:var(--bronze)}
+label.btn{background:var(--teal);color:#06211d;border-color:var(--teal)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.sep{flex:1}
+@media(max-width:600px){header{padding:12px 14px 6px}#hint{display:none}footer{gap:6px}button,label.btn{padding:0 12px;font-size:14px}}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Eclipse Dao</h1>
+  <p id="sub">Bảo đao thép Damascus, rãnh rune xanh ngọc, đốc đồng hình nhật thực</p>
+</header>
+<div id="stage">
+  <div id="msg">Đang tải model…</div>
+  <div id="drop">Thả file .glb hoặc .gltf vào đây</div>
+  <div id="info"></div>
+  <div id="hint">Kéo để xoay · cuộn hoặc chụm 2 ngón để phóng to · chuột phải để dời · phím cách để chém</div>
+</div>
+<footer>
+  <button data-model="dao" aria-pressed="true">Bảo đao</button>
+  <button data-model="exe" aria-pressed="false">Đao phủ</button>
+  <a class="combo" href="combo.html">Combo đao phủ ▶</a>
+  <a class="combo" href="play.html">Chơi thử ▶</a>
+  <span class="sep"></span>
+  <button id="spin" aria-pressed="true">Tự xoay</button>
+  <button data-view="front">Trước</button>
+  <button data-view="side">Cạnh</button>
+  <button data-view="back">Sau</button>
+  <button data-view="top">Trên</button>
+  <button id="light" aria-pressed="false">Đèn tối</button>
+  <button id="vfx" aria-pressed="true">VFX</button>
+  <button id="slash">Chém</button>
+  <span class="sep"></span>
+  <label class="btn">Mở file .glb của bạn<input id="file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"></label>
+</footer>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+{
+  const stage = document.getElementById('stage'), msg = document.getElementById('msg'), info = document.getElementById('info');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  // studio backdrop: a soft radial pool of light, drawn once into a texture
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(256, 240, 10, 256, 256, 380);
+    gr.addColorStop(0, '#262d36'); gr.addColorStop(0.55, '#14181d'); gr.addColorStop(1, '#0a0c0f');
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
+  }
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.9;
+
+  // three-point studio: warm key, cool rim, soft fill; key casts the floor shadow
+  const key = new THREE.DirectionalLight(0xfff1dc, 2.4); key.position.set(2.5, 4, 3); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.radius = 6;
+  const rim = new THREE.DirectionalLight(0x9fe8ff, 1.6); rim.position.set(-3, 2, -3.5);
+  const fill = new THREE.HemisphereLight(0xcfd8e6, 0x1a1410, 0.35);
+  scene.add(key, rim, fill);
+
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.ShadowMaterial({ opacity: 0.35 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 200);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.08;
+  controls.autoRotate = true; controls.autoRotateSpeed = 1.6;
+
+  // post: bloom only catches what is brighter than the lit surfaces (runes, glints, trail)
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.35, 0.92);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+
+  // ---------- VFX ----------
+  const U = { uTime: { value: 0 }, uVfx: { value: 1 }, uFlash: { value: 0 }, uY0: { value: 0 }, uY1: { value: 1 } };
+  // rune breathing + a pulse running up the fuller, a light sweep over the metal, a teal flare on a slash
+  function patchDao(mat) {
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vLY;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY = position.y;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vLY;\nuniform float uTime, uVfx, uFlash, uY0, uY1;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float y01 = clamp((vLY - uY0) / (uY1 - uY0), 0.0, 1.0);
+        float breath = 0.72 + 0.38 * sin(uTime * 2.1);
+        float wave = pow(max(0.0, sin((y01 * 5.0 - uTime * 1.3) * 3.14159)), 10.0);
+        totalEmissiveRadiance *= mix(1.0, breath + wave * 2.4 + uFlash * 2.0, uVfx);
+        float sweep = fract(uTime * 0.16) * 1.8 - 0.4;
+        float band = exp(-pow((y01 - sweep) * 24.0, 2.0));
+        totalEmissiveRadiance += uVfx * metalnessFactor * (band * 0.26 * diffuseColor.rgb * vec3(1.0, 0.95, 0.86)
+          + uFlash * vec3(0.05, 0.22, 0.2) * smoothstep(0.42, 0.6, y01));`);
+    };
+    mat.needsUpdate = true;
+  }
+
+  // soft round additive sprites; CPU-simulated, few hundred at most
+  class Particles {
+    constructor(n, size) {
+      this.n = n; this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3); this.life = new Float32Array(n); this.max = new Float32Array(n);
+      this.c = new Float32Array(n * 3); this.a = new Float32Array(n); this.s = new Float32Array(n); this.grav = 0; this.drag = 1; this.i = 0;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.c, 3));
+      g.setAttribute('aA', new THREE.BufferAttribute(this.a, 1)); g.setAttribute('aS', new THREE.BufferAttribute(this.s, 1));
+      this.mat = new THREE.ShaderMaterial({
+        uniforms: { uSize: { value: size }, uScale: { value: 400 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        vertexShader: `attribute float aA, aS; attribute vec3 color; varying float vA; varying vec3 vC; uniform float uSize, uScale;
+          void main(){ vA = aA; vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = uSize * aS * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
+        fragmentShader: `varying float vA; varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); float k = smoothstep(0.5, 0.0, d); k *= k; gl_FragColor = vec4(vC * k * vA, 1.0); }`,
+      });
+      this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.geo = g;
+    }
+    emit(pos, vel, life, col, size) {
+      const i = this.i; this.i = (this.i + 1) % this.n;
+      this.p.set(pos, i * 3); this.v.set(vel, i * 3); this.life[i] = 0; this.max[i] = life; this.c.set(col, i * 3); this.s[i] = size;
+    }
+    update(dt) {
+      for (let i = 0; i < this.n; i++) {
+        if (this.max[i] <= 0) { this.a[i] = 0; continue; }
+        const L = (this.life[i] += dt) / this.max[i];
+        if (L >= 1) { this.max[i] = 0; this.a[i] = 0; continue; }
+        const j = i * 3; this.v[j + 1] -= this.grav * dt;
+        const k = Math.pow(this.drag, dt); this.v[j] *= k; this.v[j + 1] *= k; this.v[j + 2] *= k;
+        this.p[j] += this.v[j] * dt; this.p[j + 1] += this.v[j + 1] * dt; this.p[j + 2] += this.v[j + 2] * dt;
+        this.a[i] = Math.min(1, L * 6) * (1 - L) * (1 - L);
+      }
+      for (const k of ['position', 'aA', 'color', 'aS']) this.geo.attributes[k].needsUpdate = true;
+    }
+  }
+  const motes = new Particles(220, 0.018); motes.drag = 0.6; scene.add(motes.pts);
+  const sparks = new Particles(260, 0.012); sparks.grav = 2.2; sparks.drag = 0.25; scene.add(sparks.pts);
+
+  // slash trail: a ribbon between the blade root and tip, sampled every frame, fading with age
+  const TK = 64;
+  const trailPos = new Float32Array(TK * 2 * 3), trailAge = new Float32Array(TK * 2), trailV = new Float32Array(TK * 2);
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+  trailGeo.setAttribute('aAge', new THREE.BufferAttribute(trailAge, 1));
+  for (let i = 0; i < TK; i++) { trailV[i * 2] = 0; trailV[i * 2 + 1] = 1; }
+  trailGeo.setAttribute('aV', new THREE.BufferAttribute(trailV, 1));
+  const idx = []; for (let i = 0; i < TK - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } trailGeo.setIndex(idx);
+  const trail = new THREE.Mesh(trailGeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float aAge, aV; varying float vAge, vV; void main(){ vAge = aAge; vV = aV; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    // a thin crescent: bright along the tip's path, thinning toward the root and fading with age
+    fragmentShader: `varying float vAge, vV; void main(){ float life = clamp(1.0 - vAge, 0.0, 1.0);
+      float a = life * life * pow(vV, 4.0);
+      vec3 col = mix(vec3(0.08, 0.6, 0.55), vec3(0.95, 1.0, 0.96), pow(vV, 10.0) * life);
+      gl_FragColor = vec4(col * a * 0.9, 1.0); }`,
+  }));
+  trail.frustumCulled = false; trail.visible = false; scene.add(trail);
+  const hist = []; // [{z, y, time}]: pivot angles, so the ribbon can be rebuilt as a smooth arc
+  const ghost = new THREE.Object3D();
+
+  // ---------- model ----------
+  const pivot = new THREE.Group(); scene.add(pivot);
+  let model = null, radius = 1, center = new THREE.Vector3(), isDao = false, runeMats = [];
+  let bladePts = [], tipL = new THREE.Vector3(), rootL = new THREE.Vector3();
+
+  function frame(obj, dao) {
+    if (model) { pivot.remove(model); model.traverse(o => o.geometry?.dispose()); }
+    model = obj; isDao = dao; runeMats = [];
+    model.traverse(o => { if (o.isMesh && o.material.emissiveMap) { o.material.userData.em0 = o.material.emissiveIntensity; if (!dao) runeMats.push(o.material); } });
+    // bloom is for the dao's rune VFX only: on a lit character it would halo the skin highlights
+    bloom.enabled = dao && U.uVfx.value > 0;
+    document.getElementById('vfx').hidden = !dao; document.getElementById('slash').hidden = !dao;
+    document.getElementById('hint').textContent = 'Kéo để xoay · cuộn hoặc chụm 2 ngón để phóng to · chuột phải để dời' + (dao ? ' · phím cách để chém' : '');
+    model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); } });
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    // the grip (a quarter of the way up) is the swing's pivot; the object stands on the floor
+    const gripY = size.y * 0.25;
+    pivot.position.set(0, gripY, 0); pivot.rotation.set(0, 0, 0);
+    model.position.sub(new THREE.Vector3(c.x, box.min.y + gripY, c.z));
+    pivot.add(model); pivot.updateMatrixWorld(true);
+    radius = Math.max(size.x, size.y, size.z) * 0.5;
+    center.set(0, size.y * 0.5, 0);
+    floor.scale.setScalar(Math.max(size.x, size.z, size.y * 0.35) * 2.2);
+    const s = key.shadow.camera; const r = radius * 1.6;
+    s.left = -r; s.right = r; s.top = r; s.bottom = -r; s.near = 0.01; s.far = radius * 20; s.updateProjectionMatrix();
+    key.position.set(radius * 2.5, radius * 4, radius * 3); key.target.position.copy(center); scene.add(key.target);
+    camera.near = radius / 100; camera.far = radius * 100; camera.updateProjectionMatrix();
+    controls.target.copy(center); controls.minDistance = radius * 0.4; controls.maxDistance = radius * 8;
+    motes.mat.uniforms.uSize.value = radius * 0.055; sparks.mat.uniforms.uSize.value = radius * 0.04;
+    bladePts = [];
+    if (dao) {
+      // blade vertices (upper 53%) in pivot space: motes rise from them, trail runs root to tip
+      let y0 = Infinity, y1 = -Infinity;
+      model.traverse(o => {
+        if (!o.isMesh) return;
+        o.geometry.computeBoundingBox(); y0 = Math.min(y0, o.geometry.boundingBox.min.y); y1 = Math.max(y1, o.geometry.boundingBox.max.y);
+        patchDao(o.material);
+      });
+      U.uY0.value = y0; U.uY1.value = y1;
+      const v = new THREE.Vector3(), inv = new THREE.Matrix4().copy(pivot.matrixWorld).invert();
+      let top = -Infinity;
+      model.traverse(o => {
+        if (!o.isMesh) return; const pa = o.geometry.attributes.position;
+        for (let i = 0; i < pa.count; i += 7) {
+          v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+          const h = (v.y + gripY) / size.y;
+          if (h > 0.5) bladePts.push(v.clone());
+          if (v.y > top) { top = v.y; tipL.copy(v); }
+        }
+      });
+      rootL.set(0, size.y * 0.47 - gripY, 0);
+    }
+    view('front', true);
+    let tris = 0; model.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+    info.textContent = `${Math.round(tris).toLocaleString('vi-VN')} tam giác · ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)}`;
+    msg.textContent = '';
+  }
+
+  // the dao's broad face looks down +Z; preset views orbit around the vertical axis
+  const views = { front: [0, 0.12], side: [Math.PI / 2, 0.08], back: [Math.PI, 0.12], top: [0.3, 1.25] };
+  function view(name, instant) {
+    const [az, el] = views[name], d = radius / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.25;
+    const to = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(d).add(center);
+    if (instant) { camera.position.copy(to); return; }
+    const from = camera.position.clone(), t0 = performance.now();
+    const step = (t) => { const k = Math.min(1, (t - t0) / 600), e = 1 - (1 - k) ** 3; camera.position.lerpVectors(from, to, e); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  const loader = new GLTFLoader();
+  function loadBuffer(buf, name) {
+    msg.textContent = 'Đang đọc file…';
+    loader.parse(buf, '', (g) => {
+      want = 'file'; document.querySelectorAll('[data-model]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+      frame(g.scene, false);
+      document.getElementById('title').textContent = name.replace(/\.(glb|gltf)$/i, '');
+      document.getElementById('sub').textContent = 'File của bạn, chỉ mở trong trình duyệt này';
+    }, (e) => { msg.textContent = 'Không đọc được file này: ' + (e?.message || 'định dạng không hợp lệ'); });
+  }
+
+  // bundled models, with real download progress; each is fetched once and kept
+  const MODELS = {
+    dao: { url: 'eclipse-dao.json', size: 2346486, dao: true, title: 'Eclipse Dao', sub: 'Bảo đao thép Damascus, rãnh rune xanh ngọc, đốc đồng hình nhật thực' },
+    exe: { url: 'executioner.json', size: 4467221, dao: false, title: 'Đao phủ', sub: 'Chibi đao phủ: mũ trùm đỏ thẫm, áo choàng thêu rune, giáp vai sắt và đoản đao' },
+  };
+  const cache = {}; let want = 'dao';
+  async function openModel(id) {
+    want = id; const m = MODELS[id];
+    document.querySelectorAll('[data-model]').forEach(b => b.setAttribute('aria-pressed', b.dataset.model === id));
+    document.getElementById('title').textContent = m.title; document.getElementById('sub').textContent = m.sub;
+    try {
+      if (!cache[id]) {
+        const res = await fetch(m.url); let got = 0; const parts = [];
+        const rd = res.body.getReader();
+        for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (want === id) msg.textContent = `Đang tải model… ${Math.min(100, Math.round(got / m.size * 100))}%`; }
+        cache[id] = await new Blob(parts).text();
+      }
+      if (want !== id) return;
+      loader.parse(cache[id], '', (g) => { if (want === id) frame(g.scene, m.dao); }, (e) => { msg.textContent = 'Lỗi tải model: ' + e.message; });
+    } catch (e) { msg.textContent = 'Lỗi tải model: ' + e.message; }
+  }
+  document.querySelectorAll('[data-model]').forEach(b => b.addEventListener('click', () => { if (slashT < 0) openModel(b.dataset.model); }));
+  openModel('dao');
+
+  document.getElementById('file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    loadBuffer(await f.arrayBuffer(), f.name); e.target.value = '';
+  });
+  stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('over'); });
+  stage.addEventListener('dragleave', () => stage.classList.remove('over'));
+  stage.addEventListener('drop', async (e) => {
+    e.preventDefault(); stage.classList.remove('over');
+    const f = e.dataTransfer.files[0]; if (f) loadBuffer(await f.arrayBuffer(), f.name);
+  });
+
+  // ---------- slash ----------
+  // wind-up back, fast cut forward and down, slow recovery; the trail and sparks come from the blade path
+  let slashT = -1, spinWas = true, burst = false;
+  const ease = (a, b, t) => a + (b - a) * (1 - (1 - t) ** 3);
+  function slashAngle(t) {
+    if (t < 0.16) return ease(0, 0.55, t / 0.16);
+    if (t < 0.36) { const k = (t - 0.16) / 0.2; return 0.55 + (-2.35 - 0.55) * (k * k * (3 - 2 * k)); }
+    if (t < 0.5) return -2.35;
+    return ease(-2.35, 0, Math.min(1, (t - 0.5) / 0.6));
+  }
+  function slash() {
+    if (!model || slashT >= 0) return;
+    slashT = 0; burst = false; hist.length = 0; trail.visible = true;
+    spinWas = controls.autoRotate; controls.autoRotate = false;
+  }
+  document.getElementById('slash').addEventListener('click', slash);
+  addEventListener('keydown', (e) => { if (e.code === 'Space' && !/BUTTON|INPUT/.test(document.activeElement?.tagName)) { e.preventDefault(); slash(); } });
+
+  const spin = document.getElementById('spin');
+  spin.addEventListener('click', () => { controls.autoRotate = !controls.autoRotate; spinWas = controls.autoRotate; spin.setAttribute('aria-pressed', controls.autoRotate); });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { controls.autoRotate = false; spinWas = false; spin.setAttribute('aria-pressed', 'false'); }
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => view(b.dataset.view)));
+  const light = document.getElementById('light');
+  light.addEventListener('click', () => {
+    const dark = light.getAttribute('aria-pressed') !== 'true'; light.setAttribute('aria-pressed', dark);
+    // dim stage: runes and edge highlights read the way they would in the game's night scenes
+    scene.environmentIntensity = dark ? 0.12 : 0.9; key.intensity = dark ? 0.5 : 2.4; rim.intensity = dark ? 1.2 : 1.6; fill.intensity = dark ? 0.05 : 0.35;
+  });
+  const vfxBtn = document.getElementById('vfx');
+  vfxBtn.addEventListener('click', () => {
+    const on = vfxBtn.getAttribute('aria-pressed') !== 'true'; vfxBtn.setAttribute('aria-pressed', on);
+    U.uVfx.value = on ? 1 : 0; motes.pts.visible = on; sparks.pts.visible = on; bloom.enabled = on;
+  });
+
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    const sc = h * renderer.getPixelRatio() * 0.5; motes.mat.uniforms.uScale.value = sc; sparks.mat.uniforms.uScale.value = sc;
+  }
+  const ro = new ResizeObserver(resize); ro.observe(stage);
+
+  const clock = new THREE.Clock(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  let moteAcc = 0, simT = 0;
+  renderer.setAnimationLoop(() => {
+    let dt = Math.min(clock.getDelta(), 0.05); if (window.__dt) { dt = window.__dt; simT += dt; } else simT += dt; const t = simT;
+    U.uTime.value = t;
+    if (isDao && U.uVfx.value > 0) {
+      // rune motes: ~45 a second, rising and curling slowly off the blade
+      moteAcc += dt * 45;
+      while (moteAcc >= 1 && bladePts.length) {
+        moteAcc--;
+        tmp.copy(bladePts[(Math.random() * bladePts.length) | 0]); pivot.localToWorld(tmp);
+        const w = radius * 0.08;
+        motes.emit([tmp.x, tmp.y, tmp.z], [(Math.random() - 0.5) * w, radius * (0.06 + Math.random() * 0.1), (Math.random() - 0.5) * w],
+          1.6 + Math.random() * 1.8, Math.random() < 0.85 ? [0.25, 0.95, 0.85] : [1.0, 0.82, 0.55], 0.6 + Math.random() * 0.9);
+      }
+    }
+    // the executioner's cape runes breathe slowly, like embers
+    for (const m of runeMats) m.emissiveIntensity = m.userData.em0 * (0.7 + 0.4 * (0.5 + 0.5 * Math.sin(t * 1.7)));
+    if (slashT >= 0) {
+      slashT += dt;
+      pivot.rotation.z = slashAngle(slashT);
+      pivot.rotation.y = Math.sin(Math.min(1, slashT / 1.1) * Math.PI) * 0.35;
+      U.uFlash.value = slashT < 0.5 ? Math.min(1, slashT / 0.2) : Math.max(0, 1 - (slashT - 0.5) / 0.4);
+      pivot.updateMatrixWorld(true);
+      if (slashT > 0.13 && slashT < 0.4) hist.unshift({ z: pivot.rotation.z, y: pivot.rotation.y, time: t });
+      if (hist.length > TK) hist.length = TK;
+      if (!burst && slashT > 0.34 && U.uVfx.value > 0) {
+        burst = true; // sparks thrown off the tip along its direction of travel
+        const tip = pivot.localToWorld(tmp.copy(tipL)).clone(); ghost.position.copy(pivot.position); ghost.rotation.set(0, pivot.rotation.y, pivot.rotation.z - 0.1); ghost.updateMatrixWorld(true); const dir = tmp2.copy(tip).sub(ghost.localToWorld(tmp.copy(tipL))).normalize();
+        for (let i = 0; i < 90; i++) {
+          const sp = radius * (0.6 + Math.random() * 1.8);
+          sparks.emit([tip.x, tip.y, tip.z], [dir.x * sp + (Math.random() - 0.5) * radius, dir.y * sp + Math.random() * radius * 0.8, dir.z * sp + (Math.random() - 0.5) * radius],
+            0.35 + Math.random() * 0.55, Math.random() < 0.6 ? [1.0, 0.78, 0.45] : [0.35, 1.0, 0.9], 0.5 + Math.random() * 1.0);
+        }
+      }
+      if (slashT > 1.1) { slashT = -1; pivot.rotation.set(0, 0, 0); controls.autoRotate = spinWas; U.uFlash.value = 0; }
+    }
+    if (trail.visible) {
+      const n = hist.length;
+      for (let i = 0; i < TK && n; i++) {
+        // resample the recorded angles evenly, so a few frames still give a round arc
+        const f = n > 1 ? i / (TK - 1) * (n - 1) : 0, a = Math.floor(f), b = Math.min(n - 1, a + 1), k = f - a;
+        const z = hist[a].z + (hist[b].z - hist[a].z) * k, y = hist[a].y + (hist[b].y - hist[a].y) * k, time = hist[a].time + (hist[b].time - hist[a].time) * k;
+        ghost.position.copy(pivot.position); ghost.rotation.set(0, y, z); ghost.updateMatrixWorld(true);
+        const B = ghost.localToWorld(tmp.copy(rootL)), T = ghost.localToWorld(tmp2.copy(tipL));
+        trailPos.set([B.x, B.y, B.z], i * 6); trailPos.set([T.x, T.y, T.z], i * 6 + 3);
+        trailAge[i * 2] = trailAge[i * 2 + 1] = Math.min(1, (t - time) / 0.22 + i / TK * 0.5);
+      }
+      trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.aAge.needsUpdate = true;
+      if (slashT < 0 && hist.length && t - hist[0].time > 0.5) trail.visible = false;
+    }
+    motes.update(dt); sparks.update(dt);
+    controls.update();
+    composer.render();
+  });
+}
+</script>
+</body>
+</html>

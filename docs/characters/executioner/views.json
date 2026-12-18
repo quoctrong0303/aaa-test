@@ -1,0 +1,6 @@
+{"views":[
+ {"img":"c1.png","dir":[0,0,1],"right":[1,0,0]},
+ {"img":"back.png","dir":[0,0,-1],"right":[-1,0,0]},
+ {"img":"sideL.png","dir":[-1,0,0],"right":[0,0,1]},
+ {"img":"sideR.png","dir":[1,0,0],"right":[0,0,-1],"mirror":true}
+]}
