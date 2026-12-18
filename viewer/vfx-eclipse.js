@@ -332,7 +332,7 @@ export function createEclipseVFX({ scene, palette }) {
       vec3 col = mix(cBlood * 1.2, cCrimson * 1.25, smoothstep(0.15, 0.7, v)) * body * pow(tr, 0.7);
       col += cOrange * body * smoothstep(0.45, 0.92, v) * (flame * 0.8 + strokes * 0.9) * tr;
       col += cGold * 1.4 * strokes * smoothstep(0.6, 0.95, v) * body * tr * tr;
-      col += mix(cGold * 1.5, cHot * 2.8, smoothstep(0.93, 1.0, v) * tr) * edge * (0.3 + 0.7 * pow(tr, 0.6));
+      col += mix(cGold * 1.4, cHot * 2.4, smoothstep(0.93, 1.0, v) * tr) * edge * pow(tr, 0.8) * smoothstep(0.0, 0.25, inner);
       col += cHot * head * 2.6;
       col *= erode * uBoost;
       gl_FragColor = vec4(col, 1.0); }`;
@@ -460,8 +460,8 @@ export function createEclipseVFX({ scene, palette }) {
       float f = tongue * top * smoothstep(0.0, 0.06, p.y);
       if (f < 0.01) discard;
       float heat = f * (1.0 - p.y * 0.6) * (0.6 + 0.6 * n2);
-      vec3 col = heat > 0.6 ? mix(cGold * 1.3, cHot * 2.2, (heat - 0.6) / 0.4) : mix(cCrimson * 0.9, cOrange * 1.2, heat / 0.6);
-      gl_FragColor = vec4(col * f * (0.7 + 1.1 * heat) * uA, 1.0); }`;
+      vec3 col = heat > 0.6 ? mix(cOrange * 1.2, cGold * 1.5, (heat - 0.6) / 0.4) : mix(cCrimson * 0.9, cOrange * 1.1, heat / 0.6);
+      gl_FragColor = vec4(col * f * (0.55 + 0.75 * heat) * uA, 1.0); }`;
   function firePlume({ pos, h = 1.2, w = 0.45, dur = 0.8, layers = 3, delay = 0 }) {
     for (let k = 0; k < layers; k++) setTimeoutGame(delay + k * 0.025, () => {
       const U = { uA: { value: 0 }, uSeed: { value: rnd(0, 30) }, uRise: { value: rnd(3.5, 5.5) }, uWrap: { value: 0 } };
@@ -554,17 +554,17 @@ export function createEclipseVFX({ scene, palette }) {
     void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
       float n = fbm(vec2(atan(vN.y, vN.x) * 4.0 + uTime * 0.6, uTime * 1.8 + f * 4.0));
       float rim = pow(f, 4.5) * (0.6 + 0.9 * n) * uRim;
-      vec3 col = mix(cOrange * 1.1, mix(cGold * 1.6, cHot * 2.6, pow(f, 6.0)), smoothstep(0.1, 0.6, rim));
+      vec3 col = mix(cCrimson * 1.1, mix(cOrange * 1.3, cGold * 1.5, pow(f, 6.0)), smoothstep(0.1, 0.6, rim));
       gl_FragColor = vec4(col * rim * uA, 1.0); }`;
   const RIM_VERT = `varying vec2 vUv; varying vec3 vW; varying vec3 vN, vV; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
     vN = normalize(mat3(modelMatrix) * normal); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
   const CORONA_FRAG = /* glsl */`uniform float uA, uR, uBurst;
     void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
       float n = fbm(vec2(a * 4.0, r * 3.0 - uTime * 3.0)), n2 = fbm2(vec2(a * 9.0 + 3.0, r * 5.0 - uTime * 5.0));
-      float reach = uR + (0.12 + 0.3 * uBurst) * (n * 0.8 + n2 * 0.55);
+      float reach = uR + (0.16 + 0.34 * uBurst) * (n * 0.8 + n2 * 0.55);
       float f = smoothstep(reach, uR, r) * smoothstep(uR - 0.05, uR, r);
       if (f < 0.01) discard;
-      vec3 col = mix(cCrimson * 1.2, mix(cOrange * 1.6, cGold * 2.4, f), smoothstep(0.0, 0.5, f)) + cHot * pow(f, 5.0) * 2.5;
+      vec3 col = mix(cCrimson * 1.1, mix(cOrange * 1.4, cGold * 1.7, f * f), smoothstep(0.0, 0.5, f)) * (0.6 + 0.7 * n2);
       gl_FragColor = vec4(col * f * uA, 1.0); }`;
 
   // A totality blade: a tapered cut lying across the arena, needle-sharp at both ends (half-width ~
@@ -579,7 +579,7 @@ export function createEclipseVFX({ scene, palette }) {
       float body = smoothstep(1.0, 0.4, ay);
       float core = smoothstep(0.3, 0.0, ay);
       float tip = exp(-(uDraw - x) * 28.0) * core;
-      vec3 col = cBlood * 1.1 * body * (0.5 + 0.7 * n) + cCrimson * 0.9 * smoothstep(0.75, 0.3, ay) * n + mix(cOrange * 0.9, cHot * 1.5, core * core) * core + cHot * tip;
+      vec3 col = cBlood * 1.1 * body * (0.5 + 0.7 * n) + cCrimson * 0.9 * smoothstep(0.75, 0.3, ay) * n + mix(cCrimson * 1.2, cOrange * 1.3, core * core) * core + cGold * tip;
       gl_FragColor = vec4(col * uA, 1.0); }`;
   const GASH_FRAG = /* glsl */`uniform float uDraw, uA;
     void main(){ float x = vUv.x, y = vUv.y * 2.0 - 1.0;
@@ -598,13 +598,15 @@ export function createEclipseVFX({ scene, palette }) {
   // thinner echo above it, the dark smoke it drags on its inner side, teardrop sparks flung along its
   // tangent, and an orange light travelling with the blade.
   api.crescentCleave = ({ pos, yaw, radius, spanDeg, sweep, perfect }) => {
-    const span = Math.max(200, spanDeg + 20) * Math.PI / 180, boost = perfect ? 1.35 : 1;
-    const shape = { rise: -0.16, bulge: 0.06, cone: 0.06, wave: 0.05 };
-    slashArc({ center: pos, yaw, r0: radius * 0.58, r1: radius * 1.08, span, tilt: -0.08, roll: 0.14, from: -1, sweep, fade: 0.42, len: 0.75, boost, y: 0.42, shape });
-    setTimeoutGame(0.035, () => slashArc({ center: pos, yaw, r0: radius * 0.66, r1: radius * 0.98, span: span * 0.92, tilt: -0.14, roll: 0.2, from: -1, sweep, fade: 0.3, len: 0.45, boost: boost * 0.55, y: 0.52, shadow: false, shape: { ...shape, rise: -0.1 } }));
-    setTimeoutGame(0.07, () => slashArc({ center: pos, yaw, r0: radius * 0.72, r1: radius * 0.94, span: span * 0.85, tilt: -0.02, roll: 0.08, from: -1, sweep, fade: 0.35, len: 0.5, boost: boost * 0.7, y: 0.3, shadow: false, shape: { ...shape, rise: -0.2 } }));
+    // a near-full ring lying round the waist (~300 deg): one main band and two thinner strokes just
+    // above and below it, so the cut reads as a thick bundle of fire lines, as in the concept
+    const span = Math.max(300, spanDeg + 20) * Math.PI / 180, boost = perfect ? 1.35 : 1;
+    const shape = { rise: -0.05, bulge: 0.04, cone: 0.03, wave: 0.03 };
+    slashArc({ center: pos, yaw, r0: radius * 0.62, r1: radius * 0.86, span, tilt: -0.05, roll: 0.06, from: -1, sweep, fade: 0.45, len: 0.95, boost, y: 0.4, shape });
+    setTimeoutGame(0.03, () => slashArc({ center: pos, yaw, r0: radius * 0.7, r1: radius * 0.83, span: span * 0.95, tilt: -0.08, roll: 0.09, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.75, y: 0.5, shadow: false, shape: { ...shape, rise: -0.03 } }));
+    setTimeoutGame(0.06, () => slashArc({ center: pos, yaw, r0: radius * 0.56, r1: radius * 0.74, span: span * 0.9, tilt: -0.02, roll: 0.03, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.7, y: 0.3, shadow: false, shape: { ...shape, rise: -0.07 } }));
     // the light rides the blade path (same easing as the slash head)
-    light({ pos: V(pos.x, 0.5, pos.z), intensity: perfect ? 9 : 7, dist: 3.2, dur: sweep + 0.35, atk: 0.04,
+    light({ pos: V(pos.x, 0.5, pos.z), intensity: perfect ? 6 : 5, dist: 2.6, dur: sweep + 0.35, atk: 0.04,
       follow: (lp, u) => { const k = easeOut(u * (sweep + 0.35) / sweep, 2.2); const a = -span / 2 + span * Math.min(1, k * 1.25);
         lp.copy(fwdOf(yaw, a)).multiplyScalar(radius * 0.8).add(pos).setY(0.5); } });
     const n = perfect ? 34 : 26;
@@ -650,18 +652,21 @@ export function createEclipseVFX({ scene, palette }) {
   // flagstones thrown up, and fire-lit smoke rolling outward.
   api.slamImpact = ({ at, radius, perfect, yaw = 0 }) => {
     const c = V(at.x, 0, at.z);
-    slashArc({ center: c.clone().addScaledVector(fwdOf(yaw, 0), -0.55), yaw, r0: 0.15, r1: 1.35, span: Math.PI * 0.5, from: -1, sweep: 0.05, fade: 0.13, len: 0.9, boost: 1.4, y: 0.02, vertical: true, shadow: false });
-    firePlume({ pos: c, h: perfect ? 2.2 : 1.9, w: 0.85, dur: 0.9, layers: 4 });
-    firePlume({ pos: c, h: 1.1, w: 1.3, dur: 0.6, layers: 2, delay: 0.02 });
-    light({ pos: V(c.x, 0.35, c.z), intensity: perfect ? 14 : 11, dist: 3.6, dur: 0.75, atk: 0.02 });
-    groundRing({ center: c, r1: radius * 1.45, dur: 0.5, width: 0.4, col: C.eclipse_gold_hot, heat: 0.85 });
+    slashArc({ center: c.clone().addScaledVector(fwdOf(yaw, 0), -0.55), yaw, r0: 0.15, r1: 1.35, span: Math.PI * 0.5, from: -1, sweep: 0.05, fade: 0.13, len: 0.9, boost: 0.85, y: 0.02, vertical: true, shadow: false });
+    firePlume({ pos: c, h: perfect ? 2.2 : 1.9, w: 0.85, dur: 0.9, layers: 3 });
+    firePlume({ pos: c, h: 1.1, w: 1.3, dur: 0.6, layers: 1, delay: 0.02 });
+    light({ pos: V(c.x, 0.35, c.z), intensity: perfect ? 4.5 : 3.8, dist: 2.8, dur: 0.75, atk: 0.02 });
+    // two flat rings of flame streaks whirling out round the impact (the concept's fiery swirl)
+    vortexRibbon({ center: c, dur: 0.85, spin: 5, boost: 0.9, r0: radius * 0.95, r1: radius * 1.2, y0: 0.03, y1: 0.1, turns: 1.05, w: 0.26, twist: 0.04, twist0: Math.PI / 2, tilt: [0.03, -0.02] });
+    vortexRibbon({ center: c, dur: 0.75, spin: -4, boost: 0.7, phase: 2, r0: radius * 0.7, r1: radius * 0.92, y0: 0.05, y1: 0.16, turns: 0.9, w: 0.2, twist: 0.06, twist0: Math.PI / 2, tilt: [-0.03, 0.03] });
+    groundRing({ center: c, r1: radius * 1.45, dur: 0.5, width: 0.24, col: C.eclipse_orange, heat: 0.3 });
     groundRing({ center: c, r1: radius * 1.5, dur: 0.65, width: 0.22, col: C.crimson_core, heat: 0.1, delay: 0.05 });
     const mc = moltenCracks({ center: c, radius: radius * 1.75, dur: 1.9, hold: perfect ? 2.0 : 0.2 });
     const nr = perfect ? 14 : 12;
     for (let k = 0; k < nr; k++) { const a = (k / nr) * TAU + rnd(-0.3, 0.3), d = V(Math.sin(a), 0, Math.cos(a));
       rock(V(c.x, 0.03, c.z).addScaledVector(d, rnd(0.08, 0.3)), d.multiplyScalar(rnd(0.9, 2.4)).add(V(0, rnd(2.4, 4.2), 0)), rnd(0.09, 0.17)); }
-    for (let k = 0; k < (perfect ? 110 : 80); k++) { const a = rnd(0, TAU), s = rnd(0, 0.9);
-      ember(V(c.x, 0.05, c.z), V(Math.sin(a) * s, rnd(2.5, 6.5), Math.cos(a) * s), { life: rnd(0.5, 1.2), size: rnd(0.012, 0.022), heat: rnd(0.75, 1), g: 5.5, drag: 0.9 }); }
+    for (let k = 0; k < (perfect ? 70 : 55); k++) { const a = rnd(0, TAU), s = rnd(0.2, 1.1);
+      ember(V(c.x, 0.05, c.z), V(Math.sin(a) * s, rnd(2.5, 6.5), Math.cos(a) * s), { life: rnd(0.5, 1.2), size: rnd(0.012, 0.02), heat: rnd(0.55, 0.9), g: 5.5, drag: 0.9 }); }
     for (let k = 0; k < 45; k++) { const a = rnd(0, TAU), s = rnd(1.5, 3.8);
       ember(V(c.x, 0.03, c.z), V(Math.sin(a) * s, rnd(0.3, 1.5), Math.cos(a) * s), { life: rnd(0.3, 0.6), size: rnd(0.01, 0.016), heat: rnd(0.6, 0.9), g: 6, drag: 1.5 }); }
     for (let k = 0; k < 18; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
@@ -674,7 +679,7 @@ export function createEclipseVFX({ scene, palette }) {
   let eclipseFx = null;
   api.eclipseCompress = ({ pos, dur, radius = 0.72 }) => {
     const grp = new THREE.Group(); grp.position.set(pos.x, 0.45, pos.z);
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat(VOIDSPHERE_FRAG, {}, { blend: 'normal', side: THREE.FrontSide, transparent: false }));
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat(VOIDSPHERE_FRAG, {}, { blend: 'normal', side: THREE.BackSide, transparent: false }));
     sphere.renderOrder = 1; grp.add(sphere);
     const SU = { uA: { value: 0 }, uRim: { value: 1 } };
     const shell = new THREE.Mesh(new THREE.SphereGeometry(1.03, 48, 32), mat(SHELL_FRAG, SU, { side: THREE.FrontSide, vert: RIM_VERT })); shell.renderOrder = 8; grp.add(shell);
@@ -708,22 +713,27 @@ export function createEclipseVFX({ scene, palette }) {
     const c = V(pos.x, 0, pos.z), sc = perfect ? 1.15 : 1;
     if (eclipseFx) {
       const E = eclipseFx; eclipseFx = null; E.detonated = true;
-      spawn(new THREE.Group(), 0.5, (u) => {
-        const k = Math.max(0.001, E.radius * (1 - easeOut(u * 2.5, 2)));
-        E.sphere.scale.setScalar(k); E.shell.scale.setScalar(k * (1 + u * 0.6)); E.SU.uA.value = (1 - u);
-        E.CU.uBurst.value = u; E.CU.uR.value = 0.55 + u * 0.3; E.CU.uA.value = Math.max(0, 1 - u * 2.2) ** 2;
+      // the void hangs over the blast while it burns (the concept's held frame), then implodes
+      spawn(new THREE.Group(), 1.25, (u, t) => {
+        const c2 = clamp((t - 0.9) / 0.3, 0, 1), k = Math.max(0.001, E.radius * (1 - easeOut(c2, 2)));
+        E.sphere.scale.setScalar(k); E.shell.scale.setScalar(k * (1 + c2 * 0.4)); E.SU.uA.value = 1 - c2;
+        E.CU.uBurst.value = Math.min(1, t / 0.4); E.CU.uR.value = 0.55 + 0.12 * Math.min(1, t / 0.4); E.CU.uA.value = (1 - c2) * (1 - 0.3 * Math.min(1, t / 0.3)) * 0.9; E.SU.uRim.value = 0.5;
         if (u >= 1) E.grp.visible = false;
       });
+      // a crown of fire on the floor round it
+      fireWall({ center: c, r1: E.radius * 1.75, h: 0.5, dur: 1.15, steady: true });
+      fireWall({ center: c, r1: E.radius * 1.45, h: 0.32, dur: 1.05, delay: 0.03, steady: true });
     }
-    light({ pos: V(c.x, 0.6, c.z), color: C.eclipse_gold_hot, intensity: totality ? 9 : 7, dist: 4, dur: 0.7, atk: 0.015 });
-    groundRing({ center: c, r1: radius * sc, dur: 0.6, width: 0.4, col: C.eclipse_gold_hot, heat: 0.75 });
-    fireWall({ center: c, r1: radius * 0.95 * sc, h: 0.3, dur: 0.6 });
+    light({ pos: V(c.x, 0.6, c.z), color: C.eclipse_gold_hot, intensity: totality ? 3.5 : 3, dist: 3, dur: 0.9, atk: 0.015 });
+    // concentric crimson rings rolling out across the arena
+    for (let k = 0; k < 3; k++) groundRing({ center: c, r1: radius * (1.05 + k * 0.42) * sc, dur: 1.3 + k * 0.15, width: 0.12, col: C.crimson_core, heat: 0.12, delay: 0.04 * k });
+    groundRing({ center: c, r1: radius * sc, dur: 0.6, width: 0.3, col: C.eclipse_gold_hot, heat: 0.25 });
     groundRing({ center: c, r1: radius * 1.2 * sc, dur: 0.85, width: 0.4, col: C.crimson_core, heat: 0.15, delay: 0.08 });
     moltenCracks({ center: c, radius: totality ? radius * 0.6 : radius * 0.42, dur: 2.2, hold: 0.3 });
     for (let k = 0; k < 150; k++) { const a = rnd(0, TAU), b = rnd(0.05, 0.9), s = rnd(2, 6.5);
       ember(V(c.x, 0.4, c.z), V(Math.cos(a) * Math.cos(b) * s, Math.sin(b) * s, Math.sin(a) * Math.cos(b) * s), { life: rnd(0.5, 1.4), size: rnd(0.012, 0.022), heat: rnd(0.7, 1), g: 3, drag: 1.1 }); }
     for (let k = 0; k < 22; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
-      puff(V(c.x, 0.1, c.z).addScaledVector(d, 0.4), d.multiplyScalar(rnd(2, 3.6)).add(V(0, 0.2, 0)), { life: rnd(1, 1.7), size: rnd(0.5, 0.85), col: C.shadow_void, alpha: 0.72, drag: 2.4, glow: 0.4 }); }
+      puff(V(c.x, 0.1, c.z).addScaledVector(d, 0.4), d.multiplyScalar(rnd(2, 3.6)).add(V(0, 0.2, 0)), { life: rnd(1, 1.7), size: rnd(0.5, 0.85), col: C.shadow_void, alpha: 0.72, drag: 2.4, glow: 0.05 }); }
     for (let k = 0; k < 9; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
       rock(V(c.x, 0.03, c.z).addScaledVector(d, rnd(0.2, 0.5)), d.multiplyScalar(rnd(1.2, 2.6)).add(V(0, rnd(2, 3.2), 0)), rnd(0.05, 0.085)); }
     if (totality) api.totalityBeams({ center: c, reach: radius * 2.2, n: 12 });
@@ -736,7 +746,7 @@ export function createEclipseVFX({ scene, palette }) {
         const ang = (k / n) * Math.PI + rnd(-0.1, 0.1), off = rnd(-0.8, 0.8);
         const dir = V(Math.cos(ang), 0, Math.sin(ang)), nrm = V(-dir.z, 0, dir.x);
         const mid = center.clone().addScaledVector(nrm, off);
-        const L = reach * rnd(1.3, 1.7), W = rnd(0.24, 0.36), flip = Math.random() < 0.5;
+        const L = reach * rnd(1.3, 1.7), W = rnd(0.14, 0.22), flip = Math.random() < 0.5;
         const U = { uDraw: { value: 0 }, uA: { value: 1 } };
         const m = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(BLADE_FRAG, U));
         m.rotation.set(-Math.PI / 2, 0, -ang); m.position.copy(mid).setY(0.03 + k * 0.001); m.renderOrder = 8; if (flip) m.scale.x = -1;
