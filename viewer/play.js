@@ -1169,7 +1169,8 @@ const phaseDur = (i) => { const t = SKC[i].timing_sec; return i < 3 ? [t.windup,
 const SK = SKC.map((k, i) => ({ name: k.name_vi, step: ['Đòn I', 'Đòn II', 'Đòn III', 'Đòn IV · Kết'][i], cd: k.cooldown_sec }));
 const DMG = [120, 45, 165, 150]; // per hit; the dummy has no health, the numbers are for reading the totality bonus
 const cds = [0, 0, 0, 0];
-const TRAIL_WIN = [[1.08, 1.34], [1.86, 2.24], [2.84, 3.47], [5.1, 5.36]];
+let prevTipD = null, prevRootD = null;
+const TRAIL_WIN = [[1.08, 1.34], [1.86, 2.24], [2.84, 3.47], [4.44, 4.66]];
 const CRIMSON = new THREE.Color(CFG.color_palette.crimson_core), GOLD = new THREE.Color(CFG.color_palette.eclipse_gold_hot), HOTC = new THREE.Color(CFG.color_palette.ember_white_core);
 const TEAL = GOLD; // (legacy name used by the combo page's helpers)
 let cur = null, blend = null, chainN = 0, lastCast = { i: -1, perfect: false }, rhythmCue = 0, pendingFresh = false;
@@ -1994,6 +1995,11 @@ function frame(rdt) {
     const tip = swordW(SW_TIP), root = swordW(SW_ROOT);
     const active = !!cur && TRAIL_WIN.some(([a, b]) => cur.st > a && cur.st < b);
     updateTrail(simT, root, tip, active);
+    // the cut sheds blood-red sand off its outer half, left behind in the air as the blade passes
+    if (active && dt > 0 && prevTipD) { const vt = tip.clone().sub(prevTipD).divideScalar(dt);
+      for (let k = 0; k < 10; k++) { const f = 0.45 + Math.random() * 0.6, p = root.clone().lerp(tip, f).lerp(prevTipD.clone().lerp(prevRootD, 1 - f), Math.random());
+        vfx.dust(p, vt.clone().multiplyScalar(0.06), { n: 1, spread: 0.35 }); } }
+    prevTipD = tip.clone(); prevRootD = root.clone();
     trail.mat.uniforms.uCol.value.copy(CRIMSON);
     if (cur && cur.i === 2 && cur.st > 3.45 && cur.st < 3.85 && Math.random() < 0.5 && dt > 0) vfx.ember(V(tip.x, 0.02, tip.z), V((Math.random() - 0.5) * 0.8, 0.6 + Math.random(), (Math.random() - 0.5) * 0.8), { life: 0.4, size: 0.009 });
   }

@@ -268,16 +268,16 @@ export function createEclipseVFX({ scene, palette }) {
   const rk = Array.from({ length: RK }, () => ({ on: false, p: V(0, -5, 0), v: V(), q: new THREE.Quaternion(), w: V(), s: V(1, 1, 1), t: 0, heat: 0 }));
   let rkI = 0; const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _z = V(0.001, 0.001, 0.001), _p = V();
   for (let i = 0; i < RK; i++) rocks.setMatrixAt(i, _m.compose(rk[i].p, rk[i].q, _z));
-  function rock(p, v, size) {
+  function rock(p, v, size, g = 9.8) {
     const r = rk[rkI]; rkI = (rkI + 1) % RK;
-    Object.assign(r, { on: true, t: 0, heat: 1 }); r.p.copy(p); r.v.copy(v); r.s.set(size * rnd(0.8, 1.25), size * rnd(0.7, 1.1), size * rnd(0.8, 1.2));
+    Object.assign(r, { on: true, t: 0, heat: 1, g }); r.p.copy(p); r.v.copy(v); r.s.set(size * rnd(0.8, 1.25), size * rnd(0.7, 1.1), size * rnd(0.8, 1.2));
     r.q.setFromEuler(_e.set(rnd(-0.6, 0.6), rnd(0, TAU), rnd(-0.6, 0.6))); r.w.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(11);
   }
   function updateRocks(dt) {
     for (let i = 0; i < RK; i++) {
       const r = rk[i]; if (!r.on) continue;
       r.t += dt; r.heat = Math.max(0, 1 - r.t / 0.9);
-      r.v.y -= 9.8 * dt; r.p.addScaledVector(r.v, dt);
+      r.v.y -= r.g * dt; if (r.g < 5) r.v.multiplyScalar(Math.exp(-1.6 * dt)); r.p.addScaledVector(r.v, dt);
       const hh = r.s.y * 0.3;
       if (r.p.y < hh) { r.p.y = hh; if (r.v.y < 0) r.v.y = r.v.y < -0.6 ? -r.v.y * 0.32 : 0; r.v.x *= 0.6; r.v.z *= 0.6; r.w.multiplyScalar(0.55); }
       r.q.multiply(_q.setFromEuler(_e.set(r.w.x * dt, r.w.y * dt, r.w.z * dt)));
@@ -315,7 +315,8 @@ export function createEclipseVFX({ scene, palette }) {
       float tr = clamp(1.0 - d / uLen, 0.0, 1.0);          // 1 at the head, 0 at the tail
       float v = vUv.y;
       // the head is a point: the band opens from the blade path (v = 1) over the first stretch behind it
-      float open = smoothstep(0.0, 0.16, d);
+      // and it tapers to a needle where the sweep began, so no sector ends in a square cut
+      float open = smoothstep(0.0, 0.16, d) * smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.85, vUv.x);
       if (v < 1.0 - open * 1.05) discard;
       v = 1.0 - (1.0 - v) / max(open, 1e-3);
       vec2 q = vec2(vUv.x * 5.0 - d * 6.0, v * 9.0);       // streaks run along the sweep
@@ -344,7 +345,7 @@ export function createEclipseVFX({ scene, palette }) {
       float n = fbm(vec2(vUv.x * 9.0 - uTime * 0.9, vUv.y * 3.0 + uTime * 0.5));
       float n2 = fbm2(vec2(vUv.x * 21.0 + uTime * 1.3, vUv.y * 6.0 - uTime * 0.4));
       float wisp = n * 0.7 + n2 * 0.5;
-      float a = tr * smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.45, vUv.y) * smoothstep(uFade + 0.25, uFade + 0.55, wisp) * uA;
+      float a = tr * smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.45, vUv.y) * smoothstep(uFade + 0.25, uFade + 0.55, wisp) * uA * smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
       gl_FragColor = vec4(cShadow * (0.5 + 0.7 * n), a * 0.92); }`;
 
   function slashArc({ center, yaw, r0, r1, span, tilt = 0, roll = 0, from = -1, sweep, fade, len = 0.55, boost = 1, shadow = true, y = 0, vertical = false, shape = {} }) {
@@ -520,7 +521,7 @@ export function createEclipseVFX({ scene, palette }) {
       float ends = smoothstep(0.0, 0.18, u - (n2 - 0.5) * 0.12) * smoothstep(1.0, 0.7, u + (n - 0.5) * 0.15);
       float core = exp(-pow((v - 0.5) / 0.11, 2.0)) * smoothstep(0.45, 0.75, n2);
       float body = smoothstep(0.0, 0.55, across) * streak;
-      vec3 col = mix(cBlood * 1.5, cCrimson * 1.6, across) * body + mix(cGold * 1.8, cHot * 3.2, core * n) * core * streak;
+      vec3 col = mix(cBlood * 1.5, cCrimson * 1.6, across) * body + mix(cOrange * 1.7, cGold * 2.0, core * n) * core * streak;
       gl_FragColor = vec4(col * ends * uA * uBoost, 1.0); }`;
   function vortexRibbon({ center, dur, spin, tilt = [0, 0], boost = 1, phase = 0, ...shape }) {
     const U = { uA: { value: 0 }, uBoost: { value: boost }, uSeed: { value: rnd(0, 20) } };
@@ -561,7 +562,7 @@ export function createEclipseVFX({ scene, palette }) {
   const CORONA_FRAG = /* glsl */`uniform float uA, uR, uBurst;
     void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
       float n = fbm(vec2(a * 4.0, r * 3.0 - uTime * 3.0)), n2 = fbm2(vec2(a * 9.0 + 3.0, r * 5.0 - uTime * 5.0));
-      float reach = uR + (0.16 + 0.34 * uBurst) * (n * 0.8 + n2 * 0.55);
+      float reach = uR + (0.06 + 0.2 * uBurst) * (n * 0.7 + n2 * 0.5);
       float f = smoothstep(reach, uR, r) * smoothstep(uR - 0.05, uR, r);
       if (f < 0.01) discard;
       vec3 col = mix(cCrimson * 1.1, mix(cOrange * 1.4, cGold * 1.7, f * f), smoothstep(0.0, 0.5, f)) * (0.6 + 0.7 * n2);
@@ -602,9 +603,9 @@ export function createEclipseVFX({ scene, palette }) {
     // above and below it, so the cut reads as a thick bundle of fire lines, as in the concept
     const span = Math.max(300, spanDeg + 20) * Math.PI / 180, boost = perfect ? 1.35 : 1;
     const shape = { rise: -0.05, bulge: 0.04, cone: 0.03, wave: 0.03 };
-    slashArc({ center: pos, yaw, r0: radius * 0.62, r1: radius * 0.86, span, tilt: -0.05, roll: 0.06, from: -1, sweep, fade: 0.45, len: 0.95, boost, y: 0.4, shape });
-    setTimeoutGame(0.03, () => slashArc({ center: pos, yaw, r0: radius * 0.7, r1: radius * 0.83, span: span * 0.95, tilt: -0.08, roll: 0.09, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.75, y: 0.5, shadow: false, shape: { ...shape, rise: -0.03 } }));
-    setTimeoutGame(0.06, () => slashArc({ center: pos, yaw, r0: radius * 0.56, r1: radius * 0.74, span: span * 0.9, tilt: -0.02, roll: 0.03, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.7, y: 0.3, shadow: false, shape: { ...shape, rise: -0.07 } }));
+    slashArc({ center: pos, yaw, r0: radius * 0.5, r1: radius * 0.88, span, tilt: -0.05, roll: 0.06, from: -1, sweep, fade: 0.45, len: 0.95, boost: boost * 1.1, y: 0.4, shape });
+    setTimeoutGame(0.03, () => slashArc({ center: pos, yaw, r0: radius * 0.7, r1: radius * 0.83, span: span * 0.95, tilt: -0.08, roll: 0.09, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.4, y: 0.5, shadow: false, shape: { ...shape, rise: -0.03 } }));
+    setTimeoutGame(0.06, () => slashArc({ center: pos, yaw, r0: radius * 0.56, r1: radius * 0.74, span: span * 0.9, tilt: -0.02, roll: 0.03, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.35, y: 0.3, shadow: false, shape: { ...shape, rise: -0.07 } }));
     // the light rides the blade path (same easing as the slash head)
     light({ pos: V(pos.x, 0.5, pos.z), intensity: perfect ? 6 : 5, dist: 2.6, dur: sweep + 0.35, atk: 0.04,
       follow: (lp, u) => { const k = easeOut(u * (sweep + 0.35) / sweep, 2.2); const a = -span / 2 + span * Math.min(1, k * 1.25);
@@ -628,9 +629,6 @@ export function createEclipseVFX({ scene, palette }) {
     const boost = perfect ? 1.3 : 1, R = radius * (perfect ? 1.2 : 1);
     vortexRibbon({ center: pos, dur, spin: 19, boost, r0: R * 0.42, r1: R * 0.95, y0: 0.08, y1: 0.78, turns: 1.05, w: 0.42, twist: 0.6, tilt: [0.12, -0.05] });
     vortexRibbon({ center: pos, dur: dur * 0.98, spin: 17, boost: boost * 0.9, phase: 1.1, r0: R * 0.55, r1: R * 1.12, y0: 0.15, y1: 0.55, turns: 1.1, w: 0.34, twist: 0.25, tilt: [0.05, 0.08] });
-    vortexRibbon({ center: pos, dur: dur * 1.02, spin: 21, boost: boost * 0.8, phase: 3.3, r0: R * 0.9, r1: R * 1.25, y0: 0.05, y1: 0.18, turns: 0.9, w: 0.26, twist: 0.15, tilt: [-0.04, -0.06] });
-    vortexRibbon({ center: pos, dur: dur * 1.05, spin: 15, boost: boost * 0.85, phase: 2.2, r0: R * 0.7, r1: R * 1.05, y0: 0.03, y1: 0.32, turns: 0.85, w: 0.32, twist: -0.4, tilt: [-0.16, 0.1] });
-    vortexRibbon({ center: pos, dur: dur * 0.92, spin: 24, boost: boost * 0.8, phase: 4.1, r0: R * 0.28, r1: R * 0.58, y0: 0.35, y1: 1.0, turns: 1.3, w: 0.26, twist: 0.9, tilt: [0.25, 0.18] });
     mistRing({ center: pos, r: R * 1.2, dur: dur + 0.6, rot: -3.5, r0: 0.18 });
     groundRing({ center: pos, r1: R * 1.05, dur: dur * 0.8, width: 0.35, col: C.crimson_core, heat: 0.25 });
     light({ pos: V(pos.x, 0.45, pos.z), intensity: perfect ? 8 : 6, dist: 3, dur: dur + 0.25, atk: 0.08, follow: (lp, u) => { const a = u * 40; lp.set(pos.x + Math.sin(a) * R * 0.5, 0.45, pos.z + Math.cos(a) * R * 0.5); } });
@@ -639,6 +637,9 @@ export function createEclipseVFX({ scene, palette }) {
       const a = rnd(0, TAU), r = R * rnd(0.85, 1.25), p = V(pos.x + Math.sin(a) * r, rnd(0.08, 0.8), pos.z + Math.cos(a) * r);
       ember(p, V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(2.5, 4.5)), { life: rnd(0.4, 0.75), size: rnd(0.011, 0.018), heat: rnd(0.6, 1), g: 0, drag: 0.3, att, swirl: 11, pull: 10 });
     });
+    for (let k = 0; k < (perfect ? 420 : 340); k++) setTimeoutGame(rnd(0.05, dur), () => {
+      const a = rnd(0, TAU), r = R * rnd(0.6, 1.2), p = V(pos.x + Math.sin(a) * r, rnd(0.05, 0.7), pos.z + Math.cos(a) * r);
+      api.dust(p, V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(1, 2.4)).add(V(Math.sin(a), 0, Math.cos(a)).multiplyScalar(rnd(0.2, 0.8))), { n: 2, spread: 0.3 }); });
     for (let k = 0; k < 22; k++) setTimeoutGame(rnd(0, dur * 0.7), () => { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
       darkSmoke(V(pos.x, 0.06, pos.z).addScaledVector(d, R * rnd(0.4, 0.9)), V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(1.2, 2)), { life: rnd(0.9, 1.4), size: rnd(0.35, 0.55), alpha: 0.78, rise: 0.15, att, swirl: 5, drag: 1.2 }); });
   };
@@ -657,14 +658,16 @@ export function createEclipseVFX({ scene, palette }) {
     firePlume({ pos: c, h: 0.8, w: 0.9, dur: 0.5, layers: 1, delay: 0.02 });
     light({ pos: V(c.x, 0.35, c.z), intensity: perfect ? 4.5 : 3.8, dist: 2.8, dur: 0.75, atk: 0.02 });
     // two flat rings of flame streaks whirling out round the impact (the concept's fiery swirl)
-    vortexRibbon({ center: c, dur: 0.85, spin: 5, boost: 0.9, r0: radius * 0.95, r1: radius * 1.2, y0: 0.03, y1: 0.1, turns: 1.05, w: 0.26, twist: 0.04, twist0: Math.PI / 2, tilt: [0.03, -0.02] });
-    vortexRibbon({ center: c, dur: 0.75, spin: -4, boost: 0.7, phase: 2, r0: radius * 0.7, r1: radius * 0.92, y0: 0.05, y1: 0.16, turns: 0.9, w: 0.2, twist: 0.06, twist0: Math.PI / 2, tilt: [-0.03, 0.03] });
+    if (0) vortexRibbon({ center: c, dur: 0.85, spin: 5, boost: 0.9, r0: radius * 0.95, r1: radius * 1.2, y0: 0.03, y1: 0.1, turns: 1.05, w: 0.26, twist: 0.04, twist0: Math.PI / 2, tilt: [0.03, -0.02] });
+    if (0) vortexRibbon({ center: c, dur: 0.75, spin: -4, boost: 0.7, phase: 2, r0: radius * 0.7, r1: radius * 0.92, y0: 0.05, y1: 0.16, turns: 0.9, w: 0.2, twist: 0.06, twist0: Math.PI / 2, tilt: [-0.03, 0.03] });
     groundRing({ center: c, r1: radius * 1.45, dur: 0.5, width: 0.24, col: C.eclipse_orange, heat: 0.3 });
     groundRing({ center: c, r1: radius * 1.5, dur: 0.65, width: 0.22, col: C.crimson_core, heat: 0.1, delay: 0.05 });
     const mc = moltenCracks({ center: c, radius: radius * 1.75, dur: 1.9, hold: perfect ? 2.0 : 0.2 });
     const nr = perfect ? 22 : 18;
     for (let k = 0; k < nr; k++) { const a = (k / nr) * TAU + rnd(-0.3, 0.3), d = V(Math.sin(a), 0, Math.cos(a));
       rock(V(c.x, 0.03, c.z).addScaledVector(d, rnd(0.08, 0.45)), d.multiplyScalar(rnd(0.7, 2.2)).add(V(0, rnd(2.2, 4.4), 0)), k < 5 ? rnd(0.08, 0.11) : rnd(0.035, 0.07)); }
+    for (let k = 0; k < 24; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
+      rock(V(c.x, 0.05, c.z).addScaledVector(d, rnd(0.2, 1.1)), d.multiplyScalar(rnd(0.2, 0.8)).add(V(0, rnd(1.4, 2.8), 0)), rnd(0.03, 0.055), rnd(0.4, 1.2)); }
     for (let k = 0; k < (perfect ? 70 : 55); k++) { const a = rnd(0, TAU), s = rnd(0.2, 1.1);
       ember(V(c.x, 0.05, c.z), V(Math.sin(a) * s, rnd(2.5, 6.5), Math.cos(a) * s), { life: rnd(0.5, 1.2), size: rnd(0.012, 0.02), heat: rnd(0.55, 0.9), g: 5.5, drag: 0.9 }); }
     for (let k = 0; k < 45; k++) { const a = rnd(0, TAU), s = rnd(1.5, 3.8);
@@ -695,6 +698,12 @@ export function createEclipseVFX({ scene, palette }) {
       corona.quaternion.copy(camQ());
       back.set(0, 0, -1).applyQuaternion(camQ()).setY(0); if (back.lengthSq() < 1e-4) back.set(0, 0, 1); back.normalize();
       const rr = sphere.scale.x; grp.position.set(pos.x, 0, pos.z).addScaledVector(back, 0.32 + rr * 0.95).setY(rr * 1.02 + 0.04);
+      // the corona throws sparks along the limb, curling round it (the reference's spiral of light)
+      if (rr > 0.2 && SU.uA.value > 0.3 && E.grp.visible) { const qc = camQ(), ex = V(1, 0, 0).applyQuaternion(qc), ey = V(0, 1, 0).applyQuaternion(qc);
+        for (let k = 0; k < 4; k++) { const th = rnd(0, TAU), cs = Math.cos(th), sn = Math.sin(th);
+          const p = grp.position.clone().addScaledVector(ex, cs * rr * 1.02).addScaledVector(ey, sn * rr * 1.02);
+          const tg = ex.clone().multiplyScalar(-sn).addScaledVector(ey, cs).multiplyScalar(rnd(1.2, 2.4)).addScaledVector(ex, cs * 0.6).addScaledVector(ey, sn * 0.6);
+          ember(p, tg, { life: rnd(0.25, 0.5), size: rnd(0.006, 0.011), heat: rnd(0.6, 0.95), g: 0.5, drag: 1.5 }); } }
       if (E.detonated) return;              // eclipseDetonate drives the collapse from here
       const r = radius * easeOut(t / dur, 2);
       sphere.scale.setScalar(Math.max(0.001, r)); shell.scale.setScalar(Math.max(0.001, r));
@@ -722,7 +731,7 @@ export function createEclipseVFX({ scene, palette }) {
         if (u >= 1) E.grp.visible = false;
       });
       // a crown of fire on the floor round it
-      fireWall({ center: c, r1: E.radius * 1.2, h: 0.16, dur: 0.9, steady: true });
+
     }
     light({ pos: V(c.x, 0.6, c.z), color: C.eclipse_gold_hot, intensity: totality ? 3.5 : 3, dist: 3, dur: 0.9, atk: 0.015 });
     // concentric crimson rings rolling out across the arena
@@ -765,6 +774,10 @@ export function createEclipseVFX({ scene, palette }) {
   };
 
   // Hit flare at a struck point: a quick star of sparks and a dark puff (the blade's sparks off a body).
+  api.dust = (p, v, { n = 1, spread = 0.4, life = [0.5, 1.1] } = {}) => {
+    for (let k = 0; k < n; k++) ember(p, V(v.x + rnd(-spread, spread), v.y + rnd(-spread * 0.5, spread), v.z + rnd(-spread, spread)),
+      { life: rnd(life[0], life[1]), size: rnd(0.007, 0.012), heat: rnd(0.26, 0.42), g: rnd(-0.3, 0.4), drag: 2.2, alpha: 1 });
+  };
   api.hitSpark = ({ p, dir, strength = 1 }) => {
     const n = Math.round(20 * strength);
     for (let k = 0; k < n; k++) { const s = rnd(1.5, 4) * strength; const d = dir.clone().multiplyScalar(s).add(V(rnd(-1.6, 1.6), rnd(-0.3, 1.8), rnd(-1.6, 1.6)));
