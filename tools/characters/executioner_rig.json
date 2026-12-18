@@ -1,0 +1,30 @@
+{
+  "note": "Rest-pose joint heads (mesh units, Y up, +Z forward). L = the character's left = +X, the sword hand.",
+  "bones": [
+    ["root", null, [0, -0.614, 0]],
+    ["hips", "root", [0, -0.30, -0.03]],
+    ["spine", "hips", [0, -0.18, -0.03]],
+    ["chest", "spine", [0, -0.04, -0.03]],
+    ["neck", "chest", [0, 0.08, -0.03]],
+    ["head", "neck", [0, 0.16, -0.02]],
+    ["upperarm_L", "chest", [0.165, 0.02, -0.02]],
+    ["forearm_L", "upperarm_L", [0.24, -0.09, -0.02]],
+    ["hand_L", "forearm_L", [0.29, -0.165, 0.0]],
+    ["upperarm_R", "chest", [-0.165, 0.02, -0.02]],
+    ["forearm_R", "upperarm_R", [-0.26, -0.10, -0.03]],
+    ["hand_R", "forearm_R", [-0.33, -0.19, 0.0]],
+    ["thigh_L", "hips", [0.085, -0.33, -0.02]],
+    ["shin_L", "thigh_L", [0.09, -0.46, -0.01]],
+    ["foot_L", "shin_L", [0.1, -0.565, 0.02]],
+    ["thigh_R", "hips", [-0.085, -0.33, -0.02]],
+    ["shin_R", "thigh_R", [-0.09, -0.46, -0.01]],
+    ["foot_R", "shin_R", [-0.1, -0.565, 0.02]],
+    ["cape1", "chest", [0, -0.02, -0.13]],
+    ["cape2", "cape1", [0, -0.18, -0.16]],
+    ["cape3", "cape2", [0, -0.32, -0.19]]
+  ],
+  "tails": {
+    "head": [0, 0.5, -0.02], "hand_L": [0.31, -0.22, 0.0], "hand_R": [-0.36, -0.24, 0.02],
+    "foot_L": [0.1, -0.6, 0.12], "foot_R": [-0.1, -0.6, 0.12], "cape3": [0, -0.44, -0.21]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "project-eclipse",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "PAGE=main vite build && PAGE=studio vite build",
+    "build:artifact": "ARTIFACT=1 PAGE=main vite build && ARTIFACT=1 PAGE=studio vite build",
+    "preview": "vite preview",
+    "studio": "vite --open /studio.html",
+    "character": "node tools/character/generate.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@gradio/client": "^2.9.0",
+    "three": "^0.170.0",
+    "three.quarks": "^0.16.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "meshoptimizer": "^1.3.0",
+    "vite": "^5.4.21"
+  },
+  "type": "module"
+}

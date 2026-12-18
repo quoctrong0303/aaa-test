@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eclipse · Combo Đao phủ</title>
+<meta name="claude:search" content="Eclipse combo demo: a chibi hooded executioner performs a four-hit chained sword combo against a rune stone obelisk — rising crescent slash, whirlwind spin, somersault ground slam and an eclipse finisher that shatters the obelisk. Real-time 3D with IK animation, cloth spring cape, hit-stop, camera shake and cinematic camera.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0d10;--panel:#151a20;--ink:#ece7dc;--dim:#9aa1aa;--bronze:#c08a4a;--gold:#e9c27a;--teal:#43d6c4;--line:#2a3038}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:1fr auto}
+#stage{position:relative;overflow:hidden;background:#07090b;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--dim);font-size:15px;text-align:center}
+/* cinematic letterbox: slides in for the combo (2.39:1 inside a 16:9 frame) */
+.bar{position:absolute;left:0;right:0;height:0;background:#000;transition:height .45s cubic-bezier(.2,.7,.2,1);z-index:2;pointer-events:none}
+#barT{top:0}#barB{bottom:0}
+body.cine .bar{height:12.2%}
+/* skill card: name in Marcellus over a bronze hairline, step count in small caps */
+#skill{position:absolute;left:5.5%;bottom:17%;z-index:3;pointer-events:none;opacity:0;transform:translateX(-18px);transition:opacity .18s,transform .3s cubic-bezier(.2,.8,.2,1)}
+#skill.on{opacity:1;transform:none}
+#skill .step{font:700 12px/1 Manrope,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:var(--gold);opacity:.9}
+#skill .name{font:400 clamp(30px,4.6vw,58px)/1.05 Marcellus,serif;letter-spacing:.02em;margin-top:8px;text-shadow:0 2px 24px #000a}
+#skill .rule{height:1px;width:min(340px,40vw);margin-top:10px;background:linear-gradient(90deg,var(--bronze),transparent)}
+#skill .desc{font:500 14px/1.4 Manrope,sans-serif;color:#cfd5dc;margin-top:8px;max-width:420px;text-shadow:0 1px 8px #000}
+/* combo counter: numeral + HIT, pops on each hit */
+#combo{position:absolute;right:6%;top:17%;z-index:3;text-align:right;pointer-events:none;opacity:0;transition:opacity .2s}
+#combo.on{opacity:1}
+#combo .n{font:400 clamp(64px,9vw,120px)/.9 Marcellus,serif;color:#fff;text-shadow:0 0 28px #43d6c455,0 2px 20px #000;display:inline-block}
+#combo .n.pop{animation:pop .32s cubic-bezier(.2,1.6,.4,1)}
+#combo .hit{font:800 14px/1 Manrope,sans-serif;letter-spacing:.42em;color:var(--teal);margin-top:6px}
+#combo .meter{height:3px;width:160px;margin:10px 0 0 auto;background:#ffffff1a;border-radius:2px;overflow:hidden}
+#combo .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal),var(--gold));transition:width .25s}
+@keyframes pop{0%{transform:scale(1.55)}100%{transform:scale(1)}}
+#final{position:absolute;inset:0;z-index:3;display:grid;place-items:end center;padding-bottom:calc(12.2% + 28px);pointer-events:none;opacity:0;transition:opacity .5s}
+#final.on{opacity:1}
+#final div{text-align:center}
+#final .t{font:400 clamp(32px,5.4vw,72px)/1 Marcellus,serif;letter-spacing:.12em;color:#fff;text-shadow:0 0 40px #e9c27a66,0 4px 30px #000}
+#final .s{font:700 13px/1 Manrope,sans-serif;letter-spacing:.5em;color:var(--gold);margin-top:16px}
+#flash{position:absolute;inset:0;z-index:1;background:#fff;opacity:0;pointer-events:none;mix-blend-mode:screen}
+footer{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 14px;align-items:center;border-top:1px solid var(--line);background:var(--panel)}
+button{font:600 15px Manrope,sans-serif;color:var(--ink);background:#222830;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:hover{border-color:var(--bronze)}
+button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button[aria-pressed=true]{background:var(--bronze);color:#15110b;border-color:var(--bronze)}
+#play{background:linear-gradient(180deg,#d5a35f,#a9733a);color:#140e07;border-color:#e0b06c;font-weight:800}
+.sep{flex:1}
+a.back{color:var(--dim);font-size:14px;text-decoration:none;border-bottom:1px solid var(--line)}
+a.back:hover{color:var(--ink)}
+.rec footer{display:none}
+@media(max-width:600px){footer{gap:6px}button{padding:0 12px;font-size:14px}#skill .desc{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="msg">Đang tải…</div>
+  <div id="flash"></div>
+  <div class="bar" id="barT"></div><div class="bar" id="barB"></div>
+  <div id="skill"><div class="step"></div><div class="name"></div><div class="rule"></div><div class="desc"></div></div>
+  <div id="combo"><div class="n">0</div><div class="hit">HIT</div><div class="meter"><i></i></div></div>
+  <div id="final"><div><div class="t">NHẬT THỰC</div><div class="s">COMBO × 4 · HOÀN TẤT</div></div></div>
+</div>
+<footer>
+  <button id="play">▶ Tung combo</button>
+  <button id="slow" aria-pressed="false">Chậm ½</button>
+  <button id="sound" aria-pressed="true">Âm thanh</button>
+  <span class="sep"></span>
+  <a class="back" href="index.html">← Về trang xem 360°</a>
+</footer>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="combo.js"></script>
+</body>
+</html>
