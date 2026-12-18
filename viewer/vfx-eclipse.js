@@ -613,9 +613,9 @@ export function createEclipseVFX({ scene, palette }) {
     // above and below it, so the cut reads as a thick bundle of fire lines, as in the concept
     const span = Math.max(300, spanDeg + 20) * Math.PI / 180, boost = perfect ? 1.35 : 1;
     const shape = { rise: -0.05, bulge: 0.04, cone: 0.03, wave: 0.03 };
-    slashArc({ center: pos, yaw, r0: radius * 0.5, r1: radius * 0.88, span, tilt: -0.05, roll: 0.06, from: -1, sweep, fade: 0.45, len: 0.95, boost: boost * 1.1, y: 0.4, shape });
-    setTimeoutGame(0.03, () => slashArc({ center: pos, yaw, r0: radius * 0.7, r1: radius * 0.83, span: span * 0.95, tilt: -0.08, roll: 0.09, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.4, y: 0.5, shadow: false, shape: { ...shape, rise: -0.03 } }));
-    setTimeoutGame(0.06, () => slashArc({ center: pos, yaw, r0: radius * 0.56, r1: radius * 0.74, span: span * 0.9, tilt: -0.02, roll: 0.03, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.35, y: 0.3, shadow: false, shape: { ...shape, rise: -0.07 } }));
+    slashArc({ center: pos, yaw, r0: radius * 0.5, r1: radius * 0.88, span, tilt: -0.05, roll: 0.3, from: -1, sweep, fade: 0.45, len: 0.95, boost: boost * 1.1, y: 0.4, shape });
+    setTimeoutGame(0.03, () => slashArc({ center: pos, yaw, r0: radius * 0.7, r1: radius * 0.83, span: span * 0.95, tilt: -0.08, roll: 0.34, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.4, y: 0.5, shadow: false, shape: { ...shape, rise: -0.03 } }));
+    setTimeoutGame(0.06, () => slashArc({ center: pos, yaw, r0: radius * 0.56, r1: radius * 0.74, span: span * 0.9, tilt: -0.02, roll: 0.27, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.35, y: 0.3, shadow: false, shape: { ...shape, rise: -0.07 } }));
     // the light rides the blade path (same easing as the slash head)
     light({ pos: V(pos.x, 0.5, pos.z), intensity: perfect ? 6 : 5, dist: 2.6, dur: sweep + 0.35, atk: 0.04,
       follow: (lp, u) => { const k = easeOut(u * (sweep + 0.35) / sweep, 2.2); const a = -span / 2 + span * Math.min(1, k * 1.25);
@@ -656,9 +656,9 @@ export function createEclipseVFX({ scene, palette }) {
 
   // III · Phán Quyết: a vertical cleave falling in front of the body...
   api.slamCleave = ({ pos, yaw, sweep, perfect }) => {
-    // the reference's airborne crescent: a big vertical moon of fire drawn beside the body, overhead to floor
-    // (the swing plane turned ~57 deg toward the sword side, so the moon faces a camera behind or in front)
-    slashArc({ center: pos, yaw: yaw + 1.0, r0: 0.72, r1: 1.05, span: Math.PI * 0.85, tilt: Math.PI / 2, from: -1, sweep, fade: 0.38, len: 0.8, boost: perfect ? 1.4 : 1.15, y: 0.85, vertical: true, shadow: false });
+    // the reference's airborne crescent: the rising cut of the leap, a big vertical moon of fire swept from
+    // beside the feet up past the head on the sword (left) side, in a plane facing a camera in front or behind
+    slashArc({ center: pos.clone().add(V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(-0.35)), yaw: yaw + 0.25, r0: 0.72, r1: 1.05, span: Math.PI * 0.85, tilt: Math.PI / 2, from: 1, sweep, fade: 0.38, len: 0.8, boost: perfect ? 1.4 : 1.15, y: 0.85, vertical: true, shadow: false });
   };
   // ... and its landing: a white-hot vertical bite down the line of the blow (0.18 s), a column of fire
   // and sparks out of the floor, a broken shock front, lava running out along the joints, hex
