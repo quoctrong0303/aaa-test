@@ -677,23 +677,24 @@ export function createEclipseVFX({ scene, palette }) {
   // IV · Nhật Thực Đoạn Hồn, phase 1: the void forms round the executioner and drinks the light; smoke
   // rolls round its foot and embers spiral into it.
   let eclipseFx = null;
-  api.eclipseCompress = ({ pos, dur, radius = 0.72 }) => {
+  api.eclipseCompress = ({ pos, dur, radius = 0.82 }) => {
     const grp = new THREE.Group(); grp.position.set(pos.x, 0.45, pos.z);
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat(VOIDSPHERE_FRAG, {}, { blend: 'normal', side: THREE.BackSide, transparent: false }));
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat(VOIDSPHERE_FRAG, {}, { blend: 'normal', side: THREE.FrontSide, transparent: false }));
     sphere.renderOrder = 1; grp.add(sphere);
     const SU = { uA: { value: 0 }, uRim: { value: 1 } };
     const shell = new THREE.Mesh(new THREE.SphereGeometry(1.03, 48, 32), mat(SHELL_FRAG, SU, { side: THREE.FrontSide, vert: RIM_VERT })); shell.renderOrder = 8; grp.add(shell);
     const CU = { uA: { value: 0 }, uR: { value: 0.55 }, uBurst: { value: 0 } };
     const corona = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat(CORONA_FRAG, CU)); corona.renderOrder = 8; grp.add(corona);
-    fireWall({ center: V(pos.x, 0, pos.z), r1: radius * 1.35, h: 0.55, dur: dur + 0.15, steady: true });
-    fireWall({ center: V(pos.x, 0, pos.z), r1: radius * 1.05, h: 0.35, dur: dur + 0.1, delay: 0.04, steady: true });
     groundRing({ center: V(pos.x, 0, pos.z), r1: radius * 1.6, dur: dur + 0.2, width: 0.3, col: C.crimson_core, heat: 0.2 });
     const att = V(pos.x, 0.45, pos.z);
     const E = { grp, SU, CU, sphere, shell, corona, radius, att, detonated: false };
     eclipseFx = E;
     light({ pos: V(pos.x, 0.5, pos.z), color: C.eclipse_gold_hot, intensity: 4, dist: 2.4, dur: dur + 0.05, atk: dur * 0.8 });
+    const back = V();
     spawn(grp, dur + 2.0, (u, t) => {
       corona.quaternion.copy(camQ());
+      back.set(0, 0, -1).applyQuaternion(camQ()).setY(0); if (back.lengthSq() < 1e-4) back.set(0, 0, 1); back.normalize();
+      const rr = sphere.scale.x; grp.position.set(pos.x, 0, pos.z).addScaledVector(back, 0.32 + rr * 0.95).setY(rr * 1.02 + 0.04);
       if (E.detonated) return;              // eclipseDetonate drives the collapse from here
       const r = radius * easeOut(t / dur, 2);
       sphere.scale.setScalar(Math.max(0.001, r)); shell.scale.setScalar(Math.max(0.001, r));
@@ -721,8 +722,7 @@ export function createEclipseVFX({ scene, palette }) {
         if (u >= 1) E.grp.visible = false;
       });
       // a crown of fire on the floor round it
-      fireWall({ center: c, r1: E.radius * 1.75, h: 0.5, dur: 1.15, steady: true });
-      fireWall({ center: c, r1: E.radius * 1.45, h: 0.32, dur: 1.05, delay: 0.03, steady: true });
+      fireWall({ center: c, r1: E.radius * 1.2, h: 0.16, dur: 0.9, steady: true });
     }
     light({ pos: V(c.x, 0.6, c.z), color: C.eclipse_gold_hot, intensity: totality ? 3.5 : 3, dist: 3, dur: 0.9, atk: 0.015 });
     // concentric crimson rings rolling out across the arena
@@ -742,10 +742,10 @@ export function createEclipseVFX({ scene, palette }) {
       const delay = 0.03 + k * 0.024 + rnd(0, 0.02);
       setTimeoutGame(delay, () => {
         // each blade passes near the centre at a fresh angle, so they cross like the concept's star of cuts
-        const ang = (k / n) * Math.PI + rnd(-0.1, 0.1), off = rnd(-0.8, 0.8);
+        const ang = (k / n) * Math.PI + rnd(-0.1, 0.1), off = rnd(-0.06, 0.06);
         const dir = V(Math.cos(ang), 0, Math.sin(ang)), nrm = V(-dir.z, 0, dir.x);
         const mid = center.clone().addScaledVector(nrm, off);
-        const L = reach * rnd(1.3, 1.7), W = rnd(0.14, 0.22), flip = Math.random() < 0.5;
+        const L = reach * rnd(1.5, 1.9), W = rnd(0.18, 0.3), flip = Math.random() < 0.5;
         const U = { uDraw: { value: 0 }, uA: { value: 1 } };
         const m = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(BLADE_FRAG, U));
         m.rotation.set(-Math.PI / 2, 0, -ang); m.position.copy(mid).setY(0.03 + k * 0.001); m.renderOrder = 8; if (flip) m.scale.x = -1;
