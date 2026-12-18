@@ -19,18 +19,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      # The viewer (360 view, combo, combat sandbox) is static: ship it as-is under /viewer/
-      - run: cp -r viewer dist/viewer && touch dist/.nojekyll
+      # The prototype is static: the viewer folder is the site
+      - run: touch viewer/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: viewer
 
   deploy:
     needs: build
