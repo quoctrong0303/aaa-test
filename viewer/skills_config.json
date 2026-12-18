@@ -191,7 +191,7 @@
         "windup": 0.28,
         "compression_phase": 0.25,
         "detonation_active": 0.35,
-        "recovery": 0.55,
+        "recovery": 1.0,
         "rhythm_window_start": null,
         "rhythm_window_end": null
       },

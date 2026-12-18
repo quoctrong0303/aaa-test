@@ -565,13 +565,16 @@ export function createEclipseVFX({ scene, palette }) {
       float n = fbm(vec2(a * 4.0, r * 3.0 - uTime * 3.0)), n2 = fbm2(vec2(a * 9.0 + 3.0, r * 5.0 - uTime * 5.0));
       // the limb: a thin white-gold line on the moon's edge, a soft halo falling off outside it, and
       // faint streamers swept round the disc (the reference's spiral corona), not tongues of flame
-      float d = r - uR;
-      float limb = exp(-abs(d) * 90.0);
-      float halo = exp(-max(d, 0.0) * (7.0 - 3.0 * uBurst)) * smoothstep(-0.02, 0.01, d);
+      float d = r - uR, dp = max(d, 0.0);
+      // photographed totality: a white-gold limb ~3% of the radius wide, a gold inner glow and an orange
+      // halo falling off exponentially (no visible flame tongues; streamers only as a faint texture)
+      float limb = exp(-abs(d) * 55.0);
+      float inner = exp(-dp * 16.0) * smoothstep(-0.02, 0.005, d);
+      float halo = exp(-dp * (9.0 - 3.0 * uBurst)) * smoothstep(-0.02, 0.01, d);
       float swirl = fbm(vec2(a * 3.0 + d * 14.0 - uTime * 1.2, d * 6.0));
-      float streak = smoothstep(0.45, 0.85, swirl) * exp(-max(d, 0.0) * 4.0) * step(0.0, d);
-      vec3 col = cHot * limb * 2.4 + mix(cOrange, cGold, exp(-max(d, 0.0) * 10.0)) * halo * (0.55 + 0.5 * n) + cGold * streak * 0.7;
-      float f = limb + halo + streak; if (f < 0.01) discard;
+      float streak = smoothstep(0.5, 0.9, swirl) * exp(-dp * 5.0) * step(0.0, d);
+      vec3 col = cHot * limb * 2.6 + cGold * inner * 1.1 + mix(cGold, cOrange, smoothstep(0.0, 0.25, dp)) * halo * 0.6 * (0.85 + 0.3 * n) + cGold * streak * 0.25;
+      float f = limb + inner + halo + streak; if (f < 0.01) discard;
       gl_FragColor = vec4(col * uA * smoothstep(1.0, 0.85, r), 1.0); }`;
 
   // A totality blade: a tapered cut lying across the arena, needle-sharp at both ends (half-width ~
@@ -733,7 +736,7 @@ export function createEclipseVFX({ scene, palette }) {
       spawn(new THREE.Group(), 1.25, (u, t) => {
         const c2 = clamp((t - 0.9) / 0.3, 0, 1), k = Math.max(0.001, E.radius * (1 - easeOut(c2, 2)));
         E.sphere.scale.setScalar(k); E.shell.scale.setScalar(k * (1 + c2 * 0.4)); E.SU.uA.value = 1 - c2;
-        E.CU.uBurst.value = Math.min(1, t / 0.4); E.CU.uR.value = 0.55 + 0.12 * Math.min(1, t / 0.4); E.CU.uA.value = (1 - c2) * (1 - 0.3 * Math.min(1, t / 0.3)) * 0.9; E.SU.uRim.value = 0.5;
+        E.CU.uBurst.value = Math.min(1, t / 0.4); E.CU.uR.value = 0.55; E.CU.uA.value = (1 - c2) * (1 - 0.3 * Math.min(1, t / 0.3)) * 0.9; E.SU.uRim.value = 0.5;
         if (u >= 1) E.grp.visible = false;
       });
       // a crown of fire on the floor round it
@@ -743,7 +746,7 @@ export function createEclipseVFX({ scene, palette }) {
     // concentric crimson rings rolling out across the arena
     for (let k = 0; k < 3; k++) groundRing({ center: c, r1: radius * (1.05 + k * 0.42) * sc, dur: 1.3 + k * 0.15, width: 0.07, col: C.crimson_core, heat: 0.12, delay: 0.04 * k });
     groundRing({ center: c, r1: radius * 0.7 * sc, dur: 0.7, width: 0.12, col: C.eclipse_orange, heat: 0.3, delay: 0.02 });
-    moltenCracks({ center: c, radius: totality ? radius * 0.6 : radius * 0.42, dur: 2.2, hold: 0.3 });
+    moltenCracks({ center: c, radius: totality ? radius * 1.1 : radius * 0.8, dur: 2.4, hold: 0.6 });
     for (let k = 0; k < 150; k++) { const a = rnd(0, TAU), b = rnd(0.05, 0.9), s = rnd(2, 6.5);
       ember(V(c.x, 0.4, c.z), V(Math.cos(a) * Math.cos(b) * s, Math.sin(b) * s, Math.sin(a) * Math.cos(b) * s), { life: rnd(0.5, 1.4), size: rnd(0.012, 0.022), heat: rnd(0.7, 1), g: 3, drag: 1.1 }); }
     for (let k = 0; k < 22; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
