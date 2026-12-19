@@ -260,7 +260,7 @@ export function createEclipseVFX({ scene, palette }) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vHeat; varying vec3 vLP; ${PAL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float under = smoothstep(0.05, -0.3, vLP.y);       // the broken underside glows, the walked face stays stone
-        totalEmissiveRadiance += mix(cCrimson, mix(cOrange, cGold, vHeat), vHeat) * under * vHeat * vHeat * 0.6;`);
+        totalEmissiveRadiance += mix(cCrimson, mix(cOrange, cGold, vHeat), vHeat) * under * vHeat * vHeat * 0.25;`);
   };
   const rocks = new THREE.InstancedMesh(rkGeo, rkMat, RK); rocks.castShadow = true; rocks.frustumCulled = false; rocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const rkHeat = new Float32Array(RK); rkGeo.setAttribute('iHeat', new THREE.InstancedBufferAttribute(rkHeat, 1)); rkGeo.attributes.iHeat.setUsage(THREE.DynamicDrawUsage);
@@ -306,7 +306,7 @@ export function createEclipseVFX({ scene, palette }) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vHeat; ${PAL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0);
-        totalEmissiveRadiance += mix(cCrimson, cOrange, vHeat) * (fr * 1.5 + 0.04) * vHeat;`);
+        totalEmissiveRadiance += mix(cCrimson, cOrange, vHeat) * fr * fr * 0.45 * vHeat;   // dark stone, only a thin warm rim (the reference's stones read black)`);
   };
   const pebbles = new THREE.InstancedMesh(pbGeo, pbMat, PB); pebbles.castShadow = true; pebbles.frustumCulled = false; pebbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const pbHeat = new Float32Array(PB); pbGeo.setAttribute('iHeat', new THREE.InstancedBufferAttribute(pbHeat, 1)); pbGeo.attributes.iHeat.setUsage(THREE.DynamicDrawUsage);
@@ -529,6 +529,33 @@ export function createEclipseVFX({ scene, palette }) {
       });
     });
   }
+  // A shaft of light thrown straight up from the planted blade (the reference's needle of fire): a
+  // camera-facing quad, half-width w(y) = (1-y)^0.8 * (0.35 + 0.65 e^{-6y}) so it flares at the root and
+  // ends in a needle; a white-hot core at HDR, a gold sheath and an orange halo, with heat streaks rising.
+  const SHAFT_FRAG = /* glsl */`uniform float uA, uSeed, uH;
+    void main(){ float y = vUv.y, x = (vUv.x - 0.5) * 2.0;
+      float prof = pow(max(1.0 - y, 0.0), 0.8) * (0.35 + 0.65 * exp(-6.0 * y)) * uH;
+      float n = fbm(vec2(x * 3.0 + uSeed, y * 9.0 - uTime * 9.0));
+      float ax = abs(x + (n - 0.5) * 0.12 * y) / max(prof, 1e-3);
+      float edge = 1.0 - smoothstep(0.55 + 0.45 * n, 1.0, ax);          // torn flame edge, not a clean beam
+      float core = exp(-ax * ax * 14.0) * (1.0 - 0.5 * y), sheath = exp(-ax * ax * 2.2) * edge, halo = exp(-ax * 1.4) * 0.22;
+      float streak = smoothstep(0.45, 0.85, fbm(vec2(x * 7.0 - uSeed, y * 3.0 - uTime * 5.0)));
+      float base = smoothstep(0.0, 0.025, y) * smoothstep(1.0, 0.7, y + (n - 0.5) * 0.3);
+      vec3 flame = mix(mix(cGold, cOrange, 0.45) * 1.25, mix(cOrange * 1.05, cCrimson, smoothstep(0.35, 1.0, ax)), smoothstep(0.15, 0.8, ax + y * 0.35));
+      vec3 col = cHot * core * 1.3 + flame * sheath * (1.1 + 0.6 * streak) + cCrimson * halo * (0.7 + 0.6 * n);
+      float f = (core + sheath + halo) * base; if (f < 0.004) discard;
+      gl_FragColor = vec4(col * base * uA, 1.0); }`;
+  function lightShaft({ pos, h = 2.6, w = 0.32, dur = 0.7 }) {
+    const U = { uA: { value: 0 }, uSeed: { value: rnd(0, 30) }, uH: { value: 0.95 } };
+    const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0);
+    const m = new THREE.Mesh(g, mat(SHAFT_FRAG, U)); m.renderOrder = 9; m.position.copy(pos).setY(0.01);
+    spawn(m, dur, (u, t) => {
+      m.rotation.y = camYaw(m.position);
+      const up = easeOut(t / 0.07, 3);                      // shoots up in ~70 ms
+      m.scale.set(w * (1 - 0.45 * u), Math.max(0.001, h * up * (1 + 0.08 * u)), 1);
+      U.uA.value = smooth01(t / 0.03) * (1 - smooth01((u - 0.3) / 0.7)) * (1 + 0.12 * Math.sin(t * 61));
+    });
+  }
   function fireWall({ center, r1, h = 0.28, dur = 0.7, delay = 0, steady = false }) {
     const U = { uA: { value: 0 }, uSeed: { value: rnd(0, 30) }, uRise: { value: 5 }, uWrap: { value: 1 } };
     const g = new THREE.CylinderGeometry(1, 1, 1, 96, 1, true); g.translate(0, 0.5, 0);
@@ -717,8 +744,9 @@ export function createEclipseVFX({ scene, palette }) {
   api.slamImpact = ({ at, radius, perfect, yaw = 0 }) => {
     const c = V(at.x, 0, at.z);
     slashArc({ center: c.clone().addScaledVector(fwdOf(yaw, 0), -0.55), yaw, r0: 0.15, r1: 1.35, span: Math.PI * 0.5, from: -1, sweep: 0.05, fade: 0.13, len: 0.9, boost: 0.85, y: 0.02, vertical: true, shadow: false });
-    firePlume({ pos: c, h: perfect ? 2.6 : 2.3, w: 0.38, dur: 0.9, layers: 3 });
-    firePlume({ pos: c, h: 0.8, w: 0.9, dur: 0.5, layers: 1, delay: 0.02 });
+    lightShaft({ pos: c, h: perfect ? 1.55 : 1.35, w: 0.75, dur: perfect ? 0.85 : 0.7 });
+    firePlume({ pos: c, h: 0.75, w: 0.26, dur: 0.75, layers: 2 });
+    firePlume({ pos: c, h: 0.35, w: 0.8, dur: 0.45, layers: 1, delay: 0.02 });
     light({ pos: V(c.x, 0.35, c.z), intensity: perfect ? 4.5 : 3.8, dist: 2.8, dur: 0.75, atk: 0.02 });
     // two flat rings of flame streaks whirling out round the impact (the concept's fiery swirl)
     if (0) vortexRibbon({ center: c, dur: 0.85, spin: 5, boost: 0.9, r0: radius * 0.95, r1: radius * 1.2, y0: 0.03, y1: 0.1, turns: 1.05, w: 0.26, twist: 0.04, twist0: Math.PI / 2, tilt: [0.03, -0.02] });
@@ -731,8 +759,10 @@ export function createEclipseVFX({ scene, palette }) {
     // stones lifted into the air and held there by the blade's energy (the reference's hovering debris)
     for (let k = 0; k < (perfect ? 44 : 36); k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a)), rr = rnd(0.5, 2.2);
       pebble(V(c.x, 0.04, c.z).addScaledVector(d, rr), d.clone().multiplyScalar(rnd(0.3, 1.0)).add(V(0, rnd(2, 4), 0)), rnd(0.018, 0.05), rnd(0.25, 1.9) * (1.15 - rr * 0.2), rnd(1.6, 2.6)); }
-    for (let k = 0; k < (perfect ? 70 : 55); k++) { const a = rnd(0, TAU), s = rnd(0.2, 1.1);
-      ember(V(c.x, 0.05, c.z), V(Math.sin(a) * s, rnd(2.5, 6.5), Math.cos(a) * s), { life: rnd(0.5, 1.2), size: rnd(0.012, 0.02), heat: rnd(0.55, 0.9), g: 5.5, drag: 0.9 }); }
+    for (let k = 0; k < (perfect ? 26 : 20); k++) { const a = rnd(0, TAU), s = rnd(0.05, 0.3);   // sparks riding up the shaft
+      ember(V(c.x, rnd(0.05, 0.6), c.z), V(Math.sin(a) * s, rnd(3, 6), Math.cos(a) * s), { life: rnd(0.3, 0.6), size: rnd(0.008, 0.013), heat: rnd(0.75, 1), g: 4, drag: 1.2 }); }
+    for (let k = 0; k < (perfect ? 70 : 55); k++) { const a = rnd(0, TAU), s = rnd(0.4, 1.8);     // a wide slow cloud of embers hanging in the air
+      ember(V(c.x, 0.05, c.z).addScaledVector(V(Math.sin(a), 0, Math.cos(a)), rnd(0, 0.5)), V(Math.sin(a) * s, rnd(1.2, 3.4), Math.cos(a) * s), { life: rnd(1.0, 2.0), size: rnd(0.008, 0.016), heat: rnd(0.45, 0.85), g: 1.6, drag: 1.4 }); }
     for (let k = 0; k < 45; k++) { const a = rnd(0, TAU), s = rnd(1.5, 3.8);
       ember(V(c.x, 0.03, c.z), V(Math.sin(a) * s, rnd(0.3, 1.5), Math.cos(a) * s), { life: rnd(0.3, 0.6), size: rnd(0.01, 0.016), heat: rnd(0.6, 0.9), g: 6, drag: 1.5 }); }
     for (let k = 0; k < 18; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
