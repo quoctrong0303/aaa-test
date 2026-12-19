@@ -541,8 +541,8 @@ export function createEclipseVFX({ scene, palette }) {
       float core = exp(-ax * ax * 14.0) * (1.0 - 0.5 * y), sheath = exp(-ax * ax * 2.2) * edge, halo = exp(-ax * 1.4) * 0.22;
       float streak = smoothstep(0.45, 0.85, fbm(vec2(x * 7.0 - uSeed, y * 3.0 - uTime * 5.0)));
       float base = smoothstep(0.0, 0.025, y) * smoothstep(1.0, 0.7, y + (n - 0.5) * 0.3);
-      vec3 flame = mix(mix(cGold, cOrange, 0.45) * 1.25, mix(cOrange * 1.05, cCrimson, smoothstep(0.35, 1.0, ax)), smoothstep(0.15, 0.8, ax + y * 0.35));
-      vec3 col = cHot * core * 1.3 + flame * sheath * (1.1 + 0.6 * streak) + cCrimson * halo * (0.7 + 0.6 * n);
+      vec3 flame = mix(mix(cGold, cOrange, 0.7) * 1.25, mix(cOrange * 0.95, cCrimson * 1.1, smoothstep(0.35, 1.0, ax)), smoothstep(0.15, 0.8, ax + y * 0.35));
+      vec3 col = mix(cGold, cHot, 0.5) * core * 1.2 + flame * sheath * (1.1 + 0.6 * streak) + cCrimson * halo * (0.7 + 0.6 * n);
       float f = (core + sheath + halo) * base; if (f < 0.004) discard;
       gl_FragColor = vec4(col * base * uA, 1.0); }`;
   function lightShaft({ pos, h = 2.6, w = 0.32, dur = 0.7 }) {
@@ -736,7 +736,7 @@ export function createEclipseVFX({ scene, palette }) {
   api.slamCleave = ({ pos, yaw, sweep, perfect }) => {
     // the reference's airborne crescent: the rising cut of the leap, a big vertical moon of fire swept from
     // beside the feet up past the head on the sword (left) side, in a plane facing a camera in front or behind
-    slashArc({ center: pos.clone().add(V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(-0.35)), yaw: yaw + 0.25, r0: 0.72, r1: 1.05, span: Math.PI * 0.85, tilt: Math.PI / 2, from: 1, sweep, fade: 0.38, len: 0.8, boost: perfect ? 1.4 : 1.15, y: 0.85, vertical: true, shadow: false });
+    slashArc({ center: pos.clone().add(V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(-0.35)), yaw: yaw + 0.25, r0: 0.64, r1: 1.08, span: Math.PI * 0.85, tilt: Math.PI / 2, from: 1, sweep, fade: 0.38, len: 0.85, boost: perfect ? 1.95 : 1.7, y: 0.85, vertical: true, shadow: false });
   };
   // ... and its landing: a white-hot vertical bite down the line of the blow (0.18 s), a column of fire
   // and sparks out of the floor, a broken shock front, lava running out along the joints, hex
