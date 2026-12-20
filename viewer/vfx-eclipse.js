@@ -465,16 +465,22 @@ export function createEclipseVFX({ scene, palette }) {
       float w = fbm(p * 3.0 + uSeed) - 0.5;
       float reach = 0.35 + 0.65 * smoothstep(0.25, 0.75, fbm2(vec2(a * 1.4 + uSeed, uSeed * 0.3)));   // per-angle reach
       float cell = vor(p * 6.0 + w * 0.9);
-      float cells = smoothstep(0.07, 0.0, cell) * smoothstep(reach * 0.75, reach * 0.2, r);
+      float thick = 0.045 + 0.07 * fbm2(p * 4.0 - uSeed) * (1.0 - r * 0.6);   // fissures open and pinch along their length
+      float cells = smoothstep(thick, 0.0, cell) * smoothstep(reach * 0.75, reach * 0.2, r);
+      float glowC = smoothstep(thick * 3.5, 0.0, cell) * smoothstep(reach * 0.8, reach * 0.2, r);
       float ang = a * 6.0 + w * 4.0 + uSeed;
       float fault = smoothstep(0.055, 0.0, abs(sin(ang)) * (0.3 + r * 1.2)) * smoothstep(reach, reach * 0.55, r + w * 0.12);
       float crack = max(cells, fault);
-      crack *= smoothstep(uReveal, uReveal - 0.15, r + w * 0.2);   // grows out from the impact
-      if (crack < 0.01) discard;
+      float front = smoothstep(uReveal, uReveal - 0.15, r + w * 0.2);   // grows out from the impact
+      crack *= front; glowC *= front;
+      if (crack < 0.01 && glowC < 0.02) discard;
       float heat = (1.0 - uCool) * smoothstep(1.1, 0.0, r * (0.7 + uCool * 1.3) / max(reach, 0.3));
-      vec3 col = heat > 0.5 ? mix(cOrange, cGold, (heat - 0.5) * 2.0) : mix(cCrimson * 0.6, cOrange, heat * 2.0);
-      col = mix(col, cHot, smoothstep(0.85, 1.0, heat) * 0.7);
-      gl_FragColor = vec4(col * crack * (0.35 + 2.8 * heat * heat) * uA, 1.0); }`;
+      // lava, not light: crimson at the cooling margins, orange through the body, gold only at the hot heart
+      vec3 col = heat > 0.55 ? mix(cOrange, mix(cOrange, cGold, 0.6), (heat - 0.55) / 0.45) : mix(cCrimson * 0.7, cOrange, heat / 0.55);
+      col = mix(col, cHot, smoothstep(0.92, 1.0, heat) * 0.5);
+      float core = crack * (0.45 + 1.9 * heat * heat);
+      float halo = glowC * (1.0 - crack) * (0.12 + 0.35 * heat);           // red light bleeding onto the stone beside the cut
+      gl_FragColor = vec4((col * core + cCrimson * halo) * uA, 1.0); }`;
   const SCORCH_FRAG = /* glsl */`uniform float uReveal, uA, uSeed;
     void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
       float n = fbm(p * 4.0 + uSeed), reach = 0.3 + 0.5 * fbm2(vec2(a * 1.4 + uSeed, uSeed * 0.3));
@@ -826,8 +832,8 @@ export function createEclipseVFX({ scene, palette }) {
       // the void hangs over the blast while it burns (the concept's held frame), then implodes
       spawn(new THREE.Group(), 1.25, (u, t) => {
         const c2 = clamp((t - 0.9) / 0.3, 0, 1), k = Math.max(0.001, E.radius * (1 - easeOut(c2, 2)));
-        E.sphere.scale.setScalar(k); E.shell.scale.setScalar(k * (1 + c2 * 0.4)); E.SU.uA.value = 1 - c2;
-        E.CU.uBurst.value = Math.min(1, t / 0.4); E.CU.uR.value = 0.55; E.CU.uA.value = (1 - c2) * (1 - 0.3 * Math.min(1, t / 0.3)) * 0.9; E.SU.uRim.value = 0.5;
+        E.sphere.scale.setScalar(k); E.shell.scale.setScalar(k); E.SU.uA.value = 1 - c2;
+        E.CU.uBurst.value = Math.min(1, t / 0.4); E.CU.uR.value = 0.55; E.CU.uA.value = (1 - c2) * (1 - 0.3 * Math.min(1, t / 0.3)) * 0.9; E.SU.uRim.value = 0.3 * (1 - c2);
         if (u >= 1) E.grp.visible = false;
       });
       // a crown of fire on the floor round it
