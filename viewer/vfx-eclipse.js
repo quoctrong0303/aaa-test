@@ -838,6 +838,21 @@ export function createEclipseVFX({ scene, palette }) {
     for (let k = 0; k < 3; k++) groundRing({ center: c, r1: radius * (1.05 + k * 0.42) * sc, dur: 1.3 + k * 0.15, width: 0.07, col: C.crimson_core, heat: 0.12, delay: 0.04 * k });
     groundRing({ center: c, r1: radius * 0.7 * sc, dur: 0.7, width: 0.12, col: C.eclipse_orange, heat: 0.3, delay: 0.02 });
     moltenCracks({ center: c, radius: totality ? radius * 1.1 : radius * 0.8, dur: 2.4, hold: 0.6 });
+    // the reference's main fissure: one wide lava cut running from the planted blade toward the viewer,
+    // drawn in ~0.12 s and cooling over 1.6 s, with a short spike of fire standing on the blade
+    { const toCam = cam ? V(cam.position.x - c.x, 0, cam.position.z - c.z) : V(0, 0, 1); if (toCam.lengthSq() < 1e-4) toCam.set(0, 0, 1); toCam.normalize();
+      const ang = Math.atan2(toCam.z, toCam.x), L = radius * 1.9, W = 0.34, tipP = c.clone().addScaledVector(toCam, 0.2), mid = tipP.clone().addScaledVector(toCam, L * 0.45);
+      const U = { uDraw: { value: 0 }, uA: { value: 1 } };
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(BLADE_FRAG, U));
+      m.rotation.set(-Math.PI / 2, 0, -ang); m.position.copy(mid).setY(0.032); m.renderOrder = 8; m.scale.x = -1;
+      spawn(m, 2.0, (u, t) => { U.uDraw.value = easeOut(t / 0.12, 2) * 1.02; U.uA.value = 1.7 * (t < 0.3 ? 1 : Math.max(0, 1 - (t - 0.3) / 1.7) ** 1.3) * (0.92 + 0.08 * Math.sin(t * 37)); });
+      const GU = { uDraw: U.uDraw, uA: { value: 1 } };
+      const gm = new THREE.Mesh(new THREE.PlaneGeometry(L * 1.03, W * 2.2), mat(GASH_FRAG, GU, { blend: 'normal' }));
+      gm.rotation.copy(m.rotation); gm.position.copy(mid).setY(0.02); gm.renderOrder = 3; gm.scale.x = -1;
+      spawn(gm, 2.6, (u, t) => { GU.uA.value = t < 1.2 ? 1 : Math.max(0, 1 - (t - 1.2) / 1.4); });
+      for (let j = 0; j < 24; j++) setTimeoutGame(rnd(0, 0.5), () => { const p = tipP.clone().addScaledVector(toCam, rnd(0.0, L * 0.8)).setY(0.04);
+        ember(p, V(rnd(-0.3, 0.3), rnd(0.6, 1.8), rnd(-0.3, 0.3)), { life: rnd(0.5, 1.0), size: rnd(0.007, 0.012), heat: rnd(0.6, 0.95), g: 2, drag: 1.4 }); });
+      lightShaft({ pos: tipP, h: 0.62, w: 0.42, dur: 1.1 }); }
     for (let k = 0; k < 150; k++) { const a = rnd(0, TAU), b = rnd(0.05, 0.9), s = rnd(2, 6.5);
       ember(V(c.x, 0.4, c.z), V(Math.cos(a) * Math.cos(b) * s, Math.sin(b) * s, Math.sin(a) * Math.cos(b) * s), { life: rnd(0.5, 1.4), size: rnd(0.012, 0.022), heat: rnd(0.7, 1), g: 3, drag: 1.1 }); }
     for (let k = 0; k < 22; k++) { const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
