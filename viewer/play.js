@@ -449,11 +449,13 @@ const trail = (() => {
         if (keep < 0.02) discard;
         // a blade of fire, as in the reference cut: a yellow-white edge on the tip's path, molten orange
         // through the body, crimson toward the root, burning out to embers-black where it erodes
-        float heat = pow(x, 1.6) * (1.0 - 0.6 * age) * (0.75 + 0.5 * n);
-        vec3 col = mix(uCol * 0.9, vec3(1.0, 0.34, 0.06) * 1.25, smoothstep(0.1, 0.6, heat));
-        col = mix(col, uHot * 1.5, smoothstep(0.6, 0.95, heat));
-        col *= smoothstep(0.0, 0.25, keep - 0.02) * 0.6 + 0.4;
-        float a = keep * mix(0.55, 0.95, smoothstep(0.0, 0.4, x)) * smoothstep(0.0, 0.06, vAge + 0.02);
+        // streaks combed along the sweep (age runs along it), so the body reads as torn fire, not a flat strip
+        float st = n2(vec2(vV * 26.0, vAge * 3.0)) * 0.65 + n2(vec2(vV * 61.0, vAge * 7.0 + 3.0)) * 0.35;
+        float heat = pow(x, 2.2) * (1.0 - 0.6 * age) * (0.6 + 0.8 * st);
+        vec3 col = mix(uCol * 0.75, vec3(1.0, 0.34, 0.06) * 1.2, smoothstep(0.15, 0.6, heat));
+        col = mix(col, uHot * 1.5, smoothstep(0.72, 1.0, heat) * step(0.9, x + st * 0.1));
+        col *= (smoothstep(0.0, 0.25, keep - 0.02) * 0.6 + 0.4) * (0.55 + 0.6 * st);
+        float a = keep * mix(0.25, 0.9, smoothstep(0.2, 0.85, x)) * (0.55 + 0.45 * st) * smoothstep(0.0, 0.06, vAge + 0.02);
         gl_FragColor = vec4(col, a); }`,
   });
   mat.userData.bloom = true;

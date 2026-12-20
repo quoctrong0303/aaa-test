@@ -691,9 +691,9 @@ export function createEclipseVFX({ scene, palette }) {
     // above and below it, so the cut reads as a thick bundle of fire lines, as in the concept
     const span = Math.max(300, spanDeg + 20) * Math.PI / 180, boost = perfect ? 1.35 : 1;
     const shape = { rise: -0.05, bulge: 0.04, cone: 0.03, wave: 0.03 };
-    slashArc({ center: pos, yaw, r0: radius * 0.5, r1: radius * 0.88, span, tilt: -0.05, roll: 0.3, from: -1, sweep, fade: 0.45, len: 0.95, boost: boost * 1.1, y: 0.4, shape });
-    setTimeoutGame(0.03, () => slashArc({ center: pos, yaw, r0: radius * 0.7, r1: radius * 0.83, span: span * 0.95, tilt: -0.08, roll: 0.34, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.4, y: 0.5, shadow: false, shape: { ...shape, rise: -0.03 } }));
-    setTimeoutGame(0.06, () => slashArc({ center: pos, yaw, r0: radius * 0.56, r1: radius * 0.74, span: span * 0.9, tilt: -0.02, roll: 0.27, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.35, y: 0.3, shadow: false, shape: { ...shape, rise: -0.07 } }));
+    slashArc({ center: pos, yaw, r0: radius * 0.5, r1: radius * 0.88, span, tilt: -0.05, roll: 0.22, from: -1, sweep, fade: 0.45, len: 0.95, boost: boost * 1.35, y: 0.33, shape });
+    setTimeoutGame(0.03, () => slashArc({ center: pos, yaw, r0: radius * 0.7, r1: radius * 0.83, span: span * 0.95, tilt: -0.08, roll: 0.26, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.4, y: 0.43, shadow: false, shape: { ...shape, rise: -0.03 } }));
+    setTimeoutGame(0.06, () => slashArc({ center: pos, yaw, r0: radius * 0.56, r1: radius * 0.74, span: span * 0.9, tilt: -0.02, roll: 0.2, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.35, y: 0.24, shadow: false, shape: { ...shape, rise: -0.07 } }));
     // the light rides the blade path (same easing as the slash head)
     light({ pos: V(pos.x, 0.5, pos.z), intensity: perfect ? 6 : 5, dist: 2.6, dur: sweep + 0.35, atk: 0.04,
       follow: (lp, u) => { const k = easeOut(u * (sweep + 0.35) / sweep, 2.2); const a = -span / 2 + span * Math.min(1, k * 1.25);
@@ -704,7 +704,7 @@ export function createEclipseVFX({ scene, palette }) {
       setTimeoutGame(delay, () => {
         const dir = fwdOf(yaw, a), tan = tangentOf(yaw, a);
         const p = V(pos.x, 0.42 + rnd(-0.06, 0.12), pos.z).addScaledVector(dir, radius * rnd(0.85, 1.08));
-        ember(p, tan.multiplyScalar(rnd(2.5, 5.5)).add(dir.clone().multiplyScalar(rnd(0.6, 1.8))).add(V(0, rnd(0.3, 1.6), 0)), { life: rnd(0.35, 0.85), size: rnd(0.012, 0.02), heat: rnd(0.7, 1), g: 3.5, drag: 1.3 });
+        ember(p, tan.multiplyScalar(rnd(2.5, 5.5)).add(dir.clone().multiplyScalar(rnd(0.6, 1.8))).add(V(0, rnd(0.3, 1.6), 0)), { life: rnd(0.35, 0.85), size: rnd(0.007, 0.012), heat: rnd(0.7, 1), g: 3.5, drag: 1.3 });
         if (k % 3 === 0) darkSmoke(V(pos.x, 0.38, pos.z).addScaledVector(dir, radius * rnd(0.35, 0.6)), dir.multiplyScalar(0.35).add(V(0, 0.15, 0)), { size: rnd(0.3, 0.45), alpha: 0.72 });
       });
     }
