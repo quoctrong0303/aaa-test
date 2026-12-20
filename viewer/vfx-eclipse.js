@@ -599,8 +599,8 @@ export function createEclipseVFX({ scene, palette }) {
       float streak = (0.35 + smoothstep(0.25, 0.7, n)) * (0.65 + n2 * 0.7);
       float ends = smoothstep(0.0, 0.18, u - (n2 - 0.5) * 0.12) * smoothstep(1.0, 0.7, u + (n - 0.5) * 0.15);
       float core = exp(-pow((v - 0.5) / 0.1, 2.0)) * (0.55 + 0.45 * smoothstep(0.3, 0.7, n2));   // a continuous hot spine, as in the reference
-      float body = smoothstep(0.0, 0.55, across) * streak;
-      vec3 col = mix(cBlood * 1.5, cCrimson * 1.6, across) * body + mix(cOrange * 1.1, cGold * 1.7, core * core) * core * (0.6 + 0.4 * streak);
+      float body = smoothstep(0.0, 0.3, across) * streak;
+      vec3 col = mix(cCrimson * 1.7, mix(cCrimson, cOrange, 0.45) * 2.0, across * across) * body + mix(cOrange * 1.1, cGold * 1.7, core * core) * core * (0.6 + 0.4 * streak);
       gl_FragColor = vec4(col * ends * uA * uBoost, 1.0); }`;
   function vortexRibbon({ center, dur, spin, tilt = [0, 0], boost = 1, phase = 0, ...shape }) {
     const U = { uA: { value: 0 }, uBoost: { value: boost }, uSeed: { value: rnd(0, 20) } };
@@ -715,8 +715,15 @@ export function createEclipseVFX({ scene, palette }) {
   // smoke rolled round the feet; embers pulled into the spin.
   api.crimsonVortex = ({ pos, radius, dur, perfect }) => {
     const boost = perfect ? 1.3 : 1, R = radius * (perfect ? 1.2 : 1);
-    vortexRibbon({ center: pos, dur, spin: 19, boost, r0: R * 0.42, r1: R * 0.95, y0: 0.08, y1: 0.78, turns: 1.05, w: 0.6, twist: 0.6, tilt: [0.12, -0.05] });
-    vortexRibbon({ center: pos, dur: dur * 0.98, spin: 17, boost: boost * 0.45, phase: 1.1, r0: R * 0.55, r1: R * 1.12, y0: 0.15, y1: 0.55, turns: 1.1, w: 0.2, twist: 0.25, tilt: [0.05, 0.08] });
+    // the reference: one thick loop of fire, a slightly tilted ellipse at waist height (not a spiral),
+    // with a thinner echo just inside it, both whirling at blade speed
+    vortexRibbon({ center: pos, dur, spin: 19, boost: boost * 1.15, r0: R * 0.7, r1: R * 0.82, y0: 0.32, y1: 0.46, turns: 0.92, w: 0.3, twist: 0.08, twist0: 0.6, tilt: [0.26, -0.08] });
+    vortexRibbon({ center: pos, dur: dur * 0.98, spin: 17, boost: boost * 0.4, phase: 1.1, r0: R * 0.6, r1: R * 0.66, y0: 0.36, y1: 0.42, turns: 0.85, w: 0.1, twist: 0.05, tilt: [0.22, -0.05] });
+    // a spray of fine red sparks thrown off the band's rim, tangent plus a little outward, as from a grinding wheel
+    for (let k = 0; k < (perfect ? 170 : 130); k++) setTimeoutGame(rnd(0.04, dur * 0.95), () => {
+      const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a)), tg = V(Math.cos(a), 0, -Math.sin(a)), r = R * rnd(0.74, 0.86);
+      const p = V(pos.x, 0.37 + Math.sin(a) * 0.26 * r, pos.z).addScaledVector(d, r);
+      ember(p, tg.multiplyScalar(rnd(2.2, 4.2)).addScaledVector(d, rnd(0.4, 1.4)).add(V(0, rnd(-0.2, 0.8), 0)), { life: rnd(0.45, 0.9), size: rnd(0.0055, 0.0095), heat: rnd(0.35, 0.7), g: 1.2, drag: 1.6 }); });
     mistRing({ center: pos, r: R * 1.2, dur: dur + 0.6, rot: -3.5, r0: 0.18 });
     // (no floor ring: in the reference the floor only takes the band's red light)
     light({ pos: V(pos.x, 0.45, pos.z), color: C.crimson_core, intensity: perfect ? 9 : 7, dist: 3.4, dur: dur + 0.25, atk: 0.08, follow: (lp, u) => { const a = u * 40; lp.set(pos.x + Math.sin(a) * R * 0.5, 0.45, pos.z + Math.cos(a) * R * 0.5); } });
