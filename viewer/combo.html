@@ -2,7 +2,12 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>html,body,*{touch-action:manipulation}#stage,#joy{touch-action:none}</style>
+<script>/* no zoom: double-tap is off via touch-action, pinch and Safari's gesture zoom are blocked here */
+for (const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });</script>
 <title>Eclipse · Combo Đao phủ</title>
 <meta name="claude:search" content="Eclipse combo demo: a chibi hooded executioner performs a four-hit chained sword combo against a rune stone obelisk — rising crescent slash, whirlwind spin, somersault ground slam and an eclipse finisher that shatters the obelisk. Real-time 3D with IK animation, cloth spring cape, hit-stop, camera shake and cinematic camera.">
 <link rel="preconnect" href="https://fonts.googleapis.com">

@@ -2,7 +2,12 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>html,body,*{touch-action:manipulation}#stage,#joy{touch-action:none}</style>
+<script>/* no zoom: double-tap is off via touch-action, pinch and Safari's gesture zoom are blocked here */
+for (const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });</script>
 <title>Eclipse 360</title>
 <meta name="claude:search" content="A 360-degree 3D viewer for Eclipse game assets: a chibi hooded executioner with big amber eyes, a crimson rune cape and a curved sword, and the Eclipse Dao, a curved fantasy saber with a Damascus blade, glowing teal runes and a bronze eclipse guard. Drag to orbit, scroll or pinch to zoom, auto-rotate, jump to preset angles, and open your own GLB or glTF file to inspect it. Dark studio stage, like a game armory or model turntable.">
 <link rel="preconnect" href="https://fonts.googleapis.com">

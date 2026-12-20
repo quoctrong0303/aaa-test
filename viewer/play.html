@@ -2,7 +2,12 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<style>html,body,*{touch-action:manipulation}#stage,#joy{touch-action:none}</style>
+<script>/* no zoom: double-tap is off via touch-action, pinch and Safari's gesture zoom are blocked here */
+for (const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });</script>
 <title>Eclipse · Sân thử chiêu</title>
 <meta name="claude:search" content="Eclipse playable prototype: control a chibi hooded executioner in third person, walk, sprint and jump with a procedural human gait (planted feet, pelvis bob and sway, counter-rotating shoulders, arm swing, lean and banking), and test four chained sword skills (crescent slash, whirlwind, somersault slam, eclipse finisher) against rune obelisks that crack, shatter and regrow. Keyboard, mouse and touch controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
