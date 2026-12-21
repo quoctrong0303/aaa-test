@@ -1355,7 +1355,7 @@ function skillEvents(s) {
   } else {
     const R = hb.radius * WORLD;
     E.push([at(0, 0.0), () => sfx('charge')]);
-    E.push([at(1, 0.0), () => { s.void = vfx.eclipseCompress({ pos: rootW(), dur: s.durs[1] }); }]);
+    E.push([at(1, 0.0), () => { s.void = vfx.eclipseCompress({ pos: rootW(), dur: s.durs[1], radius: 1.12 }); }]);
     E.push([at(2, 0.0), () => {
       const marked = dummies.some(t => t.marks >= TOTAL.required_marks && inArc(t, ch.pos, R, Math.PI, s.fwd));
       s.totality = (s.chained && s.perfect) || marked;
