@@ -676,6 +676,22 @@ export function createEclipseVFX({ scene, palette }) {
       float tip = exp(-(uDraw - x) * 28.0) * core;
       vec3 col = cBlood * 1.1 * body * (0.5 + 0.7 * n) + cCrimson * 0.9 * smoothstep(0.75, 0.3, ay) * n + mix(cCrimson * 1.2, cOrange * 1.3, core * core) * core + cGold * tip;
       gl_FragColor = vec4(col * uA, 1.0); }`;
+  // A lava fissure lying on the floor: a jagged centre line (two octaves of noise along it), a width that
+  // pinches and opens, a gold-orange molten core, crimson margins and a dark cut lip; drawn from x=0.
+  const FISSURE_FRAG = /* glsl */`uniform float uDraw, uA, uSeed;
+    void main(){ float x = vUv.x, y = vUv.y * 2.0 - 1.0;
+      if (x > uDraw) discard;
+      float jag = (fbm(vec2(x * 7.0 + uSeed, 0.5)) - 0.5) * 0.9 + (fbm2(vec2(x * 23.0 - uSeed, 1.7)) - 0.5) * 0.35;
+      float wid = (0.16 + 0.22 * fbm(vec2(x * 5.0 - uSeed, 3.1))) * pow(sin(3.14159 * clamp(x * 0.92 + 0.08, 0.0, 1.0)), 0.5);
+      float d = abs(y - jag) / max(wid, 1e-3);
+      float lip = smoothstep(2.6, 1.0, d), core = smoothstep(1.0, 0.15, d);
+      if (lip < 0.01) discard;
+      float n = fbm(vec2(x * 30.0, y * 3.0 - uTime * 0.6));
+      float heat = core * (0.75 + 0.35 * n) * (1.0 - 0.35 * x);
+      vec3 col = mix(cCrimson * 0.8, cOrange * 1.2, smoothstep(0.1, 0.6, heat));
+      col = mix(col, mix(cOrange, cGold, 0.65) * 1.6, smoothstep(0.65, 1.0, heat));
+      vec3 halo = cCrimson * 0.35 * lip * (1.0 - core);
+      gl_FragColor = vec4((col * core * (0.5 + 1.4 * heat) + halo) * uA, 1.0); }`;
   const GASH_FRAG = /* glsl */`uniform float uDraw, uA;
     void main(){ float x = vUv.x, y = vUv.y * 2.0 - 1.0;
       if (x > uDraw) discard;
@@ -833,7 +849,7 @@ export function createEclipseVFX({ scene, palette }) {
       spawn(new THREE.Group(), 1.25, (u, t) => {
         const c2 = clamp((t - 0.9) / 0.3, 0, 1), k = Math.max(0.001, E.radius * (1 - easeOut(c2, 2)));
         E.sphere.scale.setScalar(k); E.shell.scale.setScalar(k); E.SU.uA.value = 1 - c2;
-        E.CU.uBurst.value = Math.min(1, t / 0.4); E.CU.uR.value = 0.55; E.CU.uA.value = (1 - c2) * (1 - 0.3 * Math.min(1, t / 0.3)) * 0.9; E.SU.uRim.value = 0.3 * (1 - c2);
+        E.CU.uBurst.value = Math.min(1, t / 0.4); E.CU.uR.value = 0.55; E.CU.uA.value = (1 - c2) * (1 - 0.3 * Math.min(1, t / 0.3)) * 0.9; E.SU.uRim.value = 0.0;   // the burst reads through the corona alone; no second rim inside it
         if (u >= 1) E.grp.visible = false;
       });
       // a crown of fire on the floor round it
@@ -847,14 +863,15 @@ export function createEclipseVFX({ scene, palette }) {
     // the reference's main fissure: one wide lava cut running from the planted blade toward the viewer,
     // drawn in ~0.12 s and cooling over 1.6 s, with a short spike of fire standing on the blade
     { const toCam = cam ? V(cam.position.x - c.x, 0, cam.position.z - c.z) : V(0, 0, 1); if (toCam.lengthSq() < 1e-4) toCam.set(0, 0, 1); toCam.normalize();
-      const ang = Math.atan2(toCam.z, toCam.x), L = radius * 1.9, W = 0.34, tipP = c.clone().addScaledVector(toCam, 0.2), mid = tipP.clone().addScaledVector(toCam, L * 0.45);
+      const ang = Math.atan2(toCam.z, toCam.x), L = radius * 1.9, W = 0.7, tipP = c.clone().addScaledVector(toCam, 0.2), mid = tipP.clone().addScaledVector(toCam, L * 0.45);
       const U = { uDraw: { value: 0 }, uA: { value: 1 } };
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(BLADE_FRAG, U));
-      m.rotation.set(-Math.PI / 2, 0, -ang); m.position.copy(mid).setY(0.032); m.renderOrder = 8; m.scale.x = -1;
-      spawn(m, 2.0, (u, t) => { U.uDraw.value = easeOut(t / 0.12, 2) * 1.02; U.uA.value = 1.7 * (t < 0.3 ? 1 : Math.max(0, 1 - (t - 0.3) / 1.7) ** 1.3) * (0.92 + 0.08 * Math.sin(t * 37)); });
+      U.uSeed = { value: rnd(0, 40) };
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(FISSURE_FRAG, U));
+      m.rotation.set(-Math.PI / 2, 0, -ang); m.position.copy(mid).setY(0.032); m.renderOrder = 8;
+      spawn(m, 2.0, (u, t) => { U.uDraw.value = easeOut(t / 0.12, 2) * 1.02; U.uA.value = 1.2 * (t < 0.3 ? 1 : Math.max(0, 1 - (t - 0.3) / 1.7) ** 1.3) * (0.92 + 0.08 * Math.sin(t * 37)); });
       const GU = { uDraw: U.uDraw, uA: { value: 1 } };
-      const gm = new THREE.Mesh(new THREE.PlaneGeometry(L * 1.03, W * 2.2), mat(GASH_FRAG, GU, { blend: 'normal' }));
-      gm.rotation.copy(m.rotation); gm.position.copy(mid).setY(0.02); gm.renderOrder = 3; gm.scale.x = -1;
+      const gm = new THREE.Mesh(new THREE.PlaneGeometry(L * 1.03, W * 0.6), mat(GASH_FRAG, GU, { blend: 'normal' }));
+      gm.rotation.copy(m.rotation); gm.position.copy(mid).setY(0.02); gm.renderOrder = 3;
       spawn(gm, 2.6, (u, t) => { GU.uA.value = t < 1.2 ? 1 : Math.max(0, 1 - (t - 1.2) / 1.4); });
       for (let j = 0; j < 24; j++) setTimeoutGame(rnd(0, 0.5), () => { const p = tipP.clone().addScaledVector(toCam, rnd(0.0, L * 0.8)).setY(0.04);
         ember(p, V(rnd(-0.3, 0.3), rnd(0.6, 1.8), rnd(-0.3, 0.3)), { life: rnd(0.5, 1.0), size: rnd(0.007, 0.012), heat: rnd(0.6, 0.95), g: 2, drag: 1.4 }); });
