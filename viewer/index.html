@@ -57,7 +57,8 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 </div>
 <footer>
   <button data-model="dao" aria-pressed="true">Bảo đao</button>
-  <button data-model="exe" aria-pressed="false">Đao phủ</button>
+  <button data-model="real" aria-pressed="false">Đao phủ</button>
+  <button data-model="exe" aria-pressed="false">Đao phủ chibi</button>
   <a class="combo" href="combo.html">Combo đao phủ ▶</a>
   <a class="combo" href="play.html">Chơi thử ▶</a>
   <span class="sep"></span>
@@ -294,6 +295,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
   // bundled models, with real download progress; each is fetched once and kept
   const MODELS = {
     dao: { url: 'eclipse-dao.json', size: 2346486, dao: true, title: 'Eclipse Dao', sub: 'Bảo đao thép Damascus, rãnh rune xanh ngọc, đốc đồng hình nhật thực' },
+    real: { url: 'executioner-real.json', size: 4034944, dao: false, title: 'Đao phủ', sub: 'Tỉ lệ người thật: mũ trùm đỏ thẫm che kín mặt, áo choàng rách gấu, giáp thép đen và váy giáp lá' },
     exe: { url: 'executioner.json', size: 4467221, dao: false, title: 'Đao phủ', sub: 'Chibi đao phủ: mũ trùm đỏ thẫm, áo choàng thêu rune, giáp vai sắt và đoản đao' },
   };
   const cache = {}; let want = 'dao';

@@ -119,7 +119,7 @@ function stoneMaterial(extra, U = SU) {
 let rig = null; // { root, bones, model }
 const loader = new GLTFLoader();
 async function loadCharacter() {
-  const res = await fetch('executioner-rig.json'); const total = 6082665; let got = 0; const parts = [];
+  const res = await fetch('executioner-rig.json'); const total = 5633172 + 2346486; let got = 0; const parts = [];
   const rd = res.body.getReader();
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; msg.textContent = `Đang tải nhân vật… ${Math.min(100, Math.round(got / total * 100))}%`; }
   const g = await loader.parseAsync(await new Blob(parts).text(), '');
@@ -130,7 +130,17 @@ async function loadCharacter() {
     o.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n  if (any(isnan(normal)) || dot(normal, normal) < 1e-8) normal = vec3(0.0, 0.0, 1.0);'); }; } });
   for (const b of Object.values(bones)) b.userData.rest = b.position.clone();
-  rig = { model, bones, root: bones.root };
+  // the dao is its own model, held in the left fist. Its grip runs down its -Y, the blade up +Y with the
+  // convex cutting edge on -X; the hand carries the blade down its -Y with the edge on +X, so it turns
+  // half a revolution about Z. Scaled so the guard sits at SW_ROOT and the point at SW_TIP.
+  const dres = await fetch('eclipse-dao.json'); const drd = dres.body.getReader(); const dparts = [];
+  for (;;) { const { done, value } = await drd.read(); if (done) break; dparts.push(value); got += value.length; msg.textContent = `Đang tải nhân vật… ${Math.min(100, Math.round(got / total * 100))}%`; }
+  const dao = (await loader.parseAsync(await new Blob(dparts).text(), '')).scene;
+  const DAO_GUARD = -0.28, DAO_TIP = 0.97, ds = (SW_ROOT.y - SW_TIP.y) / (DAO_TIP - DAO_GUARD);
+  dao.rotation.z = Math.PI; dao.scale.setScalar(ds); dao.position.set(0, SW_ROOT.y - DAO_GUARD * ds, 0);
+  dao.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material.emissiveMap) o.material.emissiveIntensity = 1.2; } });
+  bones.hand_L.add(dao);
+  rig = { model, bones, root: bones.root, dao };
   msg.textContent = '';
 }
 
@@ -154,7 +164,11 @@ function track(keys) {
     return a[1].map((v, k) => v + (b[1][k] - v) * u);
   };
 }
-const STANCE = { hand: [0.22, 0.5, 0.12], dir: [0.35, -0.3, 0.88], handR: [-0.2, 0.5, 0.1] };
+// The combo keys were authored on the first (chibi) rig; the realistic executioner stands 1.3x taller
+// (1.0 m to the hood's peak), so every keyed position in the body's frame (hands, hips, feet, tucks)
+// is scaled by KS about the root on the floor. Root motion (dash distances) is not: it is the world's.
+const KS = 1.3;
+const STANCE = { hand: [0.22, 0.5, 0.12], dir: [0.35, -0.3, 0.88], handR: [-0.15, 0.43, 0.1] };
 const tr = {
   rootZ: track([[0, 0], [1.08, 0], [1.26, 0.45, 'o'], [1.85, 0.45], [2.25, 0.65, 'l'], [2.78, 0.65], [3.45, 1.0, 'l'], [3.9, 1.0], [4.22, 0.55, 'o'], [4.468, 0.55], [4.594, 0.62, 'o'], [9, 0.62]]),
   rootX: track([[0, 0], [9, 0]]),
@@ -813,7 +827,7 @@ const smooth01 = (x) => smooth(clamp(x, 0, 1));
 const rotY = (v, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); return V(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); };
 const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const frac = (x) => x - Math.floor(x);
-const G = 9.8, ANKLE = 0.049, BODY_R = 0.25; // the hood is the widest part of a chibi body
+const G = 9.8, ANKLE = 0.049 * 1.3, BODY_R = 0.22; // ankle joint height of the 1.0 m executioner; the cloak's sweep sets the body radius
 
 
 // ---------------------------------------------------------------- world: rune obelisks and a ring of broken columns
@@ -1072,7 +1086,7 @@ const ruinMat = stoneMaterial(false);
 const ARENA_R = 6.9;
 
 // ---------------------------------------------------------------- character state
-const STANCE_FOOT = { L: V(0.11, ANKLE, -0.04), R: V(-0.11, ANKLE, 0.07) };
+const STANCE_FOOT = { L: V(0.1, ANKLE, -0.05), R: V(-0.1, ANKLE, 0.09) };
 const ch = { pos: V(0, 0, -0.6), yaw: 0, vel: V(), y: 0, vy: 0, grounded: true, jumpT: 0, mode: 'loco',
   hs: 0, hsv: 0, accF: 0, yawRate: 0, lookYaw: 0, air: 0 };
 const feet = { L: { pos: V(), yaw: 0, sw: null, pitch: 0, inSwing: false }, R: { pos: V(), yaw: 0, sw: null, pitch: 0, inSwing: false } };
@@ -1425,7 +1439,7 @@ function jump() {
 function updateLoco(dt) {
   const inp = moveInput(), { f, r } = camBasis();
   const want = V().addScaledVector(f, inp.y).addScaledVector(r, inp.x);
-  const vmax = inp.sprint ? 2.3 : 1.0; // Froude number v²/(gL) ≈ 0.4 walking, ≈ 2.3 running for a 0.235 m leg
+  const vmax = inp.sprint ? 2.6 : 1.15; // Froude number v²/(gL) ≈ 0.4 walking, ≈ 2.1 running for a 0.335 m leg
   const desired = want.multiplyScalar(inp.mag * vmax);
   const acc = ch.grounded ? (desired.lengthSq() > ch.vel.lengthSq() ? 7 : 10) : 2.5;
   const dv = V().subVectors(desired, ch.vel); const lim = acc * dt;
@@ -1465,7 +1479,7 @@ function updateLoco(dt) {
   if (ch.grounded && ch.jumpT <= 0) updateGait(dt, v);
 }
 function landingFor(side, tLand) {
-  const lat = (side === 'L' ? 1 : -1) * lerp(0.1, 0.06, gait.run); // feet come toward the midline when running
+  const lat = (side === 'L' ? 1 : -1) * lerp(0.095, 0.06, gait.run); // feet come toward the midline when running
   const stanceT = gait.D / Math.max(gait.sf, 1e-3);
   return ch.pos.clone().addScaledVector(ch.vel, tLand).add(rotY(V(lat, 0, 0), ch.yaw)).addScaledVector(ch.vel, stanceT * 0.5).setY(ANKLE);
 }
@@ -1488,7 +1502,7 @@ function updateGait(dt, v) {
       const ps = frac(gait.p + off), f = feet[side], inSwing = ps >= gait.D;
       if (inSwing && !f.inSwing && !f.sw) {
         const dur = (1 - gait.D) / gait.sf;
-        startSwing(side, landingFor(side, dur), dur, lerp(0.045, 0.085, gait.run), true);
+        startSwing(side, landingFor(side, dur), dur, lerp(0.045, 0.085, gait.run) * KS, true);
       }
       f.inSwing = inSwing;
       // heel rises through late stance before toe-off
@@ -1554,7 +1568,7 @@ function locoPose() {
   const RUN_HAND = [0.2, 0.52, -0.03], RUN_DIR = [0.25, -0.55, -0.8];
   const hand = [lerp(STANCE.hand[0], RUN_HAND[0], run), lerp(STANCE.hand[1], RUN_HAND[1], run) + 0.05 * ch.air + 0.006 * Math.sin(simT * 1.3) * idle, lerp(STANCE.hand[2], RUN_HAND[2], run) - kA * 0.6 * armPh];
   const dir = [lerp(STANCE.dir[0], RUN_DIR[0], run), lerp(STANCE.dir[1], RUN_DIR[1], run), lerp(STANCE.dir[2], RUN_DIR[2], run)];
-  const handR = [-0.2 + 0.04 * run, 0.5 + 0.07 * run + 0.015 * Math.abs(armPh) + 0.09 * ch.air, 0.1 + kA * armPh];
+  const handR = [-0.15 + 0.02 * run, 0.43 + 0.08 * run + 0.015 * Math.abs(armPh) + 0.09 * ch.air, 0.1 + kA * armPh];
   return { pos: ch.pos, y: ch.y, yaw: ch.yaw, pitch: 0, hipsOff, hipsRot, chest, hand, dir, handR,
     feetW: { L: feet.L.pos, R: feet.R.pos }, footYaw: { L: feet.L.yaw, R: feet.R.yaw }, footPitch: { L: feet.L.pitch, R: feet.R.pitch },
     air: ch.air, look: null, lookYaw: ch.lookYaw, lookW: 1, yawRate: ch.yawRate };
@@ -1572,7 +1586,7 @@ function skillPose(dt) {
   const prevYaw = ch.yaw; ch.yaw = yaw; ch.yawRate = angDiff(prevYaw, yaw) / Math.max(dt, 1e-4);
   // pinned (IV): the feet keep their place relative to the body, not to where the keyed dash would carry it
   const foot = (k, side) => { const f = tr[k](t); const ox = s.pin ? tr.rootX(t)[0] : s.c0x, oz = s.pin ? tr.rootZ(t)[0] : s.c0z;
-    return (s.pin ? ch.pos.clone() : s.pos0.clone().add(s.corr)).add(rotY(V(f[0] - ox, 0, f[2] - oz), s.yaw0)).setY(f[1]); };
+    return (s.pin ? ch.pos.clone() : s.pos0.clone().add(s.corr)).add(rotY(V((f[0] - ox) * KS, 0, (f[2] - oz) * KS), s.yaw0)).setY(f[1] * KS); };
   const look = s.target ? s.target.pos.clone().setY(0.6) : s.aim.clone().setY(0.6);
   const fy = s.yaw0 + tr.rootYaw(t)[0] - s.cyaw0 + tr.hipsRot(t)[1] * 0.5;
   return { pos: ch.pos, y: tr.rootY ? 0 : 0, yTrack: rootY(t), yaw, pitch: tr.rootPitch(t)[0], hipsOff: tr.hipsOff(t).map((v, k) => v + (k === 1 ? ch.hs : 0)), hipsRot: tr.hipsRot(t), chest: tr.chest(t),
@@ -1590,7 +1604,7 @@ function applyPose(P, dt) {
   for (const b of Object.values(B)) { b.position.copy(b.userData.rest); b.quaternion.identity(); }
   const y = P.yTrack !== undefined ? P.yTrack : P.y;
   const qr = new THREE.Quaternion().setFromEuler(new THREE.Euler(P.pitch, P.yaw, 0, 'YXZ'));
-  const piv = V(0, 0.42, 0), pivR = piv.clone().applyQuaternion(qr);
+  const piv = V(0, 0.42 * KS, 0), pivR = piv.clone().applyQuaternion(qr);
   B.root.position.set(P.pos.x, -0.614 + y, P.pos.z).add(piv).sub(pivR);
   B.root.quaternion.copy(qr);
   // overlap: the spine trails the pelvis, the head trails the chest, spin and somersault leave the head behind
@@ -1599,7 +1613,7 @@ function applyPose(P, dt) {
   const lagC = [C[0] - P.chest[0], C[1] - P.chest[1], C[2] - P.chest[2]];
   const spinLag = clamp(-P.yawRate * 0.02, -0.3, 0.3);
   const breath = Math.sin(simT * 2.4) * 0.025;
-  B.hips.position.add(V(...P.hipsOff));
+  B.hips.position.add(V(...P.hipsOff).multiplyScalar(KS));
   B.hips.quaternion.copy(Q(P.hipsRot[0], P.hipsRot[1], P.hipsRot[2]));
   B.spine.quaternion.copy(Q(P.chest[0] * 0.4 + lagH[0] * 0.5, P.chest[1] * 0.4 + lagH[1] * 0.5 + spinLag * 0.3, P.chest[2] * 0.4 + lagH[2] * 0.5));
   B.chest.quaternion.copy(Q(P.chest[0] * 0.6 + breath, P.chest[1] * 0.6 + spinLag * 0.4, P.chest[2] * 0.6));
@@ -1620,7 +1634,7 @@ function applyPose(P, dt) {
   const rootM = B.root.matrixWorld, toW = (v) => V(v[0], v[1], v[2]).applyMatrix4(rootM);
   const fwdH = V(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, P.yaw + P.hipsRot[1], 0)));
   for (const [side, tuck] of [['L', TUCK_LS], ['R', TUCK_RS]]) {
-    const target = P.feetW[side].clone().lerp(tuck.clone().applyMatrix4(rootM), P.air);
+    const target = P.feetW[side].clone().lerp(tuck.clone().multiplyScalar(KS).applyMatrix4(rootM), P.air);
     const thigh = B['thigh_' + side], shin = B['shin_' + side], foot = B['foot_' + side];
     const hipW = thigh.getWorldPosition(V());
     twoBone(thigh, shin, foot, target, hipW.clone().add(target).multiplyScalar(0.5).add(fwdH.clone().multiplyScalar(0.5)), BEND_KNEE);
@@ -1630,7 +1644,7 @@ function applyPose(P, dt) {
   }
   // sword arm: smoothed target; the blade's edge leads its motion (measured in the body's frame)
   {
-    const hs = sprHand.step(P.hand, dt), ds = sprDir.step(P.dir, dt);
+    const hs = sprHand.step(P.hand, dt).map(v => v * KS), ds = sprDir.step(P.dir, dt);
     const hand = toW(hs), dirR = V(...ds).normalize(), dir = dirR.clone().transformDirection(rootM);
     const sh = B.upperarm_L.getWorldPosition(V());
     twoBone(B.upperarm_L, B.forearm_L, B.hand_L, hand, sh.clone().add(V(1, -0.25, -0.45).transformDirection(rootM).multiplyScalar(0.4)), BEND_ELBOW);
@@ -1645,7 +1659,7 @@ function applyPose(P, dt) {
     orientHand(B.hand_L, dir, edgeR.transformDirection(rootM));
   }
   {
-    const hr = sprHandR.step(P.handR, dt), hand = toW(hr);
+    const hr = sprHandR.step(P.handR, dt).map(v => v * KS), hand = toW(hr);
     const sh = B.upperarm_R.getWorldPosition(V());
     twoBone(B.upperarm_R, B.forearm_R, B.hand_R, hand, sh.clone().add(V(-1, -0.25, -0.4).transformDirection(rootM).multiplyScalar(0.4)), BEND_ELBOW);
   }
@@ -2112,7 +2126,7 @@ function frame(rdt) {
   {
     // look target at the upper chest, leading the motion by a quarter second so the run has room ahead of it
     camLead.lerp(cur ? V() : V(ch.vel.x, 0, ch.vel.z).multiplyScalar(0.22), 1 - Math.exp(-3 * rdt));
-    const want = V(ch.pos.x, 0.62 + (cur ? rootY(cur.st) * 0.6 : ch.y * 0.7), ch.pos.z).add(camLead);
+    const want = V(ch.pos.x, 0.74 + (cur ? rootY(cur.st) * 0.6 : ch.y * 0.7), ch.pos.z).add(camLead);
     want.y += camS4 * 0.4;
     camT.lerp(want, 1 - Math.exp(-9 * rdt));
     // the finisher pulls the camera back and down (eased in and out) so the whole eclipse stands in frame
@@ -2165,7 +2179,7 @@ function hud(rdt) {
   document.body.classList.toggle('cine', !!cur && cur.i === 3 && cur.st > 3.95);
   if ((gaitTxtT -= rdt) <= 0 && rig) {
     gaitTxtT = 0.12;
-    const v = ch.vel.length(), L = 0.235, fr = v * v / (G * L);
+    const v = ch.vel.length(), L = 0.335, fr = v * v / (G * L);
     const state = cur ? `Chiêu: ${SK[cur.i].name}${cur.perfect ? ' · đúng nhịp' : ''}` : !ch.grounded ? 'Trên không' : v < 0.1 ? 'Đứng' : gait.run > 0.5 ? 'Chạy' : 'Đi';
     $('#gait').innerHTML = `<b>${state}</b><br>${v.toFixed(2)} m/s · ${cur || v < 0.1 ? '—' : gait.f.toFixed(1)} bước/s<br>Froude ${fr.toFixed(2)} · tựa ${cur || v < 0.1 ? '—' : Math.round(gait.D * 100) + '%'}`;
   }

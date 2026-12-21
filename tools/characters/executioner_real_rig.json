@@ -1,0 +1,30 @@
+{
+  "note": "Realistic-proportion executioner (FLUX concept -> Hunyuan3D). Rest-pose joint heads in mesh units, Y up, +Z forward, ground at -0.614, height 0.77. L = character's left = +X, the sword hand. Measured on orthographic front/side renders.",
+  "bones": [
+    ["root", null, [0, -0.614, 0]],
+    ["hips", "root", [0, -0.205, -0.01]],
+    ["spine", "hips", [0, -0.145, -0.012]],
+    ["chest", "spine", [0, -0.075, -0.015]],
+    ["neck", "chest", [0, -0.005, -0.012]],
+    ["head", "neck", [0, 0.035, 0.0]],
+    ["upperarm_L", "chest", [0.085, -0.025, -0.02]],
+    ["forearm_L", "upperarm_L", [0.13, -0.135, -0.035]],
+    ["hand_L", "forearm_L", [0.125, -0.225, -0.03]],
+    ["upperarm_R", "chest", [-0.085, -0.025, -0.02]],
+    ["forearm_R", "upperarm_R", [-0.128, -0.135, -0.035]],
+    ["hand_R", "forearm_R", [-0.118, -0.225, -0.03]],
+    ["thigh_L", "hips", [0.058, -0.235, -0.01]],
+    ["shin_L", "thigh_L", [0.07, -0.4, 0.0]],
+    ["foot_L", "shin_L", [0.08, -0.565, 0.0]],
+    ["thigh_R", "hips", [-0.058, -0.235, -0.01]],
+    ["shin_R", "thigh_R", [-0.07, -0.4, 0.0]],
+    ["foot_R", "shin_R", [-0.075, -0.565, 0.0]],
+    ["cape1", "chest", [0, -0.02, -0.07]],
+    ["cape2", "cape1", [0, -0.2, -0.095]],
+    ["cape3", "cape2", [0, -0.38, -0.115]]
+  ],
+  "tails": {
+    "head": [0, 0.156, 0.02], "hand_L": [0.125, -0.282, -0.02], "hand_R": [-0.118, -0.282, -0.02],
+    "foot_L": [0.08, -0.605, 0.09], "foot_R": [-0.075, -0.605, 0.09], "cape3": [0, -0.58, -0.135]
+  }
+}
