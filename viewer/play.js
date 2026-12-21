@@ -429,9 +429,9 @@ const trail = (() => {
   const mat = new THREE.ShaderMaterial({
     uniforms: { uCol: { value: new THREE.Color(0.15, 0.9, 0.8) }, uHot: { value: new THREE.Color(1.0, 0.82, 0.5) } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
-    vertexShader: `attribute float aAge, aV; varying float vAge, vV; void main(){ vAge = aAge; vV = aV; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    vertexShader: `attribute float aAge, aV; varying float vAge, vV, vD; void main(){ vAge = aAge; vV = aV; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
     // crescent: hot white along the tip's path, colour toward the root, fading with age (quadratic)
-    fragmentShader: `uniform vec3 uCol, uHot; varying float vAge, vV;
+    fragmentShader: `uniform vec3 uCol, uHot; varying float vAge, vV, vD;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
@@ -440,7 +440,7 @@ const trail = (() => {
       // white-hot cutting edge, saturated body, a thin dark ink rim on the inner side for contrast.
       // (flagged for the selective bloom below via mat.userData.bloom)
       void main(){ float age = clamp(vAge, 0.0, 1.0);
-        float w = 0.85 * pow(1.0 - age, 0.6);
+        float w = 0.55 * pow(1.0 - age, 0.6);   // the outer half of the blade sweeps the visible smear; the root moves too slowly to streak
         float x = (vV - (1.0 - w)) / max(w, 1e-3);           // 0 = inner edge, 1 = the tip's path
         if (x < 0.0 || vAge > 1.0) discard;
         float n = n2(vec2(vV * 5.0 + vAge * 2.0, vAge * 9.0)) * 0.6 + n2(vec2(vV * 17.0, vAge * 23.0)) * 0.4;
@@ -455,7 +455,7 @@ const trail = (() => {
         vec3 col = mix(uCol * 0.75, vec3(1.0, 0.34, 0.06) * 1.2, smoothstep(0.15, 0.6, heat));
         col = mix(col, uHot * 1.5, smoothstep(0.72, 1.0, heat) * step(0.9, x + st * 0.1));
         col *= (smoothstep(0.0, 0.25, keep - 0.02) * 0.6 + 0.4) * (0.55 + 0.6 * st);
-        float a = keep * mix(0.25, 0.9, smoothstep(0.2, 0.85, x)) * (0.55 + 0.45 * st) * smoothstep(0.0, 0.06, vAge + 0.02);
+        float a = keep * mix(0.25, 0.9, smoothstep(0.2, 0.85, x)) * (0.55 + 0.45 * st) * smoothstep(0.0, 0.12, vAge + 0.01) * smoothstep(1.1, 2.1, vD);   // soft fresh end; fades where the sweep passes close to the lens
         gl_FragColor = vec4(col, a); }`,
   });
   mat.userData.bloom = true;

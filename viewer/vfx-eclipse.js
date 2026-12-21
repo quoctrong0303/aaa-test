@@ -386,7 +386,7 @@ export function createEclipseVFX({ scene, palette }) {
       col += cGold * 1.4 * strokes * smoothstep(0.6, 0.95, v) * body * tr * tr;
       col += mix(cGold * 1.4, cHot * 2.4, smoothstep(0.93, 1.0, v) * tr) * edge * pow(tr, 0.8) * smoothstep(0.0, 0.25, inner);
       col += cHot * head * 2.6;
-      col *= erode * uBoost;
+      col *= erode * uBoost * smoothstep(0.55, 1.25, length(vW - cameraPosition));   // soft near-camera fade: a cut sweeping past the lens thins out instead of filling the frame
       gl_FragColor = vec4(col, 1.0); }`;
   // The cut's shadow: void smoke dragged along its inner side, torn into wisps and dissolving.
   const SHADOW_FRAG = /* glsl */`uniform float uHead, uLen, uFade, uA;
@@ -861,8 +861,9 @@ export function createEclipseVFX({ scene, palette }) {
     if (eclipseFx) {
       const E = eclipseFx; eclipseFx = null; E.detonated = true;
       // the void hangs over the blast while it burns (the concept's held frame), then implodes
-      spawn(new THREE.Group(), 1.25, (u, t) => {
-        const c2 = clamp((t - 0.9) / 0.3, 0, 1), k = Math.max(0.001, E.radius * (1 - easeOut(c2, 2)));
+      // held 1.3 s (the reference keeps the disc standing while the main fissure runs out), then a 0.3 s implosion
+      spawn(new THREE.Group(), 1.65, (u, t) => {
+        const c2 = clamp((t - 1.3) / 0.3, 0, 1), k = Math.max(0.001, E.radius * (1 - easeOut(c2, 2)));
         E.sphere.scale.setScalar(k); E.shell.scale.setScalar(k); E.SU.uA.value = 1 - c2;
         E.CU.uBurst.value = Math.min(1, t / 0.4); E.CU.uR.value = 0.55; E.CU.uA.value = (1 - c2) * (1 - 0.3 * Math.min(1, t / 0.3)) * 0.9; E.SU.uRim.value = 0.0;   // the burst reads through the corona alone; no second rim inside it
         if (u >= 1) E.grp.visible = false;
@@ -883,7 +884,10 @@ export function createEclipseVFX({ scene, palette }) {
     // the reference's main fissure: one wide lava cut running from the planted blade toward the viewer,
     // drawn in ~0.12 s and cooling over 1.6 s, with a short spike of fire standing on the blade
     { const toCam = cam ? V(cam.position.x - c.x, 0, cam.position.z - c.z) : V(0, 0, 1); if (toCam.lengthSq() < 1e-4) toCam.set(0, 0, 1); toCam.normalize();
-      const ang = Math.atan2(toCam.z, toCam.x), L = radius * 1.9, W = 0.7, tipP = c.clone().addScaledVector(toCam, 0.2), mid = tipP.clone().addScaledVector(toCam, L * 0.45);
+      // run it ~16 deg off the camera axis and start it a hand's width to the side, so the kneeling body does not hide it
+      { const a0 = 0.28, cx = toCam.x * Math.cos(a0) - toCam.z * Math.sin(a0), cz = toCam.x * Math.sin(a0) + toCam.z * Math.cos(a0); toCam.set(cx, 0, cz); }
+      const side = V(-toCam.z, 0, toCam.x);
+      const ang = Math.atan2(toCam.z, toCam.x), L = radius * 1.9, W = 0.7, tipP = c.clone().addScaledVector(toCam, 0.2).addScaledVector(side, 0.16), mid = tipP.clone().addScaledVector(toCam, L * 0.45);
       const U = { uDraw: { value: 0 }, uA: { value: 1 } };
       U.uSeed = { value: rnd(0, 40) };
       const m = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(FISSURE_FRAG, U));
