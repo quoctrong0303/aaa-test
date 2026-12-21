@@ -23,15 +23,23 @@ canvas{display:block;width:100%;height:100%}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--dim);font-size:15px;text-align:center;z-index:5}
 #flash{position:absolute;inset:0;z-index:1;background:#fff;opacity:0;pointer-events:none;mix-blend-mode:screen}
 
-/* top bar */
-.top{position:fixed;top:max(12px,env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:8px;align-items:center;z-index:6;pointer-events:none}
-.brand{font:400 18px/1 Marcellus,serif;letter-spacing:.14em;color:var(--ink);text-shadow:0 1px 10px #000;margin-right:auto;pointer-events:none}
-.brand small{display:block;font:700 10px/1 Manrope,sans-serif;letter-spacing:.38em;color:var(--gold);margin-top:6px;opacity:.85}
+/* top bar: brand quiet at the left, tools as one icon cluster at the right (they are not gameplay, so they stay small and low-contrast) */
+.top{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));display:flex;gap:6px;align-items:center;z-index:6;pointer-events:none}
+.brand{font:400 15px/1 Marcellus,serif;letter-spacing:.32em;color:#ece7dccc;text-shadow:0 1px 10px #000;margin-right:auto;pointer-events:none;display:flex;align-items:center;gap:10px}
+.brand::before{content:"";width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#07090b 0 52%,#ffb347 56%,#ff5e0055 66%,transparent 72%);box-shadow:0 0 12px #ff5e0044}
+.brand small{display:block;font:700 9px/1 Manrope,sans-serif;letter-spacing:.38em;color:var(--gold);margin-top:5px;opacity:.7}
 .top button,.top a{pointer-events:auto}
 button,.btnlink{font:600 13px Manrope,sans-serif;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 13px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none;backdrop-filter:blur(6px)}
 button:hover,.btnlink:hover{border-color:var(--bronze)}
-button:focus-visible,.btnlink:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
-button[aria-pressed=true]{background:rgba(192,138,74,.9);color:#15110b;border-color:var(--bronze)}
+button:focus-visible,.btnlink:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tool{position:relative;width:40px;height:40px;min-height:40px;padding:0;justify-content:center;border-radius:50%;background:#0a0c0fb0;border:1px solid #ffffff14;color:#cfc6b4}
+.tool svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tool:hover{color:var(--bone);border-color:#c08a4a88}
+.tool[aria-pressed=true]{color:var(--gold);border-color:#ffb34777;background:#2a1a0cc0;box-shadow:inset 0 0 10px #ff5e0033}
+.tool[aria-pressed=false].mute{color:#7c8189}
+.tool .tip{position:absolute;top:calc(100% + 8px);right:0;font:700 10px/1 Manrope;letter-spacing:.16em;white-space:nowrap;color:var(--ink);background:#0a0c0fe6;border:1px solid #ffffff14;border-radius:6px;padding:6px 8px;opacity:0;transform:translateY(-3px);transition:.15s;pointer-events:none}
+.tool:hover .tip,.tool:focus-visible .tip{opacity:1;transform:none}
+.sep{width:1px;height:20px;background:#ffffff1a;margin:0 4px}
 
 /* skill card + combo counter (shared language with the combo page) */
 #skill{position:fixed;left:5%;bottom:150px;z-index:3;pointer-events:none;opacity:0;transform:translateX(-18px);transition:opacity .18s,transform .3s cubic-bezier(.2,.8,.2,1)}
@@ -41,29 +49,44 @@ button[aria-pressed=true]{background:rgba(192,138,74,.9);color:#15110b;border-co
 #skill .rule{height:1px;width:min(300px,40vw);margin-top:9px;background:linear-gradient(90deg,var(--bronze),transparent)}
 #combo{position:fixed;right:5%;top:22%;z-index:3;text-align:right;pointer-events:none;opacity:0;transition:opacity .25s}
 #combo.on{opacity:1}
-#combo .n{font:400 clamp(54px,7vw,96px)/.9 Marcellus,serif;color:#fff;text-shadow:0 0 28px #43d6c455,0 2px 20px #000;display:inline-block}
+#combo .n{font:400 clamp(54px,7vw,96px)/.9 Marcellus,serif;color:#fff3d6;text-shadow:0 0 26px #ff5e0055,0 2px 20px #000;display:inline-block}
 #combo .n.pop{animation:pop .32s cubic-bezier(.2,1.6,.4,1)}
-#combo .hit{font:800 13px/1 Manrope,sans-serif;letter-spacing:.42em;color:var(--teal);margin-top:6px}
+#combo .hit{font:800 12px/1 Manrope,sans-serif;letter-spacing:.5em;color:var(--gold);margin-top:6px;margin-right:-.5em}
 #combo .meter{height:3px;width:140px;margin:10px 0 0 auto;background:#ffffff1a;border-radius:2px;overflow:hidden}
 #combo .meter i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--teal),var(--gold));transform-origin:left}
 @keyframes pop{0%{transform:scale(1.55)}100%{transform:scale(1)}}
 
-/* skill bar: four slots on a bronze hairline, combo chain diamonds above */
-#bar{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:10px}
-#chain{display:flex;gap:10px}
-#chain i{width:8px;height:8px;transform:rotate(45deg);border:1px solid #c08a4a99;background:transparent;transition:background .15s,box-shadow .15s}
-#chain i.on{background:var(--gold);box-shadow:0 0 10px #e9c27a88;border-color:var(--gold)}
-#slots{display:flex;gap:10px;padding:10px 12px;border-radius:16px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(8px);box-shadow:0 10px 40px #0008}
-.slot{position:relative;width:64px;height:64px;border-radius:12px;padding:0;justify-content:center;background:radial-gradient(120% 120% at 50% 0%,#232a33,#0d1014);border:1px solid #3a3328;color:var(--gold);overflow:hidden}
-.slot::before{content:"";position:absolute;inset:3px;border-radius:9px;border:1px solid #c08a4a33;pointer-events:none}
-.slot svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px #e9c27a44)}
-.slot .k{position:absolute;right:5px;bottom:3px;font:700 10px/1 'JetBrains Mono',monospace;color:#cfc6b4;opacity:.8}
-.slot .cd{position:absolute;inset:0;background:conic-gradient(rgba(5,7,9,.78) calc(var(--cd,0)*1turn),transparent 0);pointer-events:none}
-.slot.next{border-color:var(--crimson);color:#ffd2b0;box-shadow:0 0 0 1px #b81d2488,0 0 18px #b81d2455}
-.slot.cue,#atk.cue{border-color:var(--gold);color:var(--bone);box-shadow:0 0 0 1px #ffb347aa,0 0 22px #ffb34799,inset 0 0 18px #ff5e0055}
-.slot.cue::after,#atk.cue::after{content:"";position:absolute;inset:-1px;border-radius:12px;border:2px solid #ffb347;animation:cuering .32s ease-out infinite;pointer-events:none}
-@keyframes cuering{from{opacity:.9;transform:scale(.92)}to{opacity:0;transform:scale(1.12)}}
-#chain i.broke{border-color:#b81d24;background:#3a0a0e;box-shadow:none}
+/* skill bar: the eclipse dial (combo chain as four corona arcs), four chamfered skill seals, and the main strike set apart and larger (Fitts: the most-pressed target is the biggest) */
+#bar{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:14px;padding:9px 14px 9px 10px;border-radius:999px 18px 18px 999px;background:linear-gradient(180deg,#0e1115d8,#07090bd8);border:1px solid #ffffff12;box-shadow:0 12px 40px #000a,inset 0 1px 0 #ffffff0d;backdrop-filter:blur(8px)}
+#bar::after{content:"";position:absolute;left:62px;right:18px;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,#c08a4a99,transparent)}
+#dial{position:relative;width:62px;height:62px;flex:none}
+#dial .disc{position:absolute;inset:13px;border-radius:50%;background:radial-gradient(circle at 42% 38%,#14181e,#040506 70%);box-shadow:inset 0 0 0 1px #c08a4a55,0 0 0 4px #0a0c0f;transition:box-shadow .2s}
+#dial .disc b{position:absolute;inset:0;display:grid;place-items:center;font:400 13px/1 Marcellus,serif;color:#9aa1aa;letter-spacing:.04em}
+#dial.ready .disc{box-shadow:inset 0 0 0 1px #ffb347,0 0 0 4px #0a0c0f,0 0 22px #ff5e00aa,0 0 6px #ffb347}
+#dial.ready .disc b{color:var(--bone)}
+#chain{position:absolute;inset:0}
+#chain i{position:absolute;inset:3px;border-radius:50%;border:4px solid transparent;border-top-color:#c08a4a40;transform:rotate(calc(var(--k)*90deg));transition:border-color .15s,filter .15s}
+#chain i:nth-child(1){--k:0}#chain i:nth-child(2){--k:1}#chain i:nth-child(3){--k:2}#chain i:nth-child(4){--k:3}
+#chain i.on{border-top-color:var(--gold);filter:drop-shadow(0 0 5px #ff5e00)}
+#slots{display:flex;gap:8px;align-items:center}
+.slot{position:relative;width:58px;height:58px;padding:0;justify-content:center;border:0;border-radius:0;background:linear-gradient(160deg,#6a4c2a,#2a2016 45%,#5a3f22);color:var(--gold);clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px);transition:transform .08s}
+.slot::before{content:"";position:absolute;inset:1.5px;background:radial-gradient(110% 90% at 50% 0%,#252c35,#0b0e12 70%);clip-path:inherit;clip-path:polygon(13px 0,calc(100% - 13px) 0,100% 13px,100% calc(100% - 13px),calc(100% - 13px) 100%,13px 100%,0 calc(100% - 13px),0 13px)}
+.slot:active{transform:scale(.94)}
+.slot svg{position:relative;width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #ff5e0055)}
+.slot .k{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);font:700 9px/1 'JetBrains Mono',monospace;color:#cfc6b4;opacity:.75}
+.slot .cd{position:absolute;inset:0;background:conic-gradient(rgba(4,5,7,.82) calc(var(--cd,0)*1turn),transparent 0);pointer-events:none}
+.slot .t{position:absolute;inset:0;display:grid;place-items:center;font:800 17px/1 Manrope;color:#fff3d6;text-shadow:0 1px 6px #000;opacity:0}
+.slot.cooling .t{opacity:1}.slot.cooling svg{opacity:.35}
+.slot.ready{animation:ready .45s ease-out}
+@keyframes ready{0%{filter:brightness(2.2)}100%{filter:none}}
+#atk{width:72px;height:72px;margin-left:6px;background:linear-gradient(160deg,#ffb347,#7a3a12 50%,#c97a2c);color:#ffd9a0}
+#atk svg{width:36px;height:36px}
+#atk::before{background:radial-gradient(90% 80% at 50% 20%,#4a2a14,#120b07 75%)}
+.slot.next{background:linear-gradient(160deg,#ff5e00,#5a1014 50%,#b81d24);color:#ffd2b0}
+.slot.cue,#atk.cue{background:linear-gradient(160deg,#fff3d6,#ff5e00 50%,#ffb347);color:var(--bone)}
+.slot.cue::after,#atk.cue::after{content:"";position:absolute;inset:0;background:radial-gradient(circle,#ff5e0055,transparent 70%);animation:cuering .32s ease-out infinite;pointer-events:none}
+@keyframes cuering{from{opacity:1}to{opacity:.2}}
+#chain i.broke{border-top-color:#b81d24;filter:none}
 #skill.perfect .name{color:var(--bone);text-shadow:0 0 18px #ff5e0088,0 2px 24px #000a}
 #skill.perfect .rule{background:linear-gradient(90deg,var(--gold),transparent)}
 #tags{position:fixed;inset:0;pointer-events:none;z-index:2}
@@ -86,13 +109,22 @@ button[aria-pressed=true]{background:rgba(192,138,74,.9);color:#15110b;border-co
 #cue.totality{font:400 clamp(26px,4vw,46px)/1 Marcellus,serif;letter-spacing:.24em;color:#fff3d6;text-shadow:0 0 30px #ff5e00,0 0 4px #ffb347,0 3px 20px #000}
 .slot.fire{animation:fire .3s ease-out}
 @keyframes fire{0%{box-shadow:0 0 0 2px #fff,0 0 30px #e9c27a}100%{box-shadow:none}}
-.slot .lbl{position:absolute;left:0;right:0;top:-22px;font:700 10px/1 Manrope;letter-spacing:.18em;color:var(--dim);text-align:center;opacity:0;transition:opacity .15s;white-space:nowrap}
+.slot .lbl{display:none;position:absolute;left:0;right:0;top:-22px;font:700 10px/1 Manrope;letter-spacing:.18em;color:var(--dim);text-align:center;opacity:0;transition:opacity .15s;white-space:nowrap}
 .slot:hover .lbl{opacity:1}
 #jump{display:none}
 
 /* gait readout: the numbers behind the walk */
-#gait{position:fixed;left:16px;bottom:max(18px,env(safe-area-inset-bottom));z-index:4;font:500 12px/1.6 'JetBrains Mono',monospace;color:#b9c0c8;background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:8px 11px;pointer-events:none;backdrop-filter:blur(6px)}
+#gait{display:none;position:fixed;left:16px;bottom:max(18px,env(safe-area-inset-bottom));z-index:4;font:500 12px/1.6 'JetBrains Mono',monospace;color:#b9c0c8;background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:8px 11px;pointer-events:none;backdrop-filter:blur(6px)}
 #gait b{color:var(--gold);font-weight:500}
+body.debug #gait{display:block}
+/* skill name above the bar: a hover hint is useless on touch, so the bar names the skill under the pointer instead */
+#hint{position:fixed;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 96px);transform:translateX(-50%);font:700 10px/1 Manrope;letter-spacing:.3em;color:#cfc6b4;opacity:0;transition:opacity .15s;pointer-events:none;z-index:4;white-space:nowrap}
+#hint.on{opacity:.9}
+/* cinematic bars for the finisher */
+.lb{position:fixed;left:0;right:0;height:0;background:#000;z-index:2;pointer-events:none;transition:height .35s cubic-bezier(.2,.8,.2,1)}
+.lb.t{top:0}.lb.b{bottom:0}
+body.cine .lb{height:5.5vh}
+body.cine #bar,body.cine .top,body.cine #hint{opacity:.25;transition:opacity .3s}
 
 /* start card */
 #start{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:radial-gradient(80% 70% at 50% 40%,#0b0e12cc,#05070999)}
@@ -112,13 +144,25 @@ kbd{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid #4a4236
 #joy i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3a414b,#1a1e24);border:1px solid #c08a4a88;box-shadow:0 4px 16px #000a}
 @media (pointer:coarse){
   #joy{display:block}
-  #gait{display:none}
-  #bar{left:auto;right:max(16px,env(safe-area-inset-right));transform:none;align-items:flex-end}
-  #slots{display:grid;grid-template-columns:repeat(3,64px);gap:8px}
-  #jump{display:inline-flex}
-  #skill{bottom:190px}
+  #gait{display:none!important}
+  /* right thumb: the main strike in the corner, skills on a quarter arc around it (radius 118 px), jump beside the arc */
+  #bar{left:auto;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));transform:none;padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none;width:290px;height:214px;display:block}
+  #bar::after{display:none}
+  #slots{display:block;position:absolute;inset:0}
+  .slot{position:absolute;width:58px;height:58px}
+  .slot[data-skill="0"]{right:140px;bottom:15px}
+  .slot[data-skill="1"]{right:123px;bottom:78px}
+  .slot[data-skill="2"]{right:78px;bottom:123px}
+  .slot[data-skill="3"]{right:15px;bottom:140px}
+  #atk{right:0;bottom:0;width:88px;height:88px;margin:0}
+  #atk svg{width:42px;height:42px}
+  #jump{display:inline-flex;width:50px;height:50px;right:218px;bottom:10px}
+  #dial{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:56px;height:56px}
+  #hint{display:none}
+  #skill{bottom:auto;top:30%}
+  .top .brand small{display:none}
 }
-@media (max-width:640px){.brand small{display:none}.top button span{display:none}}
+@media (max-width:640px){.brand small{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -129,30 +173,33 @@ kbd{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid #4a4236
 </div>
 
 <div class="top">
-  <div class="brand">ECLIPSE<small>SÂN THỬ CHIÊU · ĐAO PHỦ</small></div>
-  <button id="sound" aria-pressed="true" title="Âm thanh">♪ <span>Âm thanh</span></button>
-  <button id="slow" aria-pressed="false" title="Chậm ¼ (phím T)">◔ <span>Chậm ¼</span></button>
-  <button id="bones" aria-pressed="false" title="Hiện khung xương (phím B)">⌖ <span>Khung xương</span></button>
-  <button id="help" title="Điều khiển (phím H)">?</button>
-  <a class="btnlink" href="index.html">← <span>360°</span></a>
+  <div class="brand"><div>ECLIPSE<small>SÂN THỬ CHIÊU · ĐAO PHỦ</small></div></div>
+  <button class="tool" id="sound" aria-pressed="true" aria-label="Âm thanh"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path class="w" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><span class="tip">ÂM THANH</span></button>
+  <button class="tool" id="slow" aria-pressed="false" aria-label="Chậm ¼ (phím T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 13V9.2M10 3h4M12 3v2.5"/></svg><span class="tip">CHẬM ¼ · T</span></button>
+  <button class="tool" id="bones" aria-pressed="false" aria-label="Khung xương (phím B)"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v7M12 14l-3.5 6M12 14l3.5 6M7 10l5-1.5 5 1.5"/></svg><span class="tip">KHUNG XƯƠNG · B</span></button>
+  <button class="tool" id="help" aria-label="Điều khiển (phím H)"><svg viewBox="0 0 24 24"><path d="M9.3 9.3a2.8 2.8 0 1 1 3.8 2.6c-.7.3-1.1.9-1.1 1.6v.6"/><circle cx="12" cy="17.6" r=".4" fill="currentColor"/></svg><span class="tip">ĐIỀU KHIỂN · H</span></button>
+  <span class="sep"></span>
+  <a class="btnlink tool" href="index.html" aria-label="Xem 360°"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="3.6"/><path d="M12 4v16"/><path d="M17.5 8.6l1.6-.4-.5 1.6"/></svg><span class="tip">XEM 360°</span></a>
 </div>
+<div class="lb t"></div><div class="lb b"></div>
 
 <div id="skill"><div class="step"></div><div class="name"></div><div class="rule"></div></div>
 <div id="combo"><div class="n">0</div><div class="hit">HIT</div><div class="meter"><i></i></div></div>
 
+<div id="hint"></div>
 <div id="bar">
-  <div id="chain" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div id="dial" aria-hidden="true"><div id="chain"><i></i><i></i><i></i><i></i></div><div class="disc"><b>I</b></div></div>
   <div id="slots">
     <button class="slot" data-skill="0" aria-label="Nguyệt Trảm (phím 1)"><span class="lbl">NGUYỆT TRẢM</span>
-      <svg viewBox="0 0 40 40"><path d="M27 7.5a13 13 0 1 0 0 25a10.5 10.5 0 1 1 0-25z"/><path d="M8 33l5-5" opacity=".6"/></svg><span class="cd"></span><span class="k">1</span></button>
+      <svg viewBox="0 0 40 40"><path d="M27 7.5a13 13 0 1 0 0 25a10.5 10.5 0 1 1 0-25z"/><path d="M8 33l5-5" opacity=".6"/></svg><span class="cd"></span><span class="t"></span><span class="k">1</span></button>
     <button class="slot" data-skill="1" aria-label="Huyết Toàn (phím 2)"><span class="lbl">HUYẾT TOÀN</span>
-      <svg viewBox="0 0 40 40"><path d="M20 20m-3 0a3 3 0 1 1 6 0a6.5 6.5 0 1 1-13 0a10 10 0 1 1 20 0a13.5 13.5 0 0 1-13.5 13.5"/></svg><span class="cd"></span><span class="k">2</span></button>
+      <svg viewBox="0 0 40 40"><path d="M20 20m-3 0a3 3 0 1 1 6 0a6.5 6.5 0 1 1-13 0a10 10 0 1 1 20 0a13.5 13.5 0 0 1-13.5 13.5"/></svg><span class="cd"></span><span class="t"></span><span class="k">2</span></button>
     <button class="slot" data-skill="2" aria-label="Phán Quyết Trầm Trọng (phím 3)"><span class="lbl">PHÁN QUYẾT</span>
-      <svg viewBox="0 0 40 40"><path d="M20 5v22M16 9l4-4 4 4M17 13h6"/><path d="M8 33h24M11 29l-3-3M29 29l3-3M20 30v4" opacity=".7"/></svg><span class="cd"></span><span class="k">3</span></button>
+      <svg viewBox="0 0 40 40"><path d="M20 5v22M16 9l4-4 4 4M17 13h6"/><path d="M8 33h24M11 29l-3-3M29 29l3-3M20 30v4" opacity=".7"/></svg><span class="cd"></span><span class="t"></span><span class="k">3</span></button>
     <button class="slot" data-skill="3" aria-label="Nhật Thực Đoạn Hồn (phím 4)"><span class="lbl">NHẬT THỰC</span>
-      <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="7.5" fill="#0a0c0f"/><path d="M20 6v4M20 30v4M6 20h4M30 20h4M10 10l2.8 2.8M27.2 27.2L30 30M30 10l-2.8 2.8M12.8 27.2L10 30"/><circle cx="25.3" cy="14.7" r="1.4" fill="currentColor"/></svg><span class="cd"></span><span class="k">4</span></button>
+      <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="7.5" fill="#0a0c0f"/><path d="M20 6v4M20 30v4M6 20h4M30 20h4M10 10l2.8 2.8M27.2 27.2L30 30M30 10l-2.8 2.8M12.8 27.2L10 30"/><circle cx="25.3" cy="14.7" r="1.4" fill="currentColor"/></svg><span class="cd"></span><span class="t"></span><span class="k">4</span></button>
     <button class="slot" id="atk" aria-label="Đòn liên hoàn (phím J)" style="color:#ffd9a0"><span class="lbl">LIÊN HOÀN</span>
-      <svg viewBox="0 0 40 40"><path d="M9 31L28 12M24 10l6-2-2 6M11 25l4 4M7 33l3-3"/></svg><span class="cd"></span><span class="k">J</span></button>
+      <svg viewBox="0 0 40 40"><path d="M9 31L28 12M24 10l6-2-2 6M11 25l4 4M7 33l3-3"/></svg><span class="cd"></span><span class="t"></span><span class="k">J</span></button>
     <button class="slot" id="jump" aria-label="Nhảy"><svg viewBox="0 0 40 40"><path d="M20 30V10M13 17l7-7 7 7M12 33h16"/></svg></button>
   </div>
 </div>

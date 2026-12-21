@@ -708,7 +708,7 @@ const eclipse = (() => {
 
 // ---------------------------------------------------------------- post: grade + vignette + impact aberration
 const composer = new EffectComposer(renderer);
-const camera = new THREE.PerspectiveCamera(35, 1, 0.02, 60);
+const camera = new THREE.PerspectiveCamera(46, 1, 0.02, 60);
 composer.addPass(new RenderPass(scene, camera));
 // Selective bloom (the three.js selective-bloom recipe): a second, half-resolution composer renders the
 // scene with every opaque surface swapped for black (so it still occludes) and every non-additive
@@ -1007,7 +1007,7 @@ class Dummy {
     this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
   }
   drawTag() {
-    const p = this.center(0.98).project(camera);
+    const p = this.center(1.06).project(camera);
     const vis = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
     this.tag.style.display = vis ? '' : 'none'; if (!vis) return;
     this.tag.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`;
@@ -1022,7 +1022,9 @@ class Dummy {
 function damageNumber(p, n, kind = '') {
   const el = document.createElement('div'); el.className = 'dmg ' + kind; el.textContent = Math.round(n);
   tagLayer.appendChild(el);
-  floaters.push({ el, p: p.clone(), t: 0, vx: (Math.random() - 0.5) * 0.4 });
+  // numbers rise beside the target, alternating sides, so they never sit on its mark pips
+  const rgt = V(1, 0, 0).applyQuaternion(camera.quaternion).setY(0).normalize(); damageNumber.s = -(damageNumber.s || 1);
+  floaters.push({ el, p: p.clone().addScaledVector(rgt, damageNumber.s * (0.2 + Math.random() * 0.08)).add(V(0, -0.12, 0)), t: 0, vx: damageNumber.s * 0.15 });
 }
 const floaters = [];
 function updateFloaters(dt) {
@@ -1137,13 +1139,18 @@ function moveInput() {
 
 // ---------------------------------------------------------------- camera (orbit around the character)
 const CAM_S3_YAW = -0.6;
-let camYaw = Math.PI, camPitch = 0.46, camDist = 4.2, trauma = 0, camS4 = 0, camS3 = 0;
+// third-person framing: 46° vertical FOV (a natural lens, not the flat 35° tele), the eye about a head above the character looking down ~17°,
+// the character a little left of centre (rule of thirds) while exploring and centred while a skill plays, the frame leading the run
+const BASE_FOV = 46, SHOULDER = 0.26;
+let camShoulder = 1, camDcur = 3.6, camLead = V();
+let camYaw = Math.PI, camPitch = 0.3, camDist = 3.6, trauma = 0, camS4 = 0, camS3 = 0;
 const camT = V(0, 0.6, 0), shakeSeed = Math.random() * 100;
 const nz = (x) => Math.sin(x * 1.7) * 0.5 + Math.sin(x * 3.1 + 1.3) * 0.3 + Math.sin(x * 7.3 + 2.1) * 0.2;
 function camBasis() { const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)); return { f, r: V(-f.z, 0, f.x) }; }
 
 // ---------------------------------------------------------------- HUD
 const skillEl = $('#skill'), comboEl = $('#combo'), flashEl = $('#flash');
+const dialEl = $('#dial'), dialTxt = $('#dial b'), ROMAN = ['I', 'II', 'III', 'IV'];
 const slotEls = [...document.querySelectorAll('.slot[data-skill]')], chainEls = [...document.querySelectorAll('#chain i')];
 function showSkill(i, perfect = false) {
   skillEl.classList.toggle('perfect', perfect);
@@ -1159,7 +1166,7 @@ function addHit() {
 }
 // impact frames, shockwaves and speed lines (driven in real time, so hit-stop does not hold them)
 const post = { imp: 0, impDur: 0, inv: 0, waves: [], speed: 0, flash: 0 };
-let fovOff = 0, fovNow = 35;
+let fovOff = 0, fovNow = 46;
 function impactFrame(col, frames = 3, inverted = true) { post.imp = post.impDur = frames / 60; post.inv = inverted ? 1 / 60 : 0; grade.uniforms.uImpCol.value.copy(col); }
 function shockwave(pos, r1, dur, k = 1) { post.waves.unshift({ p: pos.clone(), t: 0, dur, r1, k }); post.waves.length = Math.min(post.waves.length, 2); }
 function updatePost(rdt) {
@@ -2073,7 +2080,7 @@ function frame(rdt) {
   for (let i = zones.length - 1; i >= 0; i--) { const z = zones[i]; if (z.t <= 0) { zones.splice(i, 1); continue; } for (const t of dummies) if (Math.hypot(t.pos.x - z.c.x, t.pos.z - z.c.z) < z.R) t.slow = Math.max(t.slow, 0.2); }
   key.intensity = LIGHT0.key * (1 - dark * 0.5); fill.intensity = LIGHT0.fill * (1 - dark * 0.5); rim.intensity = LIGHT0.rim * (1 - dark * 0.5); scene.environmentIntensity = LIGHT0.env * (1 - dark * 0.5);
   grade.uniforms.uDark.value = dark;
-  fovNow += (35 + fovOff - fovNow) * (1 - Math.exp(-(fovOff > fovNow - 35 ? 30 : 12) * rdt));
+  fovNow += (BASE_FOV + fovOff - fovNow) * (1 - Math.exp(-(fovOff > fovNow - BASE_FOV ? 30 : 12) * rdt));
   if (Math.abs(camera.fov - fovNow) > 1e-3) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   post.flash = Math.max(0, post.flash - dt * 12); grade.uniforms.uFlash.value = post.flash * post.flash;
   // effects, particles, debris, targets
@@ -2101,18 +2108,30 @@ function frame(rdt) {
   if (post.speed > 0) post.speed = Math.max(0, post.speed - dt * 10);
   // camera: orbit the character, follow with a little lag, shake by trauma
   {
-    const want = V(ch.pos.x, 0.5 + (cur ? rootY(cur.st) * 0.6 : ch.y * 0.7), ch.pos.z);
-    want.y += camS4 * 0.45;
+    // look target at the upper chest, leading the motion by a quarter second so the run has room ahead of it
+    camLead.lerp(cur ? V() : V(ch.vel.x, 0, ch.vel.z).multiplyScalar(0.22), 1 - Math.exp(-3 * rdt));
+    const want = V(ch.pos.x, 0.62 + (cur ? rootY(cur.st) * 0.6 : ch.y * 0.7), ch.pos.z).add(camLead);
+    want.y += camS4 * 0.4;
     camT.lerp(want, 1 - Math.exp(-9 * rdt));
     // the finisher pulls the camera back and down (eased in and out) so the whole eclipse stands in frame
     camS4 += ((cur && cur.i === 3 ? 1 : 0) - camS4) * (1 - Math.exp(-3.5 * rdt));
     // the leap-slam swings the camera round to the sword side, so the spike of fire beside the blade is not hidden behind the body
     camS3 += ((cur && cur.i === 2 ? 1 : 0) - camS3) * (1 - Math.exp(-3 * rdt));
-    const d = camDist + camS4 * 1.6 + camS3 * 0.4 + (cur && cur.i === 1 ? 0.3 : 0), cp = camPitch + (Math.min(camPitch, 0.3) - camPitch) * Math.max(camS4, camS3 * 0.6);
+    camShoulder += ((cur ? 0 : 1) - camShoulder) * (1 - Math.exp(-4 * rdt));
+    const dWant = camDist + camS4 * 1.25 + camS3 * 0.3 + (cur && cur.i === 1 ? 0.22 : 0), cp = camPitch + (Math.min(camPitch, 0.26) - camPitch) * Math.max(camS4, camS3 * 0.6);
     const cy = camYaw + CAM_S3_YAW * camS3;
-    const off = V(Math.sin(cy) * Math.cos(cp), Math.sin(cp), Math.cos(cy) * Math.cos(cp)).multiplyScalar(d);
-    camera.position.copy(camT).add(off); if (camera.position.y < 0.12) camera.position.y = 0.12;
-    camera.lookAt(camT);
+    const dir = V(Math.sin(cy) * Math.cos(cp), Math.sin(cp), Math.cos(cy) * Math.cos(cp));
+    const side = V(Math.cos(cy), 0, -Math.sin(cy)).multiplyScalar(SHOULDER * camShoulder);
+    // keep the columns and obelisks out of the lens: shorten the boom where it would pass through one (fast in, slow out)
+    let dFit = dWant;
+    { const ox = camT.x + side.x, oz = camT.z + side.z, hx = dir.x, hz = dir.z, hl = Math.hypot(hx, hz) || 1;
+      for (const c of colliders) { if (!c.on() || dummies.some(t => t.col === c)) continue;
+        const ux = hx / hl, uz = hz / hl, px = c.x - ox, pz = c.z - oz, along = px * ux + pz * uz;
+        if (along <= 0) continue; const perp = Math.abs(px * uz - pz * ux), rr = c.r + 0.18; if (perp >= rr) continue;
+        const hit = (along - Math.sqrt(rr * rr - perp * perp)) / hl; if (hit > 0.6) dFit = Math.min(dFit, hit); } }
+    camDcur += (dFit - camDcur) * (1 - Math.exp(-(dFit < camDcur ? 14 : 2.5) * rdt));
+    camera.position.copy(camT).add(side).addScaledVector(dir, camDcur); if (camera.position.y < 0.12) camera.position.y = 0.12;
+    camera.lookAt(V().copy(camT).add(side));
     // shake: amplitude from the config, decaying over its duration on the game clock
     shake.t += dt; const k = shake.amp * Math.max(0, 1 - shake.t / shake.dur) ** 2, T = simT * 26 + shakeSeed;
     camera.position.add(V(nz(T) * 0.05 * k, nz(T + 31) * 0.042 * k, 0).applyQuaternion(camera.quaternion));
@@ -2129,11 +2148,19 @@ function hud(rdt) {
   comboEl.querySelector('.meter i').style.transform = `scaleX(${clamp(comboT / 3, 0, 1)})`;
   const inWin = cur && cur.win && !cur.missed && !cur.late && cur.tau >= cur.win[0] - BUFFER && cur.tau <= cur.win[1];
   slotEls.forEach((el, i) => { el.style.setProperty('--cd', SK[i].cd ? (cds[i] / SK[i].cd).toFixed(3) : 0);
+    const cooling = cds[i] > 0.05; if (el._cool && !cooling) { el.classList.remove('ready'); void el.offsetWidth; el.classList.add('ready'); }
+    el._cool = cooling; el.classList.toggle('cooling', cooling); if (cooling) el.querySelector('.t').textContent = cds[i] < 1 ? cds[i].toFixed(1) : Math.ceil(cds[i]);
     el.classList.toggle('next', cur ? (cur.i < 3 && i === cur.i + 1 && !cur.missed) : i === 0);
     el.classList.toggle('cue', !!inWin && i === cur.i + 1); });
   $('#atk').classList.toggle('cue', !!inWin);
   chainEls.forEach((el, i) => { el.classList.toggle('on', !!cur && i <= cur.i && (cur.perfect || i === cur.i)); el.classList.toggle('broke', !!cur && cur.missed && i === cur.i + 1); });
   for (const d of dummies) d.drawTag();
+  // the eclipse dial: which step of the chain comes next, and whether the finisher will land as Totality
+  const totReady = dummies.some(t => t.marks >= TOTAL.required_marks) || (!!cur && cur.chained && cur.perfect && cur.i === 2);
+  dialEl.classList.toggle('ready', totReady);
+  const nextStep = cur ? (cur.missed ? 0 : Math.min(3, cur.i + 1)) : 0;
+  if (dialTxt.textContent !== ROMAN[nextStep]) dialTxt.textContent = ROMAN[nextStep];
+  document.body.classList.toggle('cine', !!cur && cur.i === 3 && cur.st > 3.95);
   if ((gaitTxtT -= rdt) <= 0 && rig) {
     gaitTxtT = 0.12;
     const v = ch.vel.length(), L = 0.235, fr = v * v / (G * L);
@@ -2153,7 +2180,7 @@ function hud(rdt) {
   stage.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
-    camYaw -= dx * 0.0055; camPitch = clamp(camPitch + dy * 0.004, -0.05, 1.15);
+    camYaw -= dx * 0.0055; camPitch = clamp(camPitch + dy * 0.004, 0.02, 1.1);
   });
   const up = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -2161,7 +2188,7 @@ function hud(rdt) {
     drag = null; stage.classList.remove('drag');
   };
   stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
-  stage.addEventListener('wheel', (e) => { e.preventDefault(); camDist = clamp(camDist * Math.exp(e.deltaY * 0.001), 1.6, 6); }, { passive: false });
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); camDist = clamp(camDist * Math.exp(e.deltaY * 0.001), 1.4, 5); }, { passive: false });
   stage.addEventListener('contextmenu', (e) => e.preventDefault());
   // touch joystick
   const jz = $('#joy'), knob = jz.querySelector('i'); let jid = null, jc = null;
@@ -2174,6 +2201,9 @@ function hud(rdt) {
 }
 slotEls.forEach((el, i) => el.addEventListener('click', (e) => { e.stopPropagation(); castDirect(i); }));
 $('#atk').addEventListener('click', (e) => { e.stopPropagation(); attack(); });
+for (const el of document.querySelectorAll('.slot')) { const l = el.querySelector('.lbl'); if (!l) continue;
+  el.addEventListener('pointerenter', () => { $('#hint').textContent = l.textContent; $('#hint').classList.add('on'); });
+  el.addEventListener('pointerleave', () => $('#hint').classList.remove('on')); }
 $('#jump').addEventListener('click', (e) => { e.stopPropagation(); jump(); });
 for (const el of document.querySelectorAll('#bar, .top')) el.addEventListener('pointerdown', (e) => e.stopPropagation());
 const slowBtn = $('#slow'); slowBtn.addEventListener('click', () => { slowMo = !slowMo; slowBtn.setAttribute('aria-pressed', slowMo); });
@@ -2181,7 +2211,7 @@ const soundBtn = $('#sound'); soundBtn.addEventListener('click', () => { soundOn
 const bonesBtn = $('#bones'); bonesBtn.addEventListener('click', () => {
   if (!rig) return;
   if (!skel) { skel = new THREE.SkeletonHelper(rig.model); skel.material.depthTest = false; skel.material.transparent = true; skel.material.opacity = 0.9; skel.renderOrder = 9; skel.visible = false; scene.add(skel); }
-  skel.visible = !skel.visible; bonesBtn.setAttribute('aria-pressed', skel.visible);
+  skel.visible = !skel.visible; bonesBtn.setAttribute('aria-pressed', skel.visible); document.body.classList.toggle('debug', skel.visible);
   rig.model.traverse(o => { if (o.isMesh) { o.material.transparent = skel.visible; o.material.opacity = skel.visible ? 0.35 : 1; o.material.depthWrite = !skel.visible; } });
 });
 $('#help').addEventListener('click', () => { $('#start').style.display = 'grid'; $('#go').textContent = 'Tiếp tục'; });
