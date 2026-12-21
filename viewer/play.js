@@ -1149,6 +1149,7 @@ function moveInput() {
   let y = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   let sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (joy.active) { x = joy.x; y = joy.y; sprint = Math.hypot(x, y) > 0.82; }
+  else if (pad.active) { x = pad.x; y = pad.y; sprint = pad.sprint; }
   const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
   return { x, y, mag: Math.min(1, m), sprint };
 }
@@ -1320,12 +1321,55 @@ const swordW = (local) => rig.bones.hand_L.localToWorld(local.clone());
 const rootW = () => ch.pos.clone();
 // hit feel: hitstop in game time (so it lengthens with slow motion) and a decaying camera shake
 const shake = { amp: 0, dur: 1, t: 1 };
+// critically-damped-ish springs in real time: a lens punch (degrees) and a positional camera kick (metres)
+const fovPunch = { x: 0, v: 0 }, camKick = { x: V(), v: V() };
+function stepSprings(rdt) {
+  const h = Math.min(rdt, 1 / 30);
+  fovPunch.v += (-320 * fovPunch.x - 26 * fovPunch.v) * h; fovPunch.x += fovPunch.v * h;
+  camKick.v.addScaledVector(camKick.x, -260 * h).multiplyScalar(Math.exp(-22 * h)); camKick.x.addScaledVector(camKick.v, h);
+}
+// haptics: a pad's dual motor where one is connected, the phone's motor otherwise (Android; iOS Safari has none)
+let padRumble = null;
+function haptic(ms, strength) {
+  if (ms < 12) return;
+  try {
+    if (padRumble && padRumble.playEffect) padRumble.playEffect('dual-rumble', { duration: Math.min(400, ms), strongMagnitude: strength, weakMagnitude: Math.min(1, strength * 0.6 + 0.2) });
+    else if (navigator.vibrate && matchMedia('(pointer: coarse)').matches) navigator.vibrate(Math.round(Math.min(120, ms * 0.6)));
+  } catch (e) { /* no motor */ }
+}
+// gamepad (standard mapping): left stick moves, right stick turns the camera, A jump, X combo, LB/RB/LT/RT skills 1-4
+const pad = { x: 0, y: 0, active: false, sprint: false, prev: [] };
+function pollPad(rdt) {
+  const gps = navigator.getGamepads ? navigator.getGamepads() : []; let g = null;
+  for (const q of gps) if (q && q.mapping === 'standard' && q.connected) { g = q; break; }
+  if (!g) { pad.active = false; padRumble = null; return; }
+  padRumble = g.vibrationActuator || null;
+  const dz = (v) => Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84;
+  const lx = dz(g.axes[0]), ly = dz(g.axes[1]), rx = dz(g.axes[2]), ry = dz(g.axes[3]);
+  pad.x = lx; pad.y = -ly; pad.active = Math.hypot(lx, ly) > 0; pad.sprint = !!(g.buttons[10] && g.buttons[10].pressed) || Math.hypot(lx, ly) > 0.92;
+  // the right stick turns with a cubic response: fine aim near the centre, a fast swing at the rim
+  camYaw -= rx * Math.abs(rx) * 3.2 * rdt; camPitch = clamp(camPitch + ry * Math.abs(ry) * 1.6 * rdt, 0.02, 1.1);
+  const down = (i) => !!(g.buttons[i] && g.buttons[i].pressed), edge = (i) => down(i) && !pad.prev[i];
+  if (edge(9) && !started) { $('#start') && $('#start').style.display !== 'none' && $('#go') && !$('#go').disabled && $('#go').click(); }
+  if (edge(0)) jump();
+  if (edge(2)) attack();
+  [4, 5, 6, 7].forEach((b, i) => { if (edge(b)) castDirect(i); });
+  if (edge(8)) $('#slow').click();
+  pad.prev = g.buttons.map(b => b.pressed);
+}
 function feel(fb) {
   freeze = Math.max(freeze, fb.hitstop_ms / 1000);
+  // the lens punches in with the blow (a spring, so it overshoots a little and settles), weighted like the shake
+  fovPunch.v -= 108 * Math.sqrt(Math.min(1, fb.camera_shake_intensity)); // ~1.9 deg for a light cut, ~4 deg for the finisher
+  haptic(fb.hitstop_ms + 90 * fb.camera_shake_intensity, Math.min(1, fb.camera_shake_intensity * 1.4));
   if (fb.camera_shake_intensity >= shake.amp * (1 - shake.t / shake.dur)) Object.assign(shake, { amp: fb.camera_shake_intensity, dur: fb.camera_shake_duration_sec, t: 0 });
 }
 function strike(t, dmg, dir, { push = 0.6, kind = '' } = {}) {
   t.hit(0, dir.clone().multiplyScalar(push));
+  // the struck body shudders along the blow while the clock is frozen (the eye reads the weight from it),
+  // and the camera is knocked a few centimetres the same way and springs back
+  t.shk = Math.min(1.6, (t.shk || 0) + 0.6 + push * 0.6); t.shkDir = dir.clone().setY(0).normalize();
+  camKick.v.addScaledVector(t.shkDir, 0.55 + push * 0.5);
   t.face = Math.atan2(-dir.x, -dir.z);
   damageNumber(t.center(0.85), dmg, kind);
   vfx.hitSpark({ p: t.center(0.45).addScaledVector(dir, -0.1), dir, strength: kind === 'total' ? 1.6 : 1 });
@@ -2054,6 +2098,7 @@ function frame(rdt) {
   for (let i = 0; i < 4; i++) cds[i] = Math.max(0, cds[i] - dt);
   ch.hsv += (-170 * ch.hs - 18 * ch.hsv) * dt; ch.hs += ch.hsv * dt; // pelvis spring (landing squash, push-off)
 
+  pollPad(rdt); stepSprings(rdt);
   let dark = 0; fovOff = 0;
   if (rig) {
     let P;
@@ -2099,7 +2144,7 @@ function frame(rdt) {
   key.intensity = LIGHT0.key * (1 - dark * 0.5); fill.intensity = LIGHT0.fill * (1 - dark * 0.5); rim.intensity = LIGHT0.rim * (1 - dark * 0.5); scene.environmentIntensity = LIGHT0.env * (1 - dark * 0.5);
   grade.uniforms.uDark.value = dark;
   fovNow += (BASE_FOV + fovOff - fovNow) * (1 - Math.exp(-(fovOff > fovNow - BASE_FOV ? 30 : 12) * rdt));
-  if (Math.abs(camera.fov - fovNow) > 1e-3) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
+  { const f = fovNow + fovPunch.x; if (Math.abs(camera.fov - f) > 1e-3) { camera.fov = f; camera.updateProjectionMatrix(); } }
   post.flash = Math.max(0, post.flash - dt * 12); grade.uniforms.uFlash.value = post.flash * post.flash;
   // effects, particles, debris, targets
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; const u = Math.min(1, f.t / f.dur); f.update(u, dt); if (u >= 1) { scene.remove(f.mesh); f.mesh.geometry.dispose(); fx.splice(i, 1); } }
@@ -2119,7 +2164,14 @@ function frame(rdt) {
   });
   debMesh.instanceMatrix.needsUpdate = true;
   for (const t of decorStones) t.update(dt, rdt);
-  for (const d of dummies) d.update(dt);
+  for (const d of dummies) {
+    d.update(dt);
+    if (d.shk > 0) { // 22 Hz shudder, mostly while the hit freezes the clock, gone in ~0.2 s of real time
+      const a = d.shk * (freeze > 0 ? 0.03 : 0.012) * Math.sin(realT * 138);
+      d.g.position.x += d.shkDir.x * a; d.g.position.z += d.shkDir.z * a;
+      d.shk = Math.max(0, d.shk - rdt * (freeze > 0 ? 2 : 7));
+    }
+  }
   vfx.update(dt);
   updateFloaters(dt);
   grade.uniforms.uAb.value = Math.max(0, grade.uniforms.uAb.value - rdt * 5);
@@ -2153,6 +2205,7 @@ function frame(rdt) {
     // shake: amplitude from the config, decaying over its duration on the game clock
     shake.t += dt; const k = shake.amp * Math.max(0, 1 - shake.t / shake.dur) ** 2, T = simT * 26 + shakeSeed;
     camera.position.add(V(nz(T) * 0.05 * k, nz(T + 31) * 0.042 * k, 0).applyQuaternion(camera.quaternion));
+    camera.position.add(camKick.x);
     camera.rotateZ(nz(T + 77) * 0.028 * k);
   }
   updatePost(rdt);
