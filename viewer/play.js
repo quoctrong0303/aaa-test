@@ -1136,7 +1136,7 @@ function moveInput() {
 }
 
 // ---------------------------------------------------------------- camera (orbit around the character)
-let camYaw = Math.PI, camPitch = 0.46, camDist = 4.2, trauma = 0;
+let camYaw = Math.PI, camPitch = 0.46, camDist = 4.2, trauma = 0, camS4 = 0;
 const camT = V(0, 0.6, 0), shakeSeed = Math.random() * 100;
 const nz = (x) => Math.sin(x * 1.7) * 0.5 + Math.sin(x * 3.1 + 1.3) * 0.3 + Math.sin(x * 7.3 + 2.1) * 0.2;
 function camBasis() { const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)); return { f, r: V(-f.z, 0, f.x) }; }
@@ -2101,9 +2101,12 @@ function frame(rdt) {
   // camera: orbit the character, follow with a little lag, shake by trauma
   {
     const want = V(ch.pos.x, 0.5 + (cur ? rootY(cur.st) * 0.6 : ch.y * 0.7), ch.pos.z);
+    want.y += camS4 * 0.45;
     camT.lerp(want, 1 - Math.exp(-9 * rdt));
-    const d = camDist + (cur && cur.i === 3 ? 0.9 : cur && cur.i === 1 ? 0.3 : 0);
-    const off = V(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch)).multiplyScalar(d);
+    // the finisher pulls the camera back and down (eased in and out) so the whole eclipse stands in frame
+    camS4 += ((cur && cur.i === 3 ? 1 : 0) - camS4) * (1 - Math.exp(-3.5 * rdt));
+    const d = camDist + camS4 * 1.6 + (cur && cur.i === 1 ? 0.3 : 0), cp = camPitch + (Math.min(camPitch, 0.3) - camPitch) * camS4;
+    const off = V(Math.sin(camYaw) * Math.cos(cp), Math.sin(cp), Math.cos(camYaw) * Math.cos(cp)).multiplyScalar(d);
     camera.position.copy(camT).add(off); if (camera.position.y < 0.12) camera.position.y = 0.12;
     camera.lookAt(camT);
     // shake: amplitude from the config, decaying over its duration on the game clock

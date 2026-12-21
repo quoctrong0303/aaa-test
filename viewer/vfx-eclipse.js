@@ -810,6 +810,12 @@ export function createEclipseVFX({ scene, palette }) {
     const shell = new THREE.Mesh(new THREE.SphereGeometry(1.03, 48, 32), mat(SHELL_FRAG, SU, { side: THREE.FrontSide, vert: RIM_VERT })); shell.renderOrder = 8; grp.add(shell);
     const CU = { uA: { value: 0 }, uR: { value: 0.55 }, uBurst: { value: 0 } };
     const corona = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat(CORONA_FRAG, CU)); corona.renderOrder = 8; grp.add(corona);
+    // the corona's light falling on the floor in front of it, so the halo does not stop dead at the floor line
+    const BU = { uA: { value: 0 } };
+    const bounce = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat(`uniform float uA; void main(){ vec2 p = vUv * 2.0 - 1.0;
+      float g = exp(-dot(p * vec2(1.0, 1.6), p * vec2(1.0, 1.6)) * 2.6); vec3 col = mix(cOrange * 0.8, cGold, g) * g * 0.9;
+      gl_FragColor = vec4(col * uA, 1.0); }`, BU));
+    bounce.rotation.x = -Math.PI / 2; bounce.renderOrder = 4; scene.add(bounce);
     groundRing({ center: V(pos.x, 0, pos.z), r1: radius * 1.6, dur: dur + 0.2, width: 0.3, col: C.crimson_core, heat: 0.2 });
     const att = V(pos.x, 0.45, pos.z);
     const E = { grp, SU, CU, sphere, shell, corona, radius, att, detonated: false };
@@ -820,6 +826,9 @@ export function createEclipseVFX({ scene, palette }) {
       corona.quaternion.copy(camQ());
       back.set(0, 0, -1).applyQuaternion(camQ()).setY(0); if (back.lengthSq() < 1e-4) back.set(0, 0, 1); back.normalize();
       const rr = sphere.scale.x; grp.position.set(pos.x, 0, pos.z).addScaledVector(back, 0.32 + rr * 0.95).setY(rr * 1.02 + 0.04);
+      bounce.position.set(grp.position.x, 0.015, grp.position.z).addScaledVector(back, -rr * 0.7); bounce.rotation.z = Math.atan2(back.x, back.z);
+      bounce.scale.set(rr * 4.6, rr * 3.6, 1); BU.uA.value = E.grp.visible ? CU.uA.value * (0.5 + 0.8 * CU.uBurst.value) : 0;
+      if (u >= 1) scene.remove(bounce);
       // the corona throws sparks along the limb, curling round it (the reference's spiral of light)
       if (rr > 0.2 && SU.uA.value > 0.3 && E.grp.visible) { const qc = camQ(), ex = V(1, 0, 0).applyQuaternion(qc), ey = V(0, 1, 0).applyQuaternion(qc);
         for (let k = 0; k < 4; k++) { const th = rnd(0, TAU), cs = Math.cos(th), sn = Math.sin(th);
