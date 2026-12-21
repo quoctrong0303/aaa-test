@@ -721,7 +721,7 @@ export function createEclipseVFX({ scene, palette }) {
     setTimeoutGame(0.06, () => slashArc({ center: pos, yaw, r0: radius * 0.56, r1: radius * 0.74, span: span * 0.9, tilt: -0.02, roll: 0.2, from: -1, sweep, fade: 0.35, len: 0.7, boost: boost * 0.35, y: 0.24, shadow: false, shape: { ...shape, rise: -0.07 } }));
     // the flame the edge drags up behind it: a low standing curtain on the blade path (v = 1 at its top edge),
     // so the cut has height as well as width from any angle
-    setTimeoutGame(0.015, () => slashArc({ center: pos, yaw, r0: radius * 0.87, r1: radius * 0.87, span: span * 0.97, tilt: -0.05, roll: 0.22, from: -1, sweep, fade: 0.3, len: 0.6, boost: boost * 0.55, y: 0.2, shadow: false, shape: { rise: -0.05, bulge: 0.04, cone: 0.24, wave: 0.02 } }));
+    setTimeoutGame(0.015, () => slashArc({ center: pos, yaw, r0: radius * 0.87, r1: radius * 0.87, span: span * 0.97, tilt: -0.05, roll: 0.22, from: -1, sweep, fade: 0.28, len: 0.5, boost: boost * 0.32, y: 0.24, shadow: false, shape: { rise: -0.05, bulge: 0.04, cone: 0.17, wave: 0.02 } }));
     // the light rides the blade path (same easing as the slash head)
     light({ pos: V(pos.x, 0.5, pos.z), intensity: perfect ? 6 : 5, dist: 2.6, dur: sweep + 0.35, atk: 0.04,
       follow: (lp, u) => { const k = easeOut(u * (sweep + 0.35) / sweep, 2.2); const a = -span / 2 + span * Math.min(1, k * 1.25);
