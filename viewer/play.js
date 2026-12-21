@@ -1136,7 +1136,8 @@ function moveInput() {
 }
 
 // ---------------------------------------------------------------- camera (orbit around the character)
-let camYaw = Math.PI, camPitch = 0.46, camDist = 4.2, trauma = 0, camS4 = 0;
+const CAM_S3_YAW = -0.6;
+let camYaw = Math.PI, camPitch = 0.46, camDist = 4.2, trauma = 0, camS4 = 0, camS3 = 0;
 const camT = V(0, 0.6, 0), shakeSeed = Math.random() * 100;
 const nz = (x) => Math.sin(x * 1.7) * 0.5 + Math.sin(x * 3.1 + 1.3) * 0.3 + Math.sin(x * 7.3 + 2.1) * 0.2;
 function camBasis() { const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)); return { f, r: V(-f.z, 0, f.x) }; }
@@ -2105,8 +2106,11 @@ function frame(rdt) {
     camT.lerp(want, 1 - Math.exp(-9 * rdt));
     // the finisher pulls the camera back and down (eased in and out) so the whole eclipse stands in frame
     camS4 += ((cur && cur.i === 3 ? 1 : 0) - camS4) * (1 - Math.exp(-3.5 * rdt));
-    const d = camDist + camS4 * 1.6 + (cur && cur.i === 1 ? 0.3 : 0), cp = camPitch + (Math.min(camPitch, 0.3) - camPitch) * camS4;
-    const off = V(Math.sin(camYaw) * Math.cos(cp), Math.sin(cp), Math.cos(camYaw) * Math.cos(cp)).multiplyScalar(d);
+    // the leap-slam swings the camera round to the sword side, so the spike of fire beside the blade is not hidden behind the body
+    camS3 += ((cur && cur.i === 2 ? 1 : 0) - camS3) * (1 - Math.exp(-3 * rdt));
+    const d = camDist + camS4 * 1.6 + camS3 * 0.4 + (cur && cur.i === 1 ? 0.3 : 0), cp = camPitch + (Math.min(camPitch, 0.3) - camPitch) * Math.max(camS4, camS3 * 0.6);
+    const cy = camYaw + CAM_S3_YAW * camS3;
+    const off = V(Math.sin(cy) * Math.cos(cp), Math.sin(cp), Math.cos(cy) * Math.cos(cp)).multiplyScalar(d);
     camera.position.copy(camT).add(off); if (camera.position.y < 0.12) camera.position.y = 0.12;
     camera.lookAt(camT);
     // shake: amplitude from the config, decaying over its duration on the game clock
