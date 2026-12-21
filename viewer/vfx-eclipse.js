@@ -660,7 +660,8 @@ export function createEclipseVFX({ scene, palette }) {
       float streak = smoothstep(0.5, 0.9, swirl) * exp(-dp * 5.0) * step(0.0, d);
       vec3 col = cHot * limb * 2.6 + cGold * inner * 1.1 + mix(cGold, cOrange, smoothstep(0.0, 0.25, dp)) * halo * 0.6 * (0.85 + 0.3 * n) + cGold * streak * 0.25;
       float f = limb + inner + halo + streak; if (f < 0.01) discard;
-      gl_FragColor = vec4(col * uA * smoothstep(1.0, 0.85, r), 1.0); }`;
+      // soft-particle fade where the disc meets the floor: the corona sinks into the stone instead of being cut by a straight depth line
+      gl_FragColor = vec4(col * uA * smoothstep(1.0, 0.85, r) * smoothstep(0.0, 0.32, vW.y), 1.0); }`;
 
   // A totality blade: a tapered cut lying across the arena, needle-sharp at both ends (half-width ~
   // sin(pi x)^0.55), a white-orange core at HDR and crimson flanks, drawn end to end in 70 ms. Under it a
@@ -865,9 +866,14 @@ export function createEclipseVFX({ scene, palette }) {
 
     }
     light({ pos: V(c.x, 0.6, c.z), color: C.eclipse_gold_hot, intensity: totality ? 3.5 : 3, dist: 3, dur: 0.9, atk: 0.015 });
-    // concentric crimson rings rolling out across the arena
-    for (let k = 0; k < 3; k++) groundRing({ center: c, r1: radius * (1.05 + k * 0.42) * sc, dur: 1.3 + k * 0.15, width: 0.07, col: C.crimson_core, heat: 0.12, delay: 0.04 * k });
-    groundRing({ center: c, r1: radius * 0.7 * sc, dur: 0.7, width: 0.12, col: C.eclipse_orange, heat: 0.3, delay: 0.02 });
+    const DUST_SOOT = new THREE.Color(0.12, 0.085, 0.07);
+    // the ground blast: a real detonation does not draw neon circles on the floor; it throws a skirt of dust and soot
+    // outward along the ground (fast at first, braked hard by drag), led by one broad, broken heat front that fades within ~0.6 s
+    groundRing({ center: c, r1: radius * 1.25 * sc, dur: 0.6, width: 0.32, col: C.eclipse_orange, heat: 0.25, delay: 0.02 });
+    { const N = totality ? 56 : 44;
+      for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2 + rnd(-0.08, 0.08), dir = V(Math.cos(a), 0, Math.sin(a)), r0 = radius * rnd(0.4, 0.7);
+        puff(c.clone().addScaledVector(dir, r0).setY(rnd(0.04, 0.12)), dir.multiplyScalar(rnd(2.4, 3.6)).setY(rnd(0.15, 0.45)),
+          { life: rnd(1.0, 1.6), size: rnd(0.5, 0.85), col: DUST_SOOT, alpha: rnd(0.32, 0.45), drag: 3.2, glow: rnd(0.12, 0.25), rise: 0.05 }); } }
     moltenCracks({ center: c, radius: totality ? radius * 1.1 : radius * 0.8, dur: 2.4, hold: 0.6 });
     // the reference's main fissure: one wide lava cut running from the planted blade toward the viewer,
     // drawn in ~0.12 s and cooling over 1.6 s, with a short spike of fire standing on the blade
