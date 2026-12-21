@@ -779,7 +779,9 @@ const grade = new ShaderPass({
 composer.addPass(grade);
 composer.addPass(new OutputPass());
 // ---------------------------------------------------------------- audio
-const SFX = ['music', 'wind', 'whoosh1', 'crescent', 'impact1', 'spin', 'impact2', 'leap', 'slam', 'crack', 'charge', 'dash', 'cut', 'shatter', 'sheathe'];
+const SFX = ['music', 'wind', 'whoosh1', 'crescent', 'impact1', 'spin', 'impact2', 'leap', 'slam', 'crack', 'charge', 'dash', 'cut', 'shatter', 'sheathe',
+  // the fire layers, each on the frame of the effect it voices: flame sweep, whirling ring, erupting spike, falling rock, void suck-in, eclipse drone, blast, lava, implosion
+  'fire_whoosh', 'vortex_roar', 'flame_erupt', 'debris', 'void_suck', 'eclipse_hum', 'eclipse_boom', 'lava_crackle', 'void_collapse'];
 let actx = null; const bufs = {}; let soundOn = true;
 const eventLog = []; // for the offline video mux: [name, real seconds]
 async function initAudio() {
@@ -1329,7 +1331,7 @@ function skillEvents(s) {
   if (s.i === 0) {
     const R = hb.radius * WORLD, span = s.perfect ? 210 : hb.angle_deg;
     E.push([at(0, 0.2), () => sfx('whoosh1')]);
-    E.push([at(1, 0), () => { vfx.crescentCleave({ pos: rootW(), yaw: s.yaw0, radius: R * boost, spanDeg: span, sweep: s.durs[1], perfect: s.perfect }); sfx('crescent', 0.8); }]);
+    E.push([at(1, 0), () => { vfx.crescentCleave({ pos: rootW(), yaw: s.yaw0, radius: R * boost, spanDeg: span, sweep: s.durs[1], perfect: s.perfect }); sfx('crescent', 0.8); sfx('fire_whoosh', 0.75); }]);
     E.push([at(1, 0.6), () => { let any = false;
       for (const t of dummies) if (inArc(t, ch.pos, R, span / 2 * Math.PI / 180, s.fwd)) { any = true; const dir = V(t.pos.x - ch.pos.x, 0, t.pos.z - ch.pos.z).normalize();
         strike(t, DMG[0], dir, { push: 0.7, kind: s.perfect ? 'perfect' : '' }); t.addMark(SKC[0].combo_effect.applies_marks); burns.ignite(t, t.center(0.5).addScaledVector(dir, -0.13), dir, 3); }
@@ -1337,7 +1339,7 @@ function skillEvents(s) {
   } else if (s.i === 1) {
     const R = hb.radius * WORLD * (s.perfect ? 4.4 / hb.radius : 1);
     E.push([at(0, 0.3), () => sfx('spin')]);
-    E.push([at(1, 0), () => vfx.crimsonVortex({ pos: rootW(), radius: R, dur: s.durs[1] + 0.2, perfect: s.perfect })]);
+    E.push([at(1, 0), () => { vfx.crimsonVortex({ pos: rootW(), radius: R, dur: s.durs[1] + 0.2, perfect: s.perfect }); sfx('vortex_roar', 0.6); }]);
     for (let k = 0; k < hb.hits; k++) E.push([at(1, (k + 0.5) / hb.hits), () => { let any = false;
       for (const t of dummies) if (inArc(t, ch.pos, R, Math.PI, s.fwd)) { any = true; const dir = V(t.pos.x - ch.pos.x, 0, t.pos.z - ch.pos.z).normalize();
         strike(t, DMG[1], dir, { push: 0.25, kind: s.perfect ? 'perfect' : '' });
@@ -1351,7 +1353,7 @@ function skillEvents(s) {
     E.push([at(1, 0.23), () => {
       const tip = swordW(SW_TIP), c = V(tip.x, 0, tip.z), hc = ch.pos.clone().addScaledVector(s.fwd, off);
       vfx.slamImpact({ at: c, radius: R * 0.75 * boost, perfect: s.perfect, yaw: s.yaw0 });
-      sfx('slam'); sfx('crack', 0.6); impactFrame(GOLD, 2, true); shockwave(V(c.x, 0.05, c.z), 0.3, 0.55, 1.0); grade.uniforms.uAb.value = 1.0;
+      sfx('slam'); sfx('crack', 0.6); sfx('flame_erupt', 0.8); vfx.later(0.12, () => sfx('debris', 0.55)); impactFrame(GOLD, 2, true); shockwave(V(c.x, 0.05, c.z), 0.3, 0.55, 1.0); grade.uniforms.uAb.value = 1.0;
       flashLight(V(c.x, 0.3, c.z), 0xff8a3a, 3, 0.3, 3);
       let any = false;
       for (const t of dummies) if (inArc(t, hc, R, Math.PI, s.fwd)) { any = true; const dir = V(t.pos.x - c.x, 0, t.pos.z - c.z); if (dir.lengthSq() < 1e-4) dir.copy(s.fwd); dir.normalize();
@@ -1363,12 +1365,12 @@ function skillEvents(s) {
   } else {
     const R = hb.radius * WORLD;
     E.push([at(0, 0.0), () => sfx('charge')]);
-    E.push([at(1, 0.0), () => { s.void = vfx.eclipseCompress({ pos: rootW(), dur: s.durs[1], radius: 1.12 }); }]);
+    E.push([at(1, 0.0), () => { s.void = vfx.eclipseCompress({ pos: rootW(), dur: s.durs[1], radius: 1.12 }); sfx('void_suck', 0.7); sfx('eclipse_hum', 0.45); }]);
     E.push([at(2, 0.0), () => {
       const marked = dummies.some(t => t.marks >= TOTAL.required_marks && inArc(t, ch.pos, R, Math.PI, s.fwd));
       s.totality = (s.chained && s.perfect) || marked;
       vfx.eclipseDetonate({ pos: rootW(), radius: R, perfect: s.perfect, totality: s.totality });
-      sfx('cut'); sfx('shatter', 0.9);
+      sfx('cut'); sfx('shatter', 0.9); sfx('eclipse_boom', s.totality ? 0.95 : 0.8); sfx('eclipse_hum', 0.3); vfx.later(0.15, () => sfx('lava_crackle', 0.5)); vfx.later(1.3, () => sfx('void_collapse', 0.65));
       impactFrame(s.totality ? HOTC : GOLD, 2, true); shockwave(V(ch.pos.x, 0.4, ch.pos.z), 0.6, 0.8, 1.3); grade.uniforms.uAb.value = 1.6;
       flashLight(V(ch.pos.x, 0.8, ch.pos.z), 0xffc070, 5, 0.35, 7); feel(SKC[3].feedback); s.detT = 0;
       post.flash = s.totality ? 0.6 : 0.5;
