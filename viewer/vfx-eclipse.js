@@ -540,15 +540,17 @@ export function createEclipseVFX({ scene, palette }) {
   // ends in a needle; a white-hot core at HDR, a gold sheath and an orange halo, with heat streaks rising.
   const SHAFT_FRAG = /* glsl */`uniform float uA, uSeed, uH;
     void main(){ float y = vUv.y, x = (vUv.x - 0.5) * 2.0;
-      float prof = pow(max(1.0 - y, 0.0), 0.8) * (0.35 + 0.65 * exp(-6.0 * y)) * uH;
+      // a blade of flame, as in the reference: full width through the lower half, tapering to a point
+      // (half-width ~ (1-y)^0.55), leaning slightly as the column bends in its own updraft
+      float prof = pow(max(1.0 - y, 0.0), 0.55) * (0.78 + 0.22 * exp(-5.0 * y)) * uH;
       float n = fbm(vec2(x * 3.0 + uSeed, y * 9.0 - uTime * 9.0));
-      float ax = abs(x + (n - 0.5) * 0.12 * y) / max(prof, 1e-3);
+      float ax = abs(x - 0.18 * y * y + (n - 0.5) * 0.12 * y) / max(prof, 1e-3);
       float edge = 1.0 - smoothstep(0.55 + 0.45 * n, 1.0, ax);          // torn flame edge, not a clean beam
       float core = exp(-ax * ax * 14.0) * (1.0 - 0.5 * y), sheath = exp(-ax * ax * 2.2) * edge, halo = exp(-ax * 1.4) * 0.22;
       float streak = smoothstep(0.45, 0.85, fbm(vec2(x * 7.0 - uSeed, y * 3.0 - uTime * 5.0)));
       float base = smoothstep(0.0, 0.025, y) * smoothstep(1.0, 0.7, y + (n - 0.5) * 0.3);
-      vec3 flame = mix(mix(cGold, cOrange, 0.7) * 1.25, mix(cOrange * 0.95, cCrimson * 1.1, smoothstep(0.35, 1.0, ax)), smoothstep(0.15, 0.8, ax + y * 0.35));
-      vec3 col = mix(cGold, cHot, 0.5) * core * 1.2 + flame * sheath * (1.1 + 0.6 * streak) + cCrimson * halo * (0.7 + 0.6 * n);
+      vec3 flame = mix(mix(cGold, cOrange, 0.7) * 1.2, mix(cOrange * 0.9, cCrimson * 1.25, smoothstep(0.25, 0.85, ax)), smoothstep(0.1, 0.7, ax + y * 0.35));
+      vec3 col = mix(cGold, cHot, 0.5) * core * 0.9 + flame * sheath * (0.95 + 0.55 * streak) + cCrimson * halo * (0.9 + 0.6 * n);
       float f = (core + sheath + halo) * base; if (f < 0.004) discard;
       gl_FragColor = vec4(col * base * uA, 1.0); }`;
   function lightShaft({ pos, h = 2.6, w = 0.32, dur = 0.7 }) {
@@ -558,7 +560,7 @@ export function createEclipseVFX({ scene, palette }) {
     spawn(m, dur, (u, t) => {
       m.rotation.y = camYaw(m.position);
       const up = easeOut(t / 0.07, 3);                      // shoots up in ~70 ms
-      m.scale.set(w * (1 - 0.45 * u), Math.max(0.001, h * up * (1 + 0.08 * u)), 1);
+      m.scale.set(w * (1 - 0.25 * u) * (0.85 + 0.15 * up), Math.max(0.001, h * up * (1 + 0.08 * u)), 1);
       U.uA.value = smooth01(t / 0.03) * (1 - smooth01((u - 0.3) / 0.7)) * (1 + 0.12 * Math.sin(t * 61));
     });
   }
@@ -779,7 +781,7 @@ export function createEclipseVFX({ scene, palette }) {
   api.slamImpact = ({ at, radius, perfect, yaw = 0 }) => {
     const c = V(at.x, 0, at.z);
     slashArc({ center: c.clone().addScaledVector(fwdOf(yaw, 0), -0.55), yaw, r0: 0.15, r1: 1.35, span: Math.PI * 0.5, from: -1, sweep: 0.05, fade: 0.13, len: 0.9, boost: 0.85, y: 0.02, vertical: true, shadow: false });
-    lightShaft({ pos: c, h: perfect ? 1.55 : 1.35, w: 0.75, dur: perfect ? 0.85 : 0.7 });
+    lightShaft({ pos: c, h: perfect ? 1.6 : 1.4, w: 0.9, dur: perfect ? 0.9 : 0.75 });
     firePlume({ pos: c, h: 0.75, w: 0.26, dur: 0.75, layers: 2 });
     firePlume({ pos: c, h: 0.35, w: 0.8, dur: 0.45, layers: 1, delay: 0.02 });
     light({ pos: V(c.x, 0.35, c.z), intensity: perfect ? 4.5 : 3.8, dist: 2.8, dur: 0.75, atk: 0.02 });
