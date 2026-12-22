@@ -1,0 +1,20 @@
+{
+  "name": "eclipse-the-last-god",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5177",
+    "start": "vite --port 5177 --open",
+    "build": "vite build",
+    "preview": "vite preview --port 5178"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/spectral": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

@@ -1,0 +1,72 @@
+// All surface textures are baked on the GPU at load: no external image files.
+import * as THREE from 'three';
+
+export const NOISE = /* glsl */`
+float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+vec2 h22(vec2 p){ float n=h21(p); return vec2(n,h21(p+n*7.1+3.7)); }
+float pn(vec2 x,float per){ vec2 i=floor(x),f=fract(x); f=f*f*f*(f*(f*6.-15.)+10.);
+  #define C(o) h21(mod(i+o,per)+.17)
+  return mix(mix(C(vec2(0,0)),C(vec2(1,0)),f.x),mix(C(vec2(0,1)),C(vec2(1,1)),f.x),f.y); }
+float pa(vec2 x,vec2 per){ vec2 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(C(vec2(0,0)),C(vec2(1,0)),f.x),mix(C(vec2(0,1)),C(vec2(1,1)),f.x),f.y); }
+float pf(vec2 u,float per,int oct){ float s=0.,a=.5; for(int i=0;i<oct;i++){ s+=a*pn(u*per+float(i)*per,per); per*=2.; a*=.5; } return s; }
+float ridge(vec2 u,float per,int oct){ float s=0.,a=.5; for(int i=0;i<oct;i++){ s+=a*(1.-abs(2.*pn(u*per,per)-1.)); per*=2.; a*=.5; } return s; }
+vec3 vor(vec2 u,float per){ vec2 x=u*per,i=floor(x),f=fract(x); float d1=9.,d2=9.,id=0.;
+  for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){ vec2 g=vec2(a,b),o=h22(mod(i+g,per)+.31); vec2 r=g+o*.85+.07-f; float d=dot(r,r); if(d<d1){d2=d1;d1=d;id=h21(mod(i+g,per)+.77);} else if(d<d2)d2=d; }
+  return vec3(sqrt(d1),sqrt(d2),id); }
+`;
+
+// Each surface defines S(uv) -> vec4(height, tint, rough, unused) and col(s,uv).
+const SURF = {
+  brick: [1.6, `
+    vec4 S(vec2 u){ vec2 w=u+ (vec2(pf(u,4.,3),pf(u+.5,4.,3))-.5)*.012; float r=floor(w.y*8.); vec2 q=vec2(w.x*4.+.5*mod(r,2.)+.13*sin(r*2.4),w.y*8.); vec2 id=vec2(mod(floor(q.x),4.),mod(r,8.)); vec2 f=fract(q);
+      float hh=h21(id+.5); vec2 e=min(f,1.-f)*vec2(1.,.5); float ed=min(e.x,e.y); float b=smoothstep(.0,.055,ed+ (pf(u,16.,3)-.5)*.05);
+      float n=pf(u,8.,6); float ck=smoothstep(.0,.035,vor(u,6.).y-vor(u,6.).x);
+      float h=b*(.55+hh*.25)+n*.32-(1.-ck)*.10*step(.55,hh); return vec4(h,hh*.6+n*.7,.95-b*.12-n*.15,b); }
+    vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.085,.083,.09),vec3(.235,.22,.205),clamp(s.y-.15,0.,1.)); c*=.45+.55*s.w; return c; }`],
+  rock: [2.2, `
+    vec4 S(vec2 u){ float r=ridge(u+pf(u,3.,3)*.08,4.,6); float n=pf(u,8.,6); vec3 v=vor(u+pf(u,6.,2)*.05,5.); float ck=smoothstep(0.,.05,v.y-v.x);
+      float h=r*.6+n*.5+v.z*.15-(1.-ck)*.16; return vec4(h,n*.8+v.z*.25,.95-n*.2,ck); }
+    vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.07,.068,.075),vec3(.25,.235,.22),clamp(s.y-.1,0.,1.)); return c*(.5+.5*s.w)*(.6+.55*s.x); }`],
+  ground: [1.7, `
+    vec4 S(vec2 u){ float n=pf(u,6.,7); vec3 v=vor(u,18.); vec3 v2=vor(u+.37,40.); float peb=smoothstep(.42,.1,v.x)*step(.55,v.z); float p2=smoothstep(.4,.1,v2.x)*step(.5,v2.z);
+      float h=n*.7+peb*.35+p2*.13; return vec4(h,n*.7+peb*.35*v.z+p2*.12,.97-peb*.25,peb); }
+    vec3 col(vec4 s,vec2 u){ return mix(vec3(.05,.045,.043),vec3(.21,.19,.175),clamp(s.y-.12,0.,1.)); }`],
+  paving: [1.5, `
+    vec4 S(vec2 u){ vec2 w=u+(vec2(pf(u,5.,3),pf(u+.3,5.,3))-.5)*.02; vec2 q=w*vec2(5.,5.); float r=mod(floor(q.y),5.); q.x+=h21(vec2(r,3.))*.8; vec2 id=vec2(mod(floor(q.x),5.),r); vec2 f=fract(q); float hh=h21(id+1.5);
+      if(hh>.55){ f=fract(q*2.); id=mod(floor(q*2.),10.); hh=h21(id+7.); f=min(f,1.-f)*.5; } else f=min(f,1.-f);
+      float ed=min(f.x,f.y); float b=smoothstep(.0,.05,ed+(pf(u,20.,3)-.5)*.06); float n=pf(u,8.,6); vec3 v=vor(u,7.); float ck=smoothstep(0.,.03,v.y-v.x); ck=mix(1.,ck,step(.6,v.z));
+      return vec4(b*(.6+hh*.18)+n*.22-(1.-ck)*.13,hh*.45+n*.75,.8-b*.18-n*.12+(1.-b)*.15,b*ck); }
+    vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.07,.068,.075),vec3(.21,.198,.19),clamp(s.y-.15,0.,1.)); return c*(.35+.65*s.w); }`],
+  metal: [.9, `
+    vec4 S(vec2 u){ float d=pf(u,10.,4); float sc=0.; for(int i=0;i<4;i++){ float a=float(i); vec2 k=vec2(3.+a*2.,40.+a*20.); sc+=smoothstep(.83,.95,pa((i==1||i==3?u.yx:u)*k,k)); }
+      vec3 v=vor(u,14.); float dent=smoothstep(.35,.0,v.x)*step(.7,v.z); float g=pf(u+.4,5.,6);
+      return vec4(d*.5-sc*.10-dent*.25+pf(u,60.,2)*.12,.75+g*.5+sc*.12-dent*.1,.62+g*.75-.2-sc*.1,1.); }
+    vec3 col(vec4 s,vec2 u){ return vec3(clamp(s.y,.0,1.3)); }`],
+  bark: [2.2, `
+    vec4 S(vec2 u){ vec2 q=vec2(u.x,u.y); float r=ridge(q*vec2(1.,1.)+vec2(pf(u,4.,3)*.12,0.),7.,4); float l=pa(vec2(u.x*24.+pf(u,4.,3)*5.,u.y*4.),vec2(24.,4.)); float n=pf(u,12.,5);
+      return vec4(l*.6+r*.4+n*.3,n+l*.3,.95,1.); }
+    vec3 col(vec4 s,vec2 u){ return mix(vec3(.03,.027,.026),vec3(.15,.13,.12),clamp(s.x-.3,0.,1.)); }`],
+};
+
+export function bakeTextures(renderer, size) {
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false;
+  const scene = new THREE.Scene(); scene.add(quad); const cam = new THREE.Camera();
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const bake = (frag, s, half) => {
+    const rt = new THREE.WebGLRenderTarget(s, s, { type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: aniso, depthBuffer: false });
+    const mat = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 vUv;\n' + NOISE + frag, depthTest: false, depthWrite: false });
+    quad.material = mat; renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null); mat.dispose(); return rt.texture;
+  };
+  const out = {};
+  for (const [k, [str, src]] of Object.entries(SURF)) {
+    const e = (1 / size).toFixed(6);
+    out[k] = {
+      map: bake(src + 'void main(){ vec4 s=S(vUv); gl_FragColor=vec4(col(s,vUv),1.); }', size, true),
+      normalMap: bake(src + `void main(){ float h=S(vUv).x,hx=S(vUv+vec2(${e},0.)).x,hy=S(vUv+vec2(0.,${e})).x; vec3 n=normalize(vec3((h-hx)*${(str * size / 90).toFixed(3)},(h-hy)*${(str * size / 90).toFixed(3)},1.)); gl_FragColor=vec4(n*.5+.5,1.); }`, size, false),
+      roughnessMap: bake(src + 'void main(){ vec4 s=S(vUv); gl_FragColor=vec4(1.,clamp(s.z,0.,1.),1.,1.); }', size, false),
+    };
+  }
+  out.noise = bake('void main(){ gl_FragColor=vec4(pf(vUv,4.,7),ridge(vUv+pf(vUv,4.,3)*.1,4.,6),vor(vUv,8.).x,pf(vUv+.5,16.,5)); }', 512, false);
+  quad.geometry.dispose();
+  return out;
+}

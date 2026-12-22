@@ -1,0 +1,85 @@
+import * as THREE from 'three';
+import { fbm, smooth, lerp, clamp } from '../core/utils.js';
+import { T, injectWorld, SUN_DIR } from '../gfx/materials.js';
+
+export const ARENA = { x: 0, z: -58, r: 40 };
+export const BRIDGE = { x: 0, z0: 92, z1: 150, hw: 4.6 };
+const X0 = -210, X1 = 210, Z0 = -250, Z1 = 250, NX = 210, NZ = 250;
+
+const chasm = (x, z) => { const c = 121 + (fbm(x * 0.02, 5, 3) - 0.5) * 26 * smooth(8, 40, Math.abs(x)), w = 22 + (fbm(x * 0.05, 9, 2) - 0.5) * 8; return 1 - smooth(w - 5, w + 4, Math.abs(z - c)); };
+function rawHeight(x, z) {
+  const ax = Math.abs(x);
+  let h = (fbm(x * 0.03, z * 0.03, 5) - 0.5) * 5 + (fbm(x * 0.13, z * 0.13, 3) - 0.5) * 0.9;
+  // battle-scarred craters
+  for (const [cx, cz, r, d] of [[18, 40, 9, 1.8], [-20, 66, 7, 1.3], [-9, 22, 6, 1], [34, 70, 8, 1.4]]) { const q = Math.hypot(x - cx, z - cz) / r; if (q < 1.6) h += q < 1 ? -d * (1 - q * q) : 0.5 * d * Math.sin(((q - 1) / 0.6) * Math.PI); }
+  const da = Math.hypot(x - ARENA.x, z - ARENA.z), flatA = 1 - smooth(ARENA.r + 3, ARENA.r + 17, da);
+  h = lerp(h, 0, flatA);
+  const road = (1 - smooth(4, 11, Math.abs(x + Math.sin(z * 0.05) * 3 * smooth(75, 60, z) * smooth(-10, 5, z)))) * smooth(-150, -120, z); h = lerp(h, 0, road * 0.88);
+  const temple = 1 - smooth(16, 24, Math.max(Math.abs(x + 56), Math.abs(z - 42))); h = lerp(h, 0.2, temple);
+  const court = smooth(-104, -116, z) * (1 - smooth(60, 85, ax)); h = lerp(h, 0, court);
+  // enclosing cliffs
+  const edge = Math.max(smooth(78, 122, ax + (fbm(x * 0.03, z * 0.03, 3) - 0.5) * 36), smooth(192, 226, z), 0);
+  const side = z < -95 ? Math.max(edge, smooth(70, 110, ax)) : edge;
+  h += side * (26 + fbm(x * 0.022 + 4, z * 0.022, 5) * 62 - 14 * fbm(x * 0.09, z * 0.09, 3));
+  return lerp(h, -46 + fbm(x * 0.06, z * 0.06, 3) * 12, chasm(x, z) * (1 - side * 0.25));
+}
+
+export class Terrain {
+  constructor(cheap = false) {
+    const W = NX + 1, P = new Float32Array(W * (NZ + 1) * 3), UV = new Float32Array(W * (NZ + 1) * 2), full = [];
+    this.h = new Float32Array(W * (NZ + 1));
+    for (let j = 0, k = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++, k++) {
+      const x = lerp(X0, X1, i / NX), z = lerp(Z0, Z1, j / NZ), y = (this.h[k] = rawHeight(x, z));
+      P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z; UV[k * 2] = x / 5; UV[k * 2 + 1] = z / 5;
+      if (i < NX && j < NZ) full.push(k, k + W, k + 1, k + 1, k + W, k + W + 1);
+    }
+    const pa = new THREE.BufferAttribute(P, 3), ua = new THREE.BufferAttribute(UV, 2), all = new THREE.BufferGeometry(); all.setAttribute('position', pa); all.setIndex(full); all.computeVertexNormals(); const na = all.attributes.normal;
+    this.platforms = []; const mat = groundMaterial(cheap), CX = 6, CZ = 7; this.meshes = [];
+    for (let cj = 0; cj < CZ; cj++) for (let ci = 0; ci < CX; ci++) { // cullable tiles sharing one vertex buffer
+      const idx = []; const box = new THREE.Box3(), v = new THREE.Vector3();
+      for (let j = (cj * NZ / CZ) | 0; j < (((cj + 1) * NZ / CZ) | 0); j++) for (let i = (ci * NX / CX) | 0; i < (((ci + 1) * NX / CX) | 0); i++) { const k = j * W + i; idx.push(k, k + W, k + 1, k + 1, k + W, k + W + 1); box.expandByPoint(v.fromArray(P, k * 3)); box.expandByPoint(v.fromArray(P, (k + W + 1) * 3)); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', pa); g.setAttribute('uv', ua); g.setAttribute('normal', na); g.setIndex(idx); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.meshes.push(m);
+    }
+  }
+  base(x, z) {
+    const u = clamp((x - X0) / (X1 - X0)) * NX, v = clamp((z - Z0) / (Z1 - Z0)) * NZ, i = Math.min(NX - 1, u | 0), j = Math.min(NZ - 1, v | 0), fx = u - i, fz = v - j, w = NX + 1, H = this.h;
+    const a = H[j * w + i], b = H[j * w + i + 1], c = H[(j + 1) * w + i], d = H[(j + 1) * w + i + 1];
+    return fx + fz < 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  }
+  height(x, z) {
+    let y = this.base(x, z);
+    if (Math.abs(x - BRIDGE.x) < BRIDGE.hw && z > BRIDGE.z0 - 4 && z < BRIDGE.z1 + 4) y = Math.max(y, bridgeY(z));
+    for (const p of this.platforms) if (Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz) y = Math.max(y, p.y);
+    return y;
+  }
+  slope(x, z) { const e = 0.8; return Math.hypot(this.height(x + e, z) - this.height(x - e, z), this.height(x, z + e) - this.height(x, z - e)) / (2 * e); }
+}
+export const bridgeY = (z) => { const t = clamp((z - BRIDGE.z0) / (BRIDGE.z1 - BRIDGE.z0)); return 0.25 + Math.sin(t * Math.PI) * 2.6; };
+
+function groundMaterial(cheap) {
+  // Blend three baked surfaces by position and slope, with shallow black puddles.
+  const m = cheap ? new THREE.MeshLambertMaterial({ map: T.rock.map, normalMap: T.rock.normalMap }) : new THREE.MeshStandardMaterial({ ...T.rock, normalScale: new THREE.Vector2(1, 1) });
+  const src = { uGm: T.ground.map, uGn: T.ground.normalMap, uPm: T.paving.map, uPn: T.paving.normalMap };
+  m.onBeforeCompile = (s) => {
+    injectWorld(s); for (const k in src) s.uniforms[k] = { value: src[k] };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise,uGm,uGn,uPm,uPn; uniform float uTime; vec3 gW; float gPud;')
+      .replace('#include <map_fragment>', `
+        { float sl=normalize(vWN).y; float nz=texture2D(uNoise,vWP.xz*.021).r, nf=texture2D(uNoise,vWP.xz*.11).r;
+          float da=length(vWP.xz-vec2(${ARENA.x}.,${ARENA.z}.));
+          float pav=smoothstep(45.,36.,da+(nz-.5)*22.); float road=smoothstep(5.2,2.6,abs(vWP.x+sin(vWP.z*.05)*3.*smoothstep(75.,60.,vWP.z)*smoothstep(-10.,5.,vWP.z))+(nf-.5)*6.)*step(-122.,vWP.z)*smoothstep(.42,.5,nz+.05); pav=max(pav,road); pav=max(pav,smoothstep(-102.,-112.,vWP.z)*smoothstep(62.,50.,abs(vWP.x))); pav*=smoothstep(.30,.44,nf+.12);
+          float rk=smoothstep(.86,.70,sl+(nf-.5)*.15);
+          gW=vec3(rk,(1.-rk)*pav,0.); gW.z=1.-gW.x-gW.y;
+          vec2 u=vMapUv; vec3 r1=texture2D(map,rk>.01?vec2(vWP.x+vWP.z,vWP.y)*.13:u).rgb, g1=${cheap ? 'texture2D(uGm,u*1.3).rgb' : 'mix(texture2D(uGm,u*1.7).rgb,texture2D(uGm,u*.43).rgb,.45)'}, p1=texture2D(uPm,u*.83).rgb;
+          diffuseColor.rgb*=r1*gW.x+p1*gW.y+g1*gW.z*vec3(1.02,.96,.92);
+          diffuseColor.rgb*=.5+1.05*nz; ${cheap ? '' : 'float ch=smoothstep(.55,.75,texture2D(uNoise,vWP.xz*.034+.3).g); diffuseColor.rgb*=1.-.45*ch*gW.z;'}
+          gPud=smoothstep(.555,.60,texture2D(uNoise,vWP.xz*.0165+.61).r)*smoothstep(.97,.995,sl)*(1.-smoothstep(.5,.72,nf));
+          diffuseColor.rgb*=1.-.8*gPud; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.93-.22*gW.y,.045,gPud);')
+      .replace('#include <normal_fragment_maps>', `
+        ${cheap ? 'if(gPud<.95){ vec2 u=vMapUv; vec3 mapN=gW.y>.5?texture2D(uPn,u*.83).xyz*2.-1.:gW.x>.5?texture2D(normalMap,u).xyz*2.-1.:texture2D(uGn,u*1.3).xyz*2.-1.; mapN.xy*=1.-gPud; normal=normalize(tbn*mapN); }' : `{ vec2 u=vMapUv; vec3 mr=texture2D(normalMap,u).xyz*2.-1.,mg=texture2D(uGn,u*1.7).xyz*2.-1.,mp=texture2D(uPn,u*.83).xyz*2.-1.; vec3 mapN=normalize(mr*gW.x+mg*gW.z+mp*gW.y); mapN.xy*=1.-gPud; 
+          vec2 rp=vec2(texture2D(uNoise,vWP.xz*.12+uTime*.013).a,texture2D(uNoise,vWP.zx*.12-uTime*.011).a)-.5; mapN.xy+=rp*.05*gPud; normal=normalize(tbn*mapN); }`}`);
+    if (cheap) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `if(gPud>.02){ vec3 rv=reflect(normalize(vWP-cameraPosition),normalize(vec3((texture2D(uNoise,vWP.xz*.1+uTime*.013).a-.5)*.05,1.,0.))); float sd=max(dot(rv,vec3(${SUN_DIR.toArray().map((x) => x.toFixed(4)).join(',')})),0.); totalEmissiveRadiance+=gPud*(vec3(.028,.027,.036)+vec3(1.,.6,.28)*(pow(sd,10.)*.16+pow(sd,260.)*2.6)); }`);
+  };
+  m.customProgramCacheKey = () => 'ground' + cheap; return m;
+}
