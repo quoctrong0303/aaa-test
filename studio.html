@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eclipse – Character Studio</title></head>
+<body>
+<canvas id="view" aria-label="3D character viewer"></canvas>
+<aside id="make" aria-label="Create">
+  <h1>Character Studio</h1>
+  <div id="modes2" class="row" role="group" aria-label="Way of working"><button type="button" data-n="directed">Art-directed</button><button type="button" data-n="quick">Quick build</button></div>
+  <section id="directed" hidden>
+    <div id="d-start">
+      <form id="d-form">
+        <label for="d-prompt">Brief</label>
+        <textarea id="d-prompt" rows="5" required placeholder="For example: a fallen knight who guards a dead sun"></textarea>
+        <label class="check"><input type="checkbox" id="d-auto"> Build without asking me, once the concept passes the critic</label>
+        <button class="main wide" value="ai">Start design</button>
+        <button class="wide" value="keywords">Skip AI: use keywords</button>
+      </form>
+      <ul id="d-status"></ul>
+      <h2>Projects</h2><ul id="d-list"></ul>
+    </div>
+    <div id="d-project" hidden>
+      <button type="button" id="d-back">← Projects</button>
+      <h2 id="d-name"></h2><p id="d-brief"></p>
+      <ol id="d-stages" aria-label="Workflow"></ol>
+      <div id="d-fail" class="err" role="alert" hidden></div>
+      <button type="button" id="d-cancel" class="wide">Cancel</button>
+      <label class="check"><input type="checkbox" id="d-auto2"> Build without asking me, once the concept passes the critic</label>
+      <details><summary>Log</summary><ul id="d-log"></ul></details>
+      <details><summary>Usage</summary><ul id="d-usage"></ul></details>
+      <button type="button" id="d-delete">Delete project</button>
+    </div>
+    <p id="d-error" class="err" role="alert" hidden></p>
+  </section>
+  <section id="quick">
+  <form id="form">
+    <label for="prompt">Describe the character</label>
+    <textarea id="prompt" rows="5" required>Exiled female duelist with long silver hair, crimson eyes, black longcoat with gold trim, longsword with glowing crimson runes</textarea>
+    <label for="engine">Engine</label>
+    <select id="engine"><option value="auto">Auto</option><option value="blender">Blender (procedural)</option><option value="hybrid">Hybrid (your GLB, rigged in Blender)</option><option value="external">External GLB as is</option></select>
+    <label for="file">External GLB <small>for hybrid and external</small></label>
+    <input id="file" type="file" accept=".glb">
+    <button id="go">Generate</button>
+  </form>
+  <div id="job" hidden><progress id="bar" max="1" value="0"></progress><p id="stage" role="status"></p><button id="stop" type="button">Cancel</button></div>
+  <p id="engines"></p>
+  <p id="ignored"></p>
+  <h2>Characters</h2><ul id="list"></ul>
+  </section>
+</aside>
+<nav id="tabs" class="row" aria-label="Project views" hidden><button type="button" data-n="design">Design</button><button type="button" data-n="concept">Concept</button><button type="button" data-n="model">Model</button><button type="button" data-n="compare">Compare</button></nav>
+<main id="board" hidden></main>
+<dialog id="zoom" aria-label="Enlarged image"><img alt=""><button type="button">Close</button></dialog>
+<aside id="look" aria-label="Inspect">
+  <section id="d-tools" hidden></section>
+  <section><h2>Animation</h2><div id="clips" class="row"></div></section>
+  <section><h2>Surface</h2><div id="modes" class="row"></div></section>
+  <section><h2>Camera</h2><div id="cams" class="row"></div></section>
+  <section><h2>Expression</h2><div id="morphs"></div></section>
+  <section><h2>Measured</h2><dl id="stats"></dl><ul id="checks"></ul></section>
+  <section class="row"><a id="dl" class="btn" download>Download GLB</a><a id="play" class="btn">Play in game</a></section>
+</aside>
+<script type="module" src="/src/studio/main.js"></script></body></html>

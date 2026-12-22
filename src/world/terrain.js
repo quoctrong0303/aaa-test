@@ -3,6 +3,8 @@ import { fbm, smooth, lerp, clamp } from '../core/utils.js';
 import { T, injectWorld, SUN_DIR } from '../gfx/materials.js';
 
 export const ARENA = { x: 0, z: -58, r: 40 };
+export const CRYPT = { x: -62, z: -3, hx: 11, hz: 14, y: -1.8 }; // sunken hall behind the temple, reached by a ramp from the south
+export const inCrypt = (x, z, pad = 2.5) => (Math.abs(x - CRYPT.x) < CRYPT.hx + pad && Math.abs(z - CRYPT.z) < CRYPT.hz + pad) || (Math.abs(x - CRYPT.x) < 5 && z > CRYPT.z && z < CRYPT.z + CRYPT.hz + 11);
 export const BRIDGE = { x: 0, z0: 92, z1: 150, hw: 4.6 };
 const X0 = -210, X1 = 210, Z0 = -250, Z1 = 250, NX = 210, NZ = 250;
 
@@ -21,7 +23,10 @@ function rawHeight(x, z) {
   const edge = Math.max(smooth(78, 122, ax + (fbm(x * 0.03, z * 0.03, 3) - 0.5) * 36), smooth(192, 226, z), 0);
   const side = z < -95 ? Math.max(edge, smooth(70, 110, ax)) : edge;
   h += side * (26 + fbm(x * 0.022 + 4, z * 0.022, 5) * 62 - 14 * fbm(x * 0.09, z * 0.09, 3));
-  return lerp(h, -46 + fbm(x * 0.06, z * 0.06, 3) * 12, chasm(x, z) * (1 - side * 0.25));
+  h = lerp(h, -46 + fbm(x * 0.06, z * 0.06, 3) * 12, chasm(x, z) * (1 - side * 0.25));
+  const C = CRYPT, qx = Math.abs(x - C.x), hall = (1 - smooth(C.hx + 1.6, C.hx + 4.5, qx)) * (1 - smooth(C.hz + 1.6, C.hz + 4.5, Math.abs(z - C.z))), rz = z - (C.z + C.hz);
+  h = lerp(h, C.y - 0.1, hall); if (rz > 0 && rz < 12) { const y = lerp(C.y - 0.05, 0.2, smooth(1.5, 10, rz)); h = lerp(h, y, 1 - smooth(3.2, 6, qx)); }
+  return h;
 }
 
 export class Terrain {

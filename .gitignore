@@ -1,2 +1,11 @@
 node_modules
 dist
+studio-data
+.env
+.env.*
+!.env.example
+
+__pycache__
+*.fbx
+# Converted Mixamo motion: licence for sharing it is unclear, see README
+src/assets/moves.json

@@ -6,7 +6,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape') { this.onEscape?.(); return; }
       if (!this.enabled) return;
-      if (['Space', 'Tab', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyC'].includes(e.code) && !e.ctrlKey) e.preventDefault();
+      if (['Space', 'Tab', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyC', 'KeyG'].includes(e.code) && !e.ctrlKey) e.preventDefault();
       if (!e.repeat) { this.keys.add(e.code); this.press(e.code); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));

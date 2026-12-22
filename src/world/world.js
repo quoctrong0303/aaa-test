@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { M, box, loft, shell, tube, blade, xf, erode, boxUV, clean, merge, creased, weld } from '../gfx/geo.js';
 import { mats, shared, SUN_DIR } from '../gfx/materials.js';
 import { rng, lerp, smooth, TAU, fbm } from '../core/utils.js';
-import { Terrain, ARENA, BRIDGE, bridgeY } from './terrain.js';
+import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt } from './terrain.js';
+import { sanctuary } from './sanctuary.js';
 import { Colliders } from './colliders.js';
 
 const cyl = (r0, r1, h, seg = 14, sub = 1) => loft([{ y: 0, rx: r0, rz: r0 }, { y: h, rx: r1, rz: r1 }], seg, { sub });
@@ -14,7 +15,11 @@ export class World {
     this.col = new Colliders(this.terrain); this.fires = []; this.r = rng(77); this.updaters = [];
   }
   height(x, z) { return this.terrain.height(x, z); }
+  // Underside of the crypt's vault, so the camera stays indoors.
+  ceiling(x, z) { const dx = Math.abs(x - CRYPT.x), dz = Math.abs(z - CRYPT.z); return dx < CRYPT.hx + 1 && dz < CRYPT.hz + 1.6 ? CRYPT.y + 5.4 + 4.2 * (1 - dx / (CRYPT.hx + 1)) : 1e9; }
   add(mat, geo, m = null, uv = 0.25, zone = 'main') {
+    // Distant masonry does not need bevels on weak GPUs (108 triangles a box becomes 12).
+    if (this.cheap && (zone === 'far' || zone === 'castle') && geo.type === 'RoundedBoxGeometry') { geo.computeBoundingBox(); const b = geo.boundingBox, s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); geo = new THREE.BoxGeometry(s.x, s.y, s.z).translate(c.x, c.y, c.z); }
     let g = m ? xf(geo, m) : geo; if (uv) g = boxUV(g, uv); const k = mat + '|' + zone; (this.batches.get(k) || this.batches.set(k, []).get(k)).push(clean(g));
   }
   flush() {
@@ -35,7 +40,7 @@ export class World {
   async build(step) {
     await step('Raising the forgotten kingdom', () => { this.castle(); this.farSilhouettes(); });
     await step('Laying the bridge of pilgrims', () => { this.bridge(); this.arena(); });
-    await step('Breaking the temples', () => { this.temple(); this.statues(); this.gateRuins(); });
+    await step('Breaking the temples', () => { this.temple(); this.statues(); this.gateRuins(); this.places = sanctuary(this, { archRing, pointed, cyl }); });
     await step('Growing dead forests', () => { this.trees(); this.battlefield(); });
     await step('Scattering bone and ash', () => { this.scatter(); this.flush(); this.fog(); this.flames(); this.ash(); });
   }
@@ -55,7 +60,7 @@ export class World {
     for (let i = 0; i < seg; i++) for (let t = 0; t < tiers; t++) if (R() < 0.8) {
       const a = ((i + 0.5) / seg) * TAU, wy = (t + 0.5) * (h / tiers), rad = r * Math.pow(0.955, t) * Math.cos(Math.PI / seg), ww = r * 0.22, wh = Math.min(h / tiers * 0.5, r * 1.1);
       if (broken && wy > h * 0.75) continue; const m = M(x + Math.cos(a) * rad, y + wy, z + Math.sin(a) * rad, 0, Math.PI / 2 - a, 0);
-      this.add(R() < lit * 0.35 ? 'glowWindow' : 'iron', lancet(ww, wh, 0.18), m, 0.3, zone); if (zone !== 'far') this.add(mat, lancetFrame(ww, wh, r * 0.07, 0.42), m, 0.4, zone);
+      this.add(R() < lit * 0.35 ? 'glowWindow' : 'iron', zone === 'far' || this.cheap ? pane(ww, wh) : lancet(ww, wh, 0.18), m, 0.3, zone); if (zone !== 'far' && !(this.cheap && zone === 'castle')) this.add(mat, lancetFrame(ww, wh, r * 0.07, 0.42), m, 0.4, zone);
     }
     if (spire) {
       const sr = rr * 1.16, sh = r * 4.2 * spire;
@@ -219,12 +224,12 @@ export class World {
   }
   trees() {
     const R = rng(9), vars = [11, 23, 37, 58].map((s) => this.tree(s)), lists = vars.map(() => []); let n = 0, tries = 0;
-    while (n < 60 + 50 * this.density && tries++ < 4000) { const x = R.range(-110, 110), z = R.range(-100, 215), y = this.terrain.base(x, z); if (y < -3 || y > 34 || this.terrain.slope(x, z) > 0.95) continue; const da = Math.hypot(x - ARENA.x, z - ARENA.z); if (da < 53 || Math.abs(x) < 11 || (Math.abs(x + 56) < 17 && Math.abs(z - 42) < 19)) continue; if (Math.abs(x) < 50 && z < 95 && R() < 0.75) continue; if (this.col.near(x, z).some((c) => Math.hypot(c.x - x, c.z - z) < 4)) continue; const s = R.range(0.9, 2.1); lists[(R() * 4) | 0].push(M(x, y, z, R.range(-0.12, 0.12), R() * TAU, R.range(-0.12, 0.12), s)); this.col.circle(x, z, 0.5 * s, y + 6 * s); n++; }
+    while (n < 60 + 50 * this.density && tries++ < 4000) { const x = R.range(-110, 110), z = R.range(-100, 215), y = this.terrain.base(x, z); if (y < -3 || y > 34 || this.terrain.slope(x, z) > 0.95 || inCrypt(x, z, 4)) continue; const da = Math.hypot(x - ARENA.x, z - ARENA.z); if (da < 53 || Math.abs(x) < 11 || (Math.abs(x + 56) < 17 && Math.abs(z - 42) < 19)) continue; if (Math.abs(x) < 50 && z < 95 && R() < 0.75) continue; if (this.col.near(x, z).some((c) => Math.hypot(c.x - x, c.z - z) < 4)) continue; const s = R.range(0.9, 2.1); lists[(R() * 4) | 0].push(M(x, y, z, R.range(-0.12, 0.12), R() * TAU, R.range(-0.12, 0.12), s)); this.col.circle(x, z, 0.5 * s, y + 6 * s); n++; }
     vars.forEach((g, i) => this.inst(g, mats.bark, lists[i]));
     // the great twisted tree and its roots strangling the temple and road
     const gx = -74, gz = 22, gy = this.terrain.base(gx, gz); this.add('bark', this.tree(71), M(gx, gy, gz, 0, 1, 0.1, 5.2, 4.8), 0, 'west');
     const root = (pts, r) => this.add('bark', tube(pts.map(([x, z, h], i) => [x, this.terrain.height(x, z) + h, z, r * (1 - i / pts.length * 0.8)]), 9, 7, 0.1), null, 0, 'mid');
-    root([[-70, 24, 1], [-66, 31, 2.4], [-60, 35, 0.6], [-57, 42, 1.3], [-50, 48, 0.2], [-44, 52, -0.5]], 1.0); root([[-70, 20, 1], [-60, 18, 1.8], [-50, 21, -0.1], [-40, 17, 1.7], [-30, 20, 0], [-22, 16, 0.5], [-15, 17, -0.6]], 0.9); root([[-73, 28, 1], [-72, 40, 2.8], [-68, 50, 1], [-62, 57, 1.8], [-56, 60, -0.6]], 0.85);
+    root([[-70, 24, 1], [-66, 31, 2.4], [-60, 35, 0.6], [-57, 42, 1.3], [-50, 48, 0.2], [-44, 52, -0.5]], 1.0); root([[-70, 20, 1], [-62, 17.6, 4.6], [-52, 20, -0.1], [-40, 17, 1.7], [-30, 20, 0], [-22, 16, 0.5], [-15, 17, -0.6]], 0.9); root([[-73, 28, 1], [-72, 40, 2.8], [-68, 50, 1], [-62, 57, 1.8], [-56, 60, -0.6]], 0.85);
     root([[50, 14, -1], [44, 18, 2.2], [36, 16, 0.1], [29, 20, 1.6], [23, 17, -0.5]], 0.7); root([[14, 186, -1], [10, 181, 1.6], [7.5, 175, 0.2], [9, 167, 1.2], [13, 161, -0.6]], 0.6); root([[-16, 180, -1], [-11, 176, 1.8], [-8, 169, 0.3], [-10, 161, 1.2], [-15, 158, -0.6]], 0.6);
   }
 
@@ -236,7 +241,7 @@ export class World {
     const helm = loft([{ y: 0, rx: 0.13, rz: 0.15 }, { y: 0.14, rx: 0.14, rz: 0.17 }, { y: 0.26, rx: 0.1, rz: 0.12 }, { y: 0.31, rx: 0.01, rz: 0.01 }], 12, { sub: 2 });
     const corpse = merge([xf(loft([{ y: 0, rx: 0.17, rz: 0.12 }, { y: 0.25, rx: 0.21, rz: 0.15 }, { y: 0.5, rx: 0.2, rz: 0.13 }, { y: 0.56, rx: 0.08, rz: 0.07 }], 12), M(0, 0.1, 0, 1.4)), xf(helm, M(0.03, 0.08, 0.62, 1.2, 0.4)), tube([[0.2, 0.15, 0.45, 0.06], [0.45, 0.06, 0.3, 0.05], [0.6, 0.05, 0.55, 0.035]], 6, 3), tube([[-0.2, 0.15, 0.45, 0.06], [-0.42, 0.06, 0.6, 0.05], [-0.35, 0.05, 0.85, 0.035]], 6, 3), tube([[0.09, 0.12, 0, 0.085], [0.2, 0.18, -0.38, 0.07], [0.12, 0.05, -0.8, 0.05]], 6, 3), tube([[-0.09, 0.12, 0, 0.085], [-0.13, 0.07, -0.42, 0.07], [-0.28, 0.05, -0.85, 0.05]], 6, 3)]);
     const L = { sword: [], spear: [], shield: [], helm: [], corpse: [] };
-    for (let i = 0; i < 200 + 230 * this.density; i++) { const far = R() < 0.25; const x = far ? R.range(-38, 38) : R() * R() * 50 * (R() < 0.5 ? -1 : 1), z = far ? R.range(-95, 0) : R.range(-2, 88); const da = Math.hypot(x - ARENA.x, z - ARENA.z); if (da < 30) continue; const y = this.terrain.base(x, z), k = R(); if (y < -3) continue;
+    for (let i = 0; i < 200 + 230 * this.density; i++) { const far = R() < 0.25; const x = far ? R.range(-38, 38) : R() * R() * 50 * (R() < 0.5 ? -1 : 1), z = far ? R.range(-95, 0) : R.range(-2, 88); const da = Math.hypot(x - ARENA.x, z - ARENA.z); if (da < 30) continue; const y = this.terrain.base(x, z), k = R(); if (y < -3 || inCrypt(x, z)) continue;
       if (k < 0.4) L.sword.push(M(x, y - 0.1, z, R.range(-0.45, 0.45), R() * 6, R.range(-0.45, 0.45), R.range(1, 1.45))); else if (k < 0.62) L.spear.push(R() < 0.6 ? M(x, y - 0.3, z, R.range(-0.4, 0.4), R() * 6, R.range(-0.4, 0.4), 1.15) : M(x, y + 0.05, z, Math.PI / 2, R() * 6, 0, 1.15)); else if (k < 0.75) L.shield.push(M(x, y + 0.1, z, -R.range(1.1, 1.6), R() * 6, 0, 1.1).multiply(M(0, 0, -0.9))); else if (k < 0.82) L.helm.push(M(x, y, z, R(), R() * 6, R())); else L.corpse.push(M(x, y - 0.03, z, 0, R() * 6, 0, 1.1)); }
     this.inst(sword, mats.iron, L.sword, { cast: true }); this.inst(spear, mats.iron, L.spear); this.inst(boxUV(shield, 1), mats.iron, L.shield, { cast: false }); this.inst(helm, mats.iron, L.helm, { cast: false }); this.inst(boxUV(corpse, 1), mats.iron, L.corpse, { cast: false });
     // torn war banners
@@ -247,12 +252,12 @@ export class World {
   }
   scatter() {
     const R = rng(44), rocks = [0, 1, 2].map((i) => boxUV(erode(new THREE.IcosahedronGeometry(1, 1), 0.38, 1.3, i * 13), 0.5)), L = [[], [], []];
-    for (let i = 0; i < 350 + 450 * this.density; i++) { const x = R.range(-120, 120), z = R.range(-100, 215), y = this.terrain.base(x, z); if (y < -30) continue; const da = Math.hypot(x - ARENA.x, z - ARENA.z); let s = Math.pow(R(), 4) * 2.4 + 0.1; if (da < 41 || Math.abs(x) < 6) s = Math.min(s, 0.16); L[i % 3].push(M(x, y + s * 0.15, z, R() * 6, R() * 6, R() * 6, s, s * R.range(0.55, 1), s)); if (s > 0.8) this.col.circle(x, z, s * 0.85, y + s * 0.8); }
+    for (let i = 0; i < 350 + 450 * this.density; i++) { const x = R.range(-120, 120), z = R.range(-100, 215), y = this.terrain.base(x, z); if (y < -30 || inCrypt(x, z)) continue; const da = Math.hypot(x - ARENA.x, z - ARENA.z); let s = Math.pow(R(), 4) * 2.4 + 0.1; if (da < 41 || Math.abs(x) < 6) s = Math.min(s, 0.16); L[i % 3].push(M(x, y + s * 0.15, z, R() * 6, R() * 6, R() * 6, s, s * R.range(0.55, 1), s)); if (s > 0.8) this.col.circle(x, z, s * 0.85, y + s * 0.8); }
     rocks.forEach((g, i) => this.inst(g, mats.rock, L[i]));
     const blk = boxUV(erode(new THREE.BoxGeometry(1, 0.7, 0.8, 3, 2, 3), 0.07, 2.2), 0.6), B = []; for (let i = 0; i < 420; i++) { const c = R.pick([[0, -8], [-27, 84], [26, 86], [22, 2], [-24, 4], [60, 30], [44, 6], [-56, 58], [-38, -20], [40, -38], [-41, -70], [38, -84], [0, 87]]); const a = R() * 6, d = R() * R() * 11 + 2; const x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d; if (Math.abs(x) < 4 || (Math.abs(x + 56) < 14 && Math.abs(z - 42) < 17)) continue; const s = R.range(0.2, 1.05); B.push(M(x, this.terrain.height(x, z) + s * 0.2, z, R.range(-0.5, 0.5), R() * 6, R.range(-0.5, 0.5), s)); } this.inst(blk, mats.brick, B);
     // brittle grass, bent by the wind
     const blades = []; for (let i = 0; i < 7; i++) { const a = R() * 6, h = R.range(0.35, 0.85), w = 0.022, bx = Math.cos(a) * 0.16 * R(), bz = Math.sin(a) * 0.16 * R(), lx = Math.cos(a) * h * 0.4, lz = Math.sin(a) * h * 0.4; const g = new THREE.BufferGeometry(); const px = -Math.sin(a) * w, pz = Math.cos(a) * w; g.setAttribute('position', new THREE.Float32BufferAttribute([bx - px, 0, bz - pz, bx + px, 0, bz + pz, bx + lx * 0.35, h * 0.6, bz + lz * 0.35, bx + px, 0, bz + pz, bx + lx * 0.35 + px * 0.7, h * 0.6, bz + lz * 0.35 + pz * 0.7, bx + lx * 0.35, h * 0.6, bz + lz * 0.35, bx + lx * 0.35, h * 0.6, bz + lz * 0.35, bx + lx * 0.35 + px * 0.7, h * 0.6, bz + lz * 0.35 + pz * 0.7, bx + lx, h, bz + lz], 3)); g.computeVertexNormals(); blades.push(g); }
-    const cells = [[]]; for (let i = 0; i < 26000 * this.density; i++) { const x = R.range(-85, 85), z = R.range(-100, 205); const den = fbm(x * 0.06, z * 0.06, 3); if (den < 0.44 + R() * 0.12) continue; const y = this.terrain.base(x, z); if (y < -2 || y > 9) continue; const da = Math.hypot(x, z - ARENA.z); if (da < 43 || (Math.abs(x) < 3.4 + R() * 3) || z < -106 || (Math.abs(x + 56) < 14 && Math.abs(z - 42) < 17)) continue; cells[0].push(M(x, y - 0.03, z, 0, R() * 6, 0, R.range(0.7, 1.6))); }
+    const cells = [[]]; for (let i = 0; i < 26000 * this.density; i++) { const x = R.range(-85, 85), z = R.range(-100, 205); const den = fbm(x * 0.06, z * 0.06, 3); if (den < 0.44 + R() * 0.12) continue; const y = this.terrain.base(x, z); if (y < -2 || y > 9 || inCrypt(x, z, 1.7)) continue; const da = Math.hypot(x, z - ARENA.z); if (da < 43 || (Math.abs(x) < 3.4 + R() * 3) || z < -106 || (Math.abs(x + 56) < 14 && Math.abs(z - 42) < 17)) continue; cells[0].push(M(x, y - 0.03, z, 0, R() * 6, 0, R.range(0.7, 1.6))); }
     const gm = grassMaterial(), gg = merge(blades); this.inst(gg, gm, cells[0], { cast: false, cell: 32 });
   }
 
@@ -273,12 +278,21 @@ export class World {
     this.ashMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: shared.uTime, uCrimson: shared.uCrimson, uPx: { value: 900 }, uStir: { value: 0 } }, vertexShader: `attribute vec2 s; uniform float uTime,uPx,uStir; varying vec4 vC; varying float vR; const vec3 B=vec3(46.,22.,46.); void main(){ vec3 q=position*B; float em=step(.86,s.x); q+=vec3(uTime*(.9+s.y),-uTime*(.35+s.x*.4)*mix(1.,-1.6,em),uTime*(.25-s.x*.5)); q+=vec3(sin(uTime*.7+s.x*40.),sin(uTime*.5+s.y*30.)*.5,cos(uTime*.6+s.y*50.))*.7; vec3 c=cameraPosition; q=mod(q-c+B*.5,B)-B*.5+c; vec4 mv=viewMatrix*vec4(q,1.); float d=-mv.z; gl_Position=projectionMatrix*mv; gl_PointSize=clamp(uPx*(.018+.032*s.y)*mix(1.,.8,em)/max(d,.3),1.,13.); float a=smoothstep(.4,2.2,d)*smoothstep(24.,12.,d); vC=mix(vec4(.28,.265,.26,a*.75),vec4(vec3(3.2,.85,.18)*(.6+.4*sin(uTime*5.+s.y*60.)),a),em); vR=s.x*6.; }`, fragmentShader: 'varying vec4 vC; varying float vR; void main(){ vec2 p=gl_PointCoord-.5; float c=cos(vR),s=sin(vR); p=mat2(c,-s,s,c)*p; p.y*=1.7; float a=smoothstep(.5,.25,length(p)); if(a<.02) discard; gl_FragColor=vec4(vC.rgb,vC.a*a); }' });
     const m = new THREE.Points(g, this.ashMat); m.frustumCulled = false; m.renderOrder = 8; this.group.add(m);
   }
+  // Drop what the haze has already swallowed. Layers, so it never fights with story visibility.
+  cull(cam) {
+    if (!this.cullable) { const S = new THREE.Vector3(); this.cullable = this.group.children.filter((m) => m.isInstancedMesh && m !== this.places.dance.mesh).map((m) => { m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); m.boundingSphere || m.computeBoundingSphere(); const r = m.geometry.boundingSphere.radius * S.setFromMatrixScale(new THREE.Matrix4().fromArray(m.instanceMatrix.array)).x, k = this.cheap ? 1 : 1.9; return { m, max: k * (r < 2 ? 60 : r < 5 ? 100 : 135), on: true }; }); }
+    for (const c of this.cullable) { const on = c.m.boundingSphere.center.distanceTo(cam) - c.m.boundingSphere.radius < c.max * (c.on ? 1.06 : 1); if (on !== c.on) { c.on = on; if (on) c.m.layers.enable(0); else c.m.layers.disable(0); } }
+    // Underground, the kingdom outside is hidden by the vault.
+    if (this.cheap) { const C = CRYPT, inside = Math.abs(cam.x - C.x) < C.hx && Math.abs(cam.z - C.z) < C.hz - 1 && cam.y < C.y + 8; if (inside !== this.under) { this.under = inside; this.outside ||= this.group.children.filter((m) => { if (!m.isMesh || m.isInstancedMesh || m.material.isShaderMaterial || !m.geometry.attributes.position || !m.visible) return false; m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); m.updateMatrixWorld(); const s = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld); return s.radius > 150 || Math.hypot(s.center.x - C.x, s.center.z - C.z) - s.radius > 30; }); for (const m of this.outside) { if (inside) m.layers.disable(0); else m.layers.enable(0); } } }
+    this.places.dance.cull(cam, this.cheap ? 75 : 130);
+  }
   update(dt, t) { for (const u of this.updaters) u(dt, t); }
 }
 
 // ---------- shape helpers ----------
 function arcPoints(hw, y0, y1, n = 10) { const o = []; for (let i = 0; i <= n; i++) { const t = i / n; o.push([hw * Math.cos(t * Math.PI / 2) ** 0.9, lerp(y0, y1, Math.sin(t * Math.PI / 2 * 0.98) ** 1.1)]); } const r = o.map(([a, b]) => [-a, b]).reverse().slice(1); return [...o, ...r]; }
 function pointed(p, hw, h, y0) { p.moveTo(hw, y0); arcPoints(hw, y0 + h * 0.55, y0 + h).forEach(([a, b]) => p.lineTo(a, b)); p.lineTo(-hw, y0); p.lineTo(hw, y0); return p; }
+function pane(w, h) { return new THREE.ShapeGeometry(pointed(new THREE.Shape(), w, h, -h / 2), 1).translate(0, 0, 0.11); } // a lancet seen from far away
 function lancet(w, h, d) { const s = pointed(new THREE.Shape(), w, h, -h / 2); return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, -d * 0.4); }
 function lancetFrame(w, h, t, d) { const s = pointed(new THREE.Shape(), w + t, h + t, -h / 2 - t * 0.5); s.holes.push(pointed(new THREE.Path(), w, h, -h / 2)); return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d * 0.3); }
 function archRing(hw, h, t, d, y0 = h * 0.55) { const s = new THREE.Shape(), o = arcPoints(hw + t, y0, h + t), i = arcPoints(hw, y0, h).reverse(); s.moveTo(hw + t, 0); o.forEach(([a, b]) => s.lineTo(a, b)); s.lineTo(-hw - t, 0); s.lineTo(-hw, 0); i.forEach(([a, b]) => s.lineTo(a, b)); s.lineTo(hw, 0); return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }).translate(0, 0, -d / 2); }

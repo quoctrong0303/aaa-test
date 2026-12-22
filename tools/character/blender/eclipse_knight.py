@@ -1,0 +1,199 @@
+"""Builds the game's hero.
+
+    blender -b --factory-startup -P eclipse_knight.py -- --out <dir> [--tex 2048] [--shots <dir>] [--only helm]
+
+Writes character.glb (one mesh, one material, the game's bone names) and optional preview renders.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bpy  # noqa: E402
+import numpy as np  # noqa: E402
+
+SPEC = {
+    'seed': 7, 'body': {'sex': 'male', 'height': 1.94, 'muscle': 0.95, 'age': 'adult'},
+    'proportions': {'head': 0.90, 'neck': 0.92, 'shoulders': 1.14, 'chest': 1.12, 'waist': 0.88, 'hips': 0.98, 'torso_length': 0.98, 'arm_length': 1.05, 'arm_girth': 1.10, 'hands': 1.10, 'leg_length': 1.10, 'leg_girth': 1.05, 'feet': 1.02},
+    'face': {'eye_open': 1, 'eye_tilt': 0.05, 'mouth': 1, 'lips': 1, 'ears': 'human', 'skin': 'cf9a7e', 'eyes': 'cc2222'}, 'hair': {'style': 'none', 'color': '000000'},
+    'outfit': {'kind': 'armor', 'armor': True, 'main': '1a181c', 'accent': '6d1220', 'metal': '4a4852', 'trim': '4a4852', 'leather': '3a2820', 'glow': 'ff2020', 'cape': True}, 'weapon': {'kind': 'none'},
+}
+T0 = time.time()
+say = lambda *a: print(f'@@ {time.time() - T0:6.1f}s', *a, flush=True)
+
+
+def image(name, a, srgb):
+    n = a.shape[0]
+    im = bpy.data.images.new(name, n, n, alpha=False)
+    im.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'
+    im.pixels.foreach_set(np.concatenate([a, np.ones((n, n, 1), a.dtype)], -1).astype(np.float32).ravel())
+    im.update()
+    im.pack()
+    return im
+
+
+def material(maps):
+    m = bpy.data.materials.new('armor')
+    m.use_backface_culling = False                                # plates are open shells: their insides show when the arms rise
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+
+    def tex(k, srgb):
+        t = nt.nodes.new('ShaderNodeTexImage')
+        t.image = image(k, maps[k], srgb)
+        return t.outputs[0]
+    nt.links.new(tex('color', True), b.inputs['Base Color'])
+    s = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(tex('orm', False), s.inputs[0])
+    nt.links.new(s.outputs[1], b.inputs['Roughness'])
+    nt.links.new(s.outputs[2], b.inputs['Metallic'])
+    nm = nt.nodes.new('ShaderNodeNormalMap')
+    nt.links.new(tex('normal', False), nm.inputs['Color'])
+    nt.links.new(nm.outputs[0], b.inputs['Normal'])
+    nt.links.new(tex('glow', True), b.inputs['Emission Color'])
+    b.inputs['Emission Strength'].default_value = 1.5
+    return m
+
+
+def shots(folder, ob, only):
+    """Three-point studio light on dark ground; the previews are judged, so they must not flatter."""
+    from mathutils import Vector
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.max_bounces = 10, True, 3
+    sc.render.resolution_x, sc.render.resolution_y = 460, 640
+    sc.view_settings.view_transform = 'AgX'
+    w = bpy.data.worlds.new('w')
+    sc.world = w
+    bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND')
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.16, 0.19, 0.26, 1), 0.40
+    p = np.empty(len(ob.data.vertices) * 3, np.float32)
+    ob.data.vertices.foreach_get('co', p)
+    s = ob.matrix_world.to_scale()[0]
+    top = p.reshape(-1, 3)[:, 2].max() * s
+
+    def light(loc, size, power, col, aim):
+        l = bpy.data.lights.new('l', 'AREA')
+        l.size, l.energy, l.color = size, power, col
+        o = bpy.data.objects.new('l', l)
+        o.location = loc
+        o.rotation_euler = (Vector(aim) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+        sc.collection.objects.link(o)
+    light((-2.6, -3.2, 3.4), 1.6, 260, (1, 0.90, 0.78), (0, 0, 1.2))
+    light((3.4, -1.8, 1.6), 2.4, 70, (0.62, 0.74, 1), (0, 0, 1.1))
+    light((1.6, 3.2, 2.8), 1.2, 330, (1, 0.45, 0.38), (0, 0, 1.4))
+    cam = bpy.data.objects.new('c', bpy.data.cameras.new('c'))
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    views = {'front': (0, 4.1, 1.0, 50), 'three': (-38, 4.1, 1.0, 50), 'back': (180, 4.1, 1.0, 50), 'bust': (-28, 1.75, top * 0.83, 55), 'left': (35, 1.75, top * 0.80, 55)}
+    for k, (a, d, z, f) in views.items():
+        if only and k not in only:
+            continue
+        a = np.radians(a)
+        c = Vector((0, 0, z))
+        cam.location = c + Vector((np.sin(a) * d, -np.cos(a) * d, 0.10 * d if d > 4 else 0.02))
+        cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        cam.data.lens = f
+        sc.render.filepath = os.path.join(folder, k + '.png')
+        bpy.ops.render.render(write_still=True)
+        say('shot', k)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--tex', type=int, default=2048)
+    ap.add_argument('--shots')
+    ap.add_argument('--views', default='')
+    ap.add_argument('--blend', action='store_true')
+    a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
+    import eclipse_armor
+    import eclipse_paint
+    import proportions
+    import rigging
+    from anatomy import Plan
+    from meshkit import raw_mesh, tris_of, vertex_normals
+    from sdf import F, length, v
+    os.makedirs(a.out, exist_ok=True)
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o)
+    P = Plan(SPEC)
+    parts = eclipse_armor.build(P, SPEC)
+    count = {}
+    for q in parts:
+        q.f = tris_of(q.f)
+        q.rest = getattr(q, 'rest', q.p).copy()
+        if q.n is None:
+            q.n = vertex_normals(q.p, q.f)
+        count[q.tag] = count.get(q.tag, 0) + len(q.f)
+    say('built', sum(count.values()), 'triangles', json.dumps(count))
+    P.J['cape1'], P.J['cape2'], P.J['cape3'], P.J['hair1'], P.J['hair2'] = v(0, 0.09, 1.45), v(0, 0.15, 1.04), v(0, 0.20, 0.68), v(0, 0.085, 1.54), v(0, 0.12, 1.32)
+    P.J['weaponL'] = P.W + P.arm_dir * 0.074
+    P.J['weaponR'] = P.J['weaponL'] * v(-1, 1, 1)
+    proportions.apply(P, SPEC, parts)
+    for q in parts:
+        if q.tag == 'sword':                                      # already in metres: undo the body's height scale
+            q.p = ((q.p - P.J['weaponR']) / P.k + P.J['weaponR']).astype(F)
+
+    off = np.cumsum([0] + [len(q.p) for q in parts[:-1]])
+    p, n, w = (np.concatenate([getattr(q, k) for q in parts]) for k in ('p', 'n', 'w'))
+    t = np.concatenate([q.f + o for q, o in zip(parts, off)])
+    t = t[length(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])) > 2e-9]
+    t = t[np.sort(np.unique(np.sort(t, 1), axis=0, return_index=True)[1])]
+    src = np.concatenate([getattr(q, 'src', np.arange(len(q.p))) + o for q, o in zip(parts, off)])
+    own = (src[t] == t).all(1)                                    # everything but the turned-in edges
+    t = np.concatenate([t[own], t[~own]])
+    own = int(own.sum())
+    me = raw_mesh(p, t)
+    me.polygons.foreach_set('use_smooth', np.ones(len(t), bool))
+    n = np.where((~np.isfinite(n).all(1) | (length(n) < 0.5))[:, None], v(0, 0, 1), n).astype(np.float32)
+    me.normals_split_custom_set_from_vertices(n.tolist())
+    ob = bpy.data.objects.new('knight', me)
+    bpy.context.scene.collection.objects.link(ob)
+    me.uv_layers.new(name='UVMap')
+    um = raw_mesh(p, t[:own])                                     # unwrap a stand-in that has no hidden strips
+    uo = bpy.data.objects.new('unwrap', um)
+    bpy.context.scene.collection.objects.link(uo)
+    um.uv_layers.new(name='UVMap')
+    bpy.context.view_layer.objects.active = uo
+    uo.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=1.25, island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=0.0016, shape_method='CONCAVE')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    uv = np.empty(own * 6, np.float32)
+    um.uv_layers[0].data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 3, 2)
+    bpy.data.objects.remove(uo)
+    at = np.zeros((len(p), 2), np.float32)
+    at[t[:own].ravel()] = uv.reshape(-1, 2)
+    me.uv_layers[0].data.foreach_set('uv', np.concatenate([uv.reshape(-1, 2), at[src[t[own:]]].reshape(-1, 2)]).ravel())
+    say('unwrapped')
+    tex, mpt, fill = eclipse_paint.maps(uv, t[:own], parts, off, a.tex)
+    say(f'painted: {mpt * 1000:.2f} mm per texel, {fill * 100:.0f}% of the sheet used')
+    me.materials.append(material(tex))
+    used = {b for b, m in zip(rigging.BONES, w.max(0)) if m > 0} | set(rigging.BODY) | {l + s for s in 'LR' for l in rigging.LIMB}
+    for b in list(used):
+        while b:
+            used.add(b)
+            b = rigging.PARENT.get(b)
+    arm = rigging.build_armature(P, used)
+    rigging.bind(ob, arm, rigging.limit(w))
+    arm.scale = (P.k,) * 3
+    bpy.context.view_layer.update()
+    if a.blend:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.abspath(a.out), 'character.blend'), compress=True)
+    glb = os.path.join(a.out, 'character.glb')
+    bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', export_animations=False, export_yup=True, export_def_bones=False, export_image_format='JPEG', export_jpeg_quality=88)
+    say('exported', round(os.path.getsize(glb) / 1e6, 1), 'MB', len(t), 'triangles', len(used), 'bones')
+    if a.shots:
+        os.makedirs(a.shots, exist_ok=True)
+        shots(a.shots, ob, [x for x in a.views.split(',') if x])
+
+
+main()

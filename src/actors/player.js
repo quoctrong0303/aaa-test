@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { Humanoid, sample, makePose, gait, copyPose, mixPose } from './rig.js';
 import { PA } from './anims.js';
-import { buildPlayer } from './models.js';
+import { buildPlayer, buildGodslayerSword } from './models.js';
+import { hero, dressRig } from './hero.js';
+import { overlay, moves, cadence } from './mocap.js';
+import { M } from '../gfx/geo.js';
 import { Cape } from './cape.js';
 import { Trail } from '../gfx/vfx.js';
 import { characterMaterial, shared } from '../gfx/materials.js';
@@ -9,15 +12,16 @@ import { clamp, lerp, damp, dampAngle, turnTo, wrapPi, rand, Ease, smooth } from
 
 const V3 = THREE.Vector3, CR = [1, 0.1, 0.09];
 export const MAXHP = 600, MAXST = 100;
+const buildHeroSword = (add) => buildGodslayerSword((l, g, m) => add('handR', l, g, M(0.074, 0, 0).multiply(m || M()))); // a generated hero holds it in the palm
 const LIGHTS = ['light1', 'light2', 'light3', 'light4'];
 const gaitRate = (s, k = 1) => { const run = clamp((s - 1.5) / 4), spr = clamp((s - 5.4) / 2), st = lerp(0.62, 0.36, run), L = Math.min(lerp(0.55, 1.5, run) + spr * 0.35, s * 0.6 + 0.2) * k; return (s * st) / Math.max(L, 0.1); };
 export { gaitRate };
 
 export class Player {
   constructor(G) {
-    this.G = G; this.rig = new Humanoid({}, buildPlayer, characterMaterial({ glow: 0xff1428, glowPower: 3.4, edge: 0xff1a20 })); G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.38;
-    this.cape = new Cape({ w: 0.42, flare: 2.1, h: 1.2, cols: 9, rows: 13, color: 0x0b080a, trim: 0xb01020 }); G.scene.add(this.cape.mesh); this.trail = new Trail(G.scene, { color: CR, life: 0.17 });
-    this.want = makePose(); this.loco = makePose(); this.vel = new V3(); this.tmp = new V3(); this.sph = [[new V3(), 0.21], [new V3(), 0.2], [new V3(), 0.18], [new V3(), 0.15], [new V3(), 0.15]]; this.pb = new V3(); this.pt = new V3(); this.reset();
+    this.G = G; this.rig = new Humanoid(hero ? hero.dims : {}, hero ? buildHeroSword : buildPlayer, characterMaterial({ glow: 0xff1428, glowPower: 3.4, edge: 0xff1a20 })); if (hero) dressRig(this.rig); G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.38;
+    this.cape = new Cape(hero ? { w: 0.5, flare: 2.0, h: 1.32, cols: 11, rows: 14, color: 0x4a0c10, trim: 0x5a0c12, glow: 0.12, pleats: 34 } : { w: 0.42, flare: 2.1, h: 1.2, cols: 9, rows: 13, color: 0x0b080a, trim: 0xb01020 }); G.scene.add(this.cape.mesh); if (hero && !hero.cape) this.cape.mat.visible = false; this.trail = new Trail(G.scene, { color: CR, life: 0.17 });
+    this.want = makePose(); this.loco = makePose(); this.vel = new V3(); this.tmp = new V3(); this.sph = [[new V3(), 0.21], [new V3(), 0.2], [new V3(), hero ? 0.29 : 0.18], [new V3(), hero ? 0.25 : 0.15], [new V3(), hero ? 0.25 : 0.15]]; this.pb = new V3(); this.pt = new V3(); this.reset();
   }
   reset(pos = new V3(), yaw = Math.PI) {
     this.pos.copy(pos); this.pos.y = this.G.world.height(pos.x, pos.z); this.yaw = yaw; this.vel.set(0, 0, 0); this.vy = 0; this.grounded = true; this.hp = MAXHP; this.ghost = MAXHP; this.st = MAXST; this.stDelay = 0; this.ult = 0; this.flasks = 4; this.cd = { q: 0, f: 0 }; this.ph = 0; this.speed = 0; this.sprint = false; this.act = null; this.inv = 0; this.dead = false; this.cine = null; this.combat = 0; this.lift = 0; this.rig.u.uDis.value = 0; this.rig.u.uFlash.value = 0; this.cape.first = true; this.cape.wild = 0; this.cape.dis.value = 0; this.trail.clear(); this.hidden = false; this.rig.group.visible = this.cape.mesh.visible = true; copyPose(this.want, PA.calm); this.rig.bt = 1; this.rig.bl = 0.5; this.stats = { dmg: 0, hits: 0, perfect: 0 }; this.lastEnd = null; this.dodgeT = 9; this.walk = false; this.moveDir = null;
@@ -86,21 +90,31 @@ export class Player {
     // pose
     const now = shared.uTime.value; let target;
     if (this.act && !this.act.soft) { sample(this.act.c, Math.max(0, this.act.t), this.want); target = this.want; } else {
-      const sp = this.speed, armed = this.combat > 0 || lock, base = sp > 0.7 ? (armed && sp < 4.6 ? PA.guard : PA.runHold) : armed ? PA.guard : PA.calm; if (base !== this.baseP) { this.baseP = base; this.rig.blend(0.22); } const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lz = sp > 0.05 ? (this.vel.x * s + this.vel.z * c) / sp : 1, lx = sp > 0.05 ? (this.vel.x * c - this.vel.z * s) / sp : 0; const p0 = this.ph; this.ph = (this.ph + gaitRate(sp) * dt) % 1; if (sp > 0.6 && this.grounded && (Math.floor(p0 * 2) !== Math.floor(this.ph * 2) || this.ph < p0)) { G.audio.play('step', sp > 5.5 ? 1.5 : 1); if (sp > 5.5) G.vfx.dust(this.pos, 2, { speed: 0.8, size: 0.5, life: 0.7, a: 0.4 }); }
+      const sp = this.speed, armed = this.combat > 0 || lock, base = sp > 0.7 ? (armed && sp < 4.6 ? PA.guard : PA.runHold) : armed ? PA.guard : PA.calm; if (base !== this.baseP) { this.baseP = base; this.rig.blend(0.22); } const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lz = sp > 0.05 ? (this.vel.x * s + this.vel.z * c) / sp : 1, lx = sp > 0.05 ? (this.vel.x * c - this.vel.z * s) / sp : 0; const p0 = this.ph; this.ph = (this.ph + (cadence(this.gaitName(lx, lz), sp, this.rig.d.hipH) ?? gaitRate(sp)) * dt) % 1; if (sp > 0.6 && this.grounded && (Math.floor(p0 * 2) !== Math.floor(this.ph * 2) || this.ph < p0)) { G.audio.play('step', sp > 5.5 ? 1.5 : 1); if (sp > 5.5) G.vfx.dust(this.pos, 2, { speed: 0.8, size: 0.5, life: 0.7, a: 0.4 }); }
       gait(this.loco, base, this.ph, sp, lx, lz, { keepGrip: base === PA.guard ? 1 : 0 }); const br = Math.sin(now * 1.9); this.loco.sp[0] += br * 0.018; this.loco.rh[1] += br * 0.007; this.loco.hip[1] += br * 0.005; this.loco.hipR[2] += (this.bank || 0); target = this.loco;
       if (this.act) { sample(this.act.c, this.act.t, this.want); for (const k of ['lh', 'rh', 'hd']) for (let i = 0; i < 3; i++) this.want[k][i]; if (sp > 0.4) for (const k of ['fr', 'fl', 'hip', 'hipR']) for (let i = 0; i < this.want[k].length; i++) this.want[k][i] = this.loco[k][i]; target = this.want; }
     }
-    this.rig.group.rotation.y = this.yaw + (this.act?.spinA || 0); this.rig.apply(target, dt); this.rig.group.updateMatrixWorld(true);
+    this.rig.group.rotation.y = this.yaw + (this.act?.spinA || 0); this.rig.apply(target, dt); this.mocap(dt); this.rig.group.updateMatrixWorld(true);
     // blade sweep
     this.rig.bladeWorld(0.15, 1.64); const h = this.act?.c.hit; if (h && this.act.t >= h[0] - 0.02 && this.act.t <= h[1] + 0.05 && !this.act.air) { trailOn = true; if (this.act.t >= h[0] && this.act.t <= h[1]) G.bladeHits(this, this.pb, this.pt, this.rig.base, this.rig.tip); } if (this.act?.name === 'execute' && this.act.t > 0.3 && this.act.t < 1.2) trailOn = true; this.trail.push(this.rig.base, this.rig.tip, trailOn); this.pb.copy(this.rig.base); this.pt.copy(this.rig.tip);
     this.updateCape(dt); shared.uPlayer.value.copy(this.pos);
   }
-  updateCape(dt) { const b = this.rig, S = this.sph; b.boneWorld('chest', S[0][0], 0, 0.06, -0.0); b.boneWorld('spine', S[1][0], 0, 0.05, 0); b.boneWorld('hips', S[2][0], 0, -0.02, 0); b.boneWorld('thighL', S[3][0], 0, -0.25, 0); b.boneWorld('thighR', S[4][0], 0, -0.25, 0); this.cape.update(dt, this.rig.b.chest, [0, 0.235, -0.085], S, this.G.world.height(this.pos.x, this.pos.z), [2.6, 0.8]); }
+  // Captured motion, where a clip exists, drawn over the keyed pose
+  gaitName(lx, lz) { const sp = this.speed; return lz < 0.8 ? null : sp > 5.6 ? 'sprint' : sp > 2.4 ? 'run' : 'walk'; } // forward only: strafes stay keyed
+  mocap(dt) {
+    const a = this.act; if (a && !a.soft) {
+      let n = a.name, c = a.c, o; if (n === 'roll' || n === 'dodge') { if (n === 'dodge') { const r = wrapPi(a.dir - this.yaw), k = Math.abs(r); n = k > 2.36 ? 'dodgeB' : k < 0.78 ? 'dodgeF' : r > 0 ? 'dodgeL' : 'dodgeR'; } c = { len: a.len }; o = { grip: 0, fade: 0.07 }; } else if (n === 'death' || n === 'hit') { if (n === 'death') c = { len: 2.2 }; o = { grip: n === 'hit' ? 1 : 0, fade: 0.08 }; }
+      overlay(this.rig, moves[n] ? n : null, c, Math.max(0, a.t), dt, o); return;
+    }
+    const sp = this.speed, armed = this.combat > 0 || this.G.lock, s = Math.sin(this.yaw), c = Math.cos(this.yaw), n = a ? a.name : sp > 0.7 ? this.gaitName((this.vel.x * c - this.vel.z * s) / sp, (this.vel.x * s + this.vel.z * c) / sp) : armed ? 'guard' : 'idle'; if (a || !moves[n]) { overlay(this.rig, null, null, 0, dt, { fade: 0.2 }); return; }
+    const still = sp <= 0.7; overlay(this.rig, n, null, still ? shared.uTime.value : this.ph, dt, { cycle: !still, fade: 0.22 });
+  }
+  updateCape(dt) { const b = this.rig, S = this.sph; b.boneWorld('chest', S[0][0], 0, 0.06, -0.0); b.boneWorld('spine', S[1][0], 0, 0.05, 0); b.boneWorld('hips', S[2][0], 0, -0.02, 0); b.boneWorld('thighL', S[3][0], 0, -0.25, 0); b.boneWorld('thighR', S[4][0], 0, -0.25, 0); this.cape.update(dt, this.rig.b.chest, hero ? [0, 0.262, -0.135] : [0, 0.235, -0.085], S, this.G.world.height(this.pos.x, this.pos.z), [2.6, 0.8]); }
   updateAct(a, dt) {
     const G = this.G, c = a.c, t = a.t, pt = t - dt * a.rate;
     if (a.face !== undefined && c.hit && t < c.hit[1]) { if (a.target?.alive) a.face = Math.atan2(a.target.pos.x - this.pos.x, a.target.pos.z - this.pos.z); this.yaw = dampAngle(this.yaw, a.face, t < c.hit[0] ? 20 : 5, dt); }
     if (c.move) for (const [m0, m1, d] of c.move) { const k0 = Ease.out(clamp((pt - m0) / (m1 - m0))), k1 = Ease.out(clamp((t - m0) / (m1 - m0))); let s = (k1 - k0) * d; if (a.target?.alive) { const gap = Math.hypot(a.target.pos.x - this.pos.x, a.target.pos.z - this.pos.z) - a.target.radius - 0.9; s *= gap > 1.2 ? 1.6 : clamp(gap / 0.6); } a.dx = (a.dx || 0) + Math.sin(this.yaw) * s; a.dz = (a.dz || 0) + Math.cos(this.yaw) * s; }
-    if (c.spin) a.spinA = Ease.io(clamp((t - c.spin[0]) / (c.spin[1] - c.spin[0]))) * c.spin[2];
+    if (c.spin && !moves[a.name]) a.spinA = Ease.io(clamp((t - c.spin[0]) / (c.spin[1] - c.spin[0]))) * c.spin[2];
     if (c.hit && !a.sw && t > c.hit[0] - 0.05) { a.sw = true; G.audio.play(c.heavy ? 'bigswing' : 'swing', c.vol || 1, c.pitch || 1); }
     if (c.slam && !a.sl && t > c.hit[1] - 0.04 && !a.air) { a.sl = true; const p = this.rig.tip.clone(); p.y = G.world.height(p.x, p.z) + 0.05; G.vfx.fx('crack', p, { size: 1.5 + c.slam * 2.4, life: 2.6, color: CR, power: 2.2 }); G.vfx.fx('ring', p, { size: 2.6 + c.slam * 3, life: 0.4, color: CR, power: 1.1, grow: [0.15, 1] }); G.vfx.dust(p, 12, { speed: 4, size: 1, ring: true }); G.vfx.burst(p, 22, [1, 0.5, 0.25], { speed: 7, up: 0.8, life: 0.6, size: 0.05 }); G.audio.play('slam', 0.5); G.shake(0.3 + c.slam * 0.3); if (a.name === 'plunge') G.areaHit(p, 2.9, { dmg: 120, poise: 25, heavy: true }, a.hits); }
     switch (a.name) {

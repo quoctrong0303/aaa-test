@@ -75,7 +75,7 @@ export class Humanoid {
     const pole = (x, y, z) => new V3(x * ct + z * st, y, -x * st + z * ct);
     this.limb('upperR', 'foreR', 'handR', 'chest', new V3(...p.rh).add(cp), pole(-0.75, -0.6, -0.5), d.upper, d.fore); this.set('handR', 'foreR', p.bq);
     const lt = new V3(...p.lh).add(cp), g = p.ex[0]; if (g > 0) lt.lerp(new V3(0, d.grip, 0).applyQuaternion(p.bq).add(r.handR.p), g);
-    const lq = this.limb('upperL', 'foreL', 'handL', 'chest', lt, pole(0.75, -0.6, -0.5), d.upper, d.fore); this.set('handL', 'foreL', g > 0.01 ? lq.clone().slerp(p.bq, g) : lq);
+    const lq = this.limb('upperL', 'foreL', 'handL', 'chest', lt, pole(0.75, -0.6, -0.5), d.upper, d.fore); this.set('handL', 'foreL', g > 0.01 ? lq.clone().slerp(this.gripL ? p.bq.clone().multiply(this.gripL) : p.bq, g) : lq);
     for (const [n, f, s] of [['R', p.fr, -1], ['L', p.fl, 1]]) { const q = new Q4().setFromEuler(_e.set(f[4], f[3], 0, 'YXZ')), an = new V3(0, d.ankle, -0.05).applyQuaternion(q); an.x += f[0]; an.y += f[1]; an.z += f[2] + 0.05; const y = f[3] + p.hipR[1] * 0.4; this.limb('thigh' + n, 'shin' + n, 'foot' + n, 'hips', an, new V3(Math.sin(y) + s * 0.12, 0.1, Math.cos(y)), d.thigh, d.shin); this.set('foot' + n, 'shin' + n, q); }
   }
   // World-space blade segment for hit sweeps and trails.

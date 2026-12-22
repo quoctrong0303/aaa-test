@@ -1,5 +1,5 @@
 {
-  "name": "eclipse-the-last-god",
+  "name": "eclipse-the-last-dance",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,7 +7,9 @@
     "dev": "vite --port 5177",
     "start": "vite --port 5177 --open",
     "build": "vite build",
-    "preview": "vite preview --port 5178"
+    "preview": "vite preview --port 5178",
+    "character": "node tools/character/generate.mjs",
+    "worker": "node tools/studio/worker.mjs"
   },
   "dependencies": {
     "@fontsource/cinzel": "^5.3.1",

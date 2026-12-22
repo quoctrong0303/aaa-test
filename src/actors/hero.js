@@ -1,0 +1,58 @@
+// Puts a generated GLB character on the game's own IK skeleton. The model is re-posed once, at
+// load, from its A-pose to the rig's bind pose, so every existing move, hitbox and effect applies.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { shared } from '../gfx/materials.js';
+import knight from '../assets/knight.glb?url';
+
+const V3 = THREE.Vector3, Q4 = THREE.Quaternion, FINGER = /^(thumb|index|middle|ring|pinky)(\d)([LR])$/;
+const RIG = ['hips', 'spine', 'chest', 'neck', 'head', ...['R', 'L'].flatMap((s) => ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot'].map((n) => n + s))];
+const basis = (y, z) => { const a = y.clone().normalize(), c = z.clone().addScaledVector(a, -z.dot(a)).normalize(); return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(a, c), a, c)); };
+
+export let hero = null;
+/** Without an id: the game's own hero (tools/character/blender/eclipse_knight.py). With one: public/characters/<id>/character.glb. Resolves to null when it cannot be used, so the built-in hero remains. */
+export async function loadHero(id) {
+  if (id === 'classic' || !/^[\w-]{0,80}$/.test(id || '')) return null;
+  const g = await new GLTFLoader().loadAsync(id ? `./characters/${id}/character.glb` : knight), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); });
+  const missing = RIG.filter((n) => !J[n]); if (missing.length) throw new Error(`The model lacks the bones ${missing.join(', ')}`);
+  const y = (a, b) => J[b].y - J[a].y, d = (a, b) => J[a].distanceTo(J[b]);
+  const dims = { hipH: J.hips.y, spine: y('hips', 'spine'), chest: y('spine', 'chest'), neck: y('chest', 'neck'), head: y('neck', 'head'), shW: J.upperL.x, shY: y('chest', 'upperL'), upper: d('upperL', 'foreL'), fore: d('foreL', 'handL'), hipW: J.thighL.x, thigh: d('thighL', 'shinL'), shin: d('shinL', 'footL'), ankle: J.footL.y };
+  return (hero = { id, J, dims, meshes, cape: !id });
+}
+
+/** Swaps the rig's stand-in mesh for the hero, keeping the Godslayer sword that `rig` was built with. */
+export function dressRig(rig, H = hero) {
+  const { J, meshes } = H, names = Object.keys(rig.b), at = {}, turn = {}; rig.group.updateMatrixWorld(true); for (const n of names) at[n] = rig.b[n].getWorldPosition(new V3()).sub(rig.group.position); const I = new Q4();
+  for (const s of ['R', 'L']) {
+    const k = s === 'L' ? 1 : -1, arm = J['hand' + s].clone().sub(J['upper' + s]).normalize(), fwd = new V3(0, 0, 1), from = basis(arm, fwd); turn['upper' + s] = turn['fore' + s] = basis(new V3(0, -1, 0), fwd).multiply(from.clone().invert());
+    // right fist: thumb side along the blade (+Y), knuckles towards the cutting edge (+X); left hand hangs free
+    const grip = basis(new V3(1, 0, 0), new V3(0, 1, 0)).multiply(from.clone().invert()), free = basis(new V3(0, -1, 0), fwd).multiply(from.clone().invert()); turn['hand' + s] = s === 'R' ? grip : free; if (s === 'L') rig.gripL = grip.clone().multiply(free.clone().invert());
+    const curl = s === 'R' ? 1 : 0.62; for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) { let q = turn['hand' + s], pr = 'hand' + s; for (let i = 1; i <= 3; i++) { const n = f + i + s; if (!J[n]) break; const ax = f === 'thumb' ? arm.clone().multiplyScalar(0.9).add(new V3(0, 0, -0.35)).normalize() : new V3(0, 0, -k), an = curl * (f === 'thumb' ? [0.12, 0.55, 0.65] : [1.3, 1.62, 1.05])[i - 1]; q = q.clone().multiply(new Q4().setFromAxisAngle(ax, an)); turn[n] = q; at[n] = J[n].clone().sub(J[pr]).applyQuaternion(turn[pr]).add(at[pr]); pr = n; } }
+  }
+  const to = (n) => (names.includes(n) ? n : H.cape && n === 'weaponR' ? 'handR' : FINGER.test(n) ? 'hand' + n.at(-1) : /^cape/.test(n) ? (n === 'cape3' ? 'hips' : 'chest') : /^hair/.test(n) ? (n === 'hair2' ? 'chest' : 'head') : null);
+  const out = [], mw = new THREE.Matrix4(), one = new V3(1, 1, 1), p = new V3(), v = new V3(), m3 = new THREE.Matrix3();
+  for (const m of meshes) {
+    const bones = m.skeleton.bones; if (bones.every((b) => !m.geometry.attributes.skinIndex || false)) continue; const g = new THREE.BufferGeometry(), A = m.geometry.attributes, n = A.position.count; mw.copy(m.bindMatrix);
+    const mats = bones.map((b) => { const w = to(b.name); if (!w) return null; const src = turn[b.name] || at[b.name] ? b.name : w, r = turn[src] || turn[w] || I, o = at[src] || at[w], j = J[src] || J[w]; const M = new THREE.Matrix4().compose(o, r, one).multiply(new THREE.Matrix4().makeTranslation(-j.x, -j.y, -j.z)); return M; }), id = bones.map((b) => names.indexOf(to(b.name)));
+    const rest = new THREE.Matrix4().multiplyMatrices(m.matrixWorld, new THREE.Matrix4()); const P = new Float32Array(n * 3), N = new Float32Array(n * 3), SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4), drop = new Uint8Array(n); const world = bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, m.skeleton.boneInverses[i]).multiply(m.bindMatrix)); void rest;
+    for (let i = 0; i < n; i++) {
+      p.set(0, 0, 0); v.set(0, 0, 0); let sum = 0; for (let k = 0; k < 4; k++) { const w = A.skinWeight.getComponent(i, k), b = A.skinIndex.getComponent(i, k); if (!w) continue; if (!mats[b]) { drop[i] = 1; continue; } const a = new V3().fromBufferAttribute(A.position, i).applyMatrix4(world[b]).applyMatrix4(mats[b]); p.addScaledVector(a, w); m3.setFromMatrix4(mats[b]); v.addScaledVector(new V3().fromBufferAttribute(A.normal, i).transformDirection(world[b]).applyMatrix3(m3), w); SI[i * 4 + k] = id[b]; SW[i * 4 + k] = w; sum += w; }
+      p.divideScalar(sum || 1); v.normalize(); P.set([p.x, p.y, p.z], i * 3); N.set([v.x, v.y, v.z], i * 3); for (let k = 0; k < 4; k++) SW[i * 4 + k] /= sum || 1;
+    }
+    let idx = Array.from(m.geometry.index.array); if (drop.some(Boolean)) { const o = []; for (let i = 0; i < idx.length; i += 3) if (!drop[idx[i]] && !drop[idx[i + 1]] && !drop[idx[i + 2]]) o.push(idx[i], idx[i + 1], idx[i + 2]); idx = o; } if (!idx.length) continue; // its own weapon stays in the studio
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); if (A.uv) g.setAttribute('uv', A.uv); if (A.color) g.setAttribute('color', A.color); g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); g.setIndex(idx);
+    const mesh = new THREE.SkinnedMesh(g, combatMaterial(m.material, rig.u)); mesh.name = 'hero-' + m.material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; rig.mesh.parent.add(mesh); mesh.bind(rig.mesh.skeleton, new THREE.Matrix4()); out.push(mesh);
+  }
+  if (H.cape) rig.mesh.visible = false; // the game's own knight brings his sword along
+  return out;
+}
+
+// The generated PBR material plus the game's hit flash, dissolve and rim light.
+function combatMaterial(src, u) {
+  const m = src.clone(); m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u, { uNoise: shared.uNoise }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uFlashC,uEdge,uRim; uniform float uFlash,uDis; uniform sampler2D uNoise;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n float disN=1.; if(uDis>0.){ disN=texture2D(uNoise,vec2(vRest.x+vRest.z*.7,vRest.y)*.9).r*.8+texture2D(uNoise,vRest.xy*3.).a*.2; if(disN<uDis) discard; }')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(.09,.10,.13)*(.6+.4*normal.y)+uRim*fr*.55+uFlashC*uFlash*(.25+fr); if(uDis>0.) totalEmissiveRadiance+=uEdge*9.*smoothstep(.07,0.,disN-uDis);');
+  }; m.customProgramCacheKey = () => 'hero' + src.name; return m;
+}
