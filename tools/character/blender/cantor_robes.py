@@ -186,7 +186,8 @@ LOOK = {
 }
 RES = {'mask': 2.6, 'hood': 1.0, 'mantle': 1.75, 'robe': 0.55, 'under': 0.42, 'stole': 1.6, 'sleeve': 0.55, 'ribbon': 0.42, 'halo': 1.6, 'hand': 1.0, 'wrap': 1.0, 'hair': 0.9, 'cord': 1.5, 'book': 1.3, 'silver': 1.3, 'sword': 0.8, 'inside': 0.4, 'glow': 0.4}
 
-LOD = 7500                                                        # triangles of the mesh for a distance
+LOD = 10000                                                       # triangles of the mesh for a distance, which low quality also shows close by
+KEEP = {'inside': 1.0, 'glow': 1.0, 'seam': 0.3}                         # what the thinning spares: the black behind his eyes, his light, the borders of the painted patches, and see mask()
 
 
 # ------------------------------------------------------------------------------- head
@@ -222,6 +223,8 @@ def mask(P):
     bone = lambda p: rigging.rigid(len(p), 'head')
     L = lambda p: fold(P.head_local(p))
     out = plate(P, face.surface, face.cut, (-0.10, -0.13, 1.54), (0.10, 0.0, 1.82), 10500, 0.0023, kind=PORCELAIN, w=bone, thick=0.004, hem=face.hem, name='mask')
+    for q in out:                                                 # thinned for a distance, he keeps the edges of his eyes and mouth
+        q.hold = np.where(np.maximum(face.eyes(q.p), face.mouth(q.p)) > -1.6 * face.K, 1.0, 0.25)
     egg = lambda p: ellipsoid(L(p), (0, -0.012, -0.022), (0.066, 0.080, 0.112))
     out += plate(P, egg, lambda p: np.maximum(0.018 - L(p)[:, 1], np.abs(L(p)[:, 2] + 0.038) - 0.068), (-0.10, -0.13, 1.54), (0.10, 0.0, 1.76), 620, 0.0060, kind=PORCELAIN, w=bone, orn=1.0, name='inside')
     return out

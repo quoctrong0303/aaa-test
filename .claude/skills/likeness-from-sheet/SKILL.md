@@ -30,9 +30,10 @@ Check these positions first, because they decide the likeness: height of the eye
 
 ## 3. One surface
 
-`depth(x, z)` = outline and base joined by a superellipse, then features added in this order: eye hollow with a **hard upper edge**, ball of the eye, nose with a flat ridge and a sharp underside, cheekbone, hollow below it, temples, lips and seam, chin. Turn it into a distance by dividing by the gradient's length and give it to `plate()`.
+`depth(x, z)` = outline and base joined by a superellipse, then features added in this order: eye hollow with a **hard upper edge**, ball of the eye, nose with a flat ridge and a sharp underside, cheekbone, hollow below it (only if the sheet draws one), temples, lips and seam, chin. Turn it into a distance by dividing by the gradient's length and give it to `plate()`.
 
 - Planes make a face lean: hard on one side, soft on the other. Smooth blends everywhere give a doll.
+- Cheeks are full unless the sheet shows a hollow: read the outline at the eyes, nose, mouth and jaw, and let it draw in evenly. A hollow carved by eye, or a jaw much narrower than the cheeks, reads as starvation in the game's light. `cantor_mask.py` is the full-cheeked example.
 - The mouth is a groove with two swellings; the expression is in the corners.
 - Eye slits, breaks and the outline are cut by a mask function. Draw breaks as polygons from the picture; noise never looks like a real break.
 - Put something behind every opening: flesh behind a break, black behind the eyes. Paint the iris on the black surface.

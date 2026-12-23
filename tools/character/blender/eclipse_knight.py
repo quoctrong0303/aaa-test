@@ -207,6 +207,21 @@ def main():
         for name, kind, val in (('w', 'WELD', ('merge_threshold', 2e-4)), ('d', 'DECIMATE', ('ratio', armor.LOD / len(t)))):
             m = far.modifiers.new(name, kind)
             setattr(m, *val)
+        keep = getattr(armor, 'KEEP', None)
+        if keep:                                                  # parts that must hold their shape, and the seams of the sheet, are thinned last
+            loops, flat = np.empty(len(t) * 6, np.float32), t.ravel()
+            me.uv_layers[0].data.foreach_get('uv', loops)
+            lo, hi = np.full((len(p), 2), 9, np.float32), np.full((len(p), 2), -9, np.float32)
+            np.minimum.at(lo, flat, loops.reshape(-1, 2))
+            np.maximum.at(hi, flat, loops.reshape(-1, 2))
+            hold = np.where((hi - lo).max(1) > 4 / a.tex, keep.get('seam', 0), 0)
+            for q, o in zip(parts, off):
+                if q.tag in keep or hasattr(q, 'hold'):
+                    hold[o:o + len(q.p)] = getattr(q, 'hold', keep.get(q.tag))
+            group = far.vertex_groups.new(name='keep')
+            for k in np.unique(hold[hold > 0]):
+                group.add(np.flatnonzero(hold == k).tolist(), float(k), 'REPLACE')
+            m.vertex_group, m.invert_vertex_group, m.vertex_group_factor = 'keep', True, keep.get('factor', 1.0)
         thin = bpy.data.meshes.new_from_object(far.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         if thin.attributes.get('custom_normal'):
             thin.attributes.remove(thin.attributes['custom_normal'])
@@ -215,6 +230,8 @@ def main():
         old, far.data = far.data, thin
         bpy.data.meshes.remove(old)
         thin.name = a.who + '-far'
+        if far.vertex_groups.get('keep'):
+            far.vertex_groups.remove(far.vertex_groups['keep'])
         far.modifiers.new('rig', 'ARMATURE').object = arm
         far.hide_render = True
         say('far', sum(len(q.vertices) - 2 for q in thin.polygons), 'triangles')
