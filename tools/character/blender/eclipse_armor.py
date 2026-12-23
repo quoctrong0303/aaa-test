@@ -19,11 +19,32 @@ HEMS = (0, 2)                                                     # rings of the
 DETAIL = 0.36                                                     # share of the authored triangle budget
 
 
+CRUMBS = False                                                    # set to drop scraps that a ragged mask cuts loose from the cloth
+
+
+def _held(n, f):
+    """Faces that belong to a piece of some size, not to a scrap in the air."""
+    c = np.arange(n)
+    while True:
+        k = c.copy()
+        lo = c[f].min(1)
+        for i in range(3):
+            np.minimum.at(k, f[:, i], lo)
+        k = k[k]
+        if (k == c).all():
+            break
+        c = k
+    size = np.bincount(c[f[:, 0]], minlength=n)
+    return size[c[f[:, 0]]] > 0.04 * size.max()
+
+
 def garment(P, outer, mask, lo, hi, h, tris, thick=0.004, mat='armor', color=(1, 1, 1), hem=0.010, weights=None, ao_reach=0.045):
     """meshkit.garment without piping. The turned-in edge remembers the rim vertex it hangs from
     (`src`), so it can borrow that texel instead of wasting texture space on hidden strips."""
     p, f = sculpt(outer, lo, hi, h)
     p, f, _ = compact(p, f, (mask(p)[f] < 0).any(1))
+    if CRUMBS:
+        p, f, _ = compact(p, f, _held(len(p), f))
     b = mask(p) > 0
     for _ in range(4):
         q = p[b]
@@ -39,7 +60,7 @@ def garment(P, outer, mask, lo, hi, h, tris, thick=0.004, mat='armor', color=(1,
         inn = inn - n[l] * np.einsum('ij,ij->i', inn, n[l])[:, None]
         inn = inn / np.maximum(length(inn)[:, None], 1e-6)
         r1 = p[l] - n[l] * thick
-        r2 = r1 + inn * hem - n[l] * thick * 0.4
+        r2 = r1 + inn * (hem(p[l])[:, None] if callable(hem) else hem) - n[l] * thick * 0.4             # `hem` may narrow with the cloth
         k = len(l)
         rings = 2 * len(HEMS)
         P2 += [p[l], r1, r1, r2][:rings]

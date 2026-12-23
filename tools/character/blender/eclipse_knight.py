@@ -82,7 +82,7 @@ def shots(folder, ob, only):
     sc.collection.objects.link(cam)
     sc.camera = cam
     m, D = top * 0.50, 4.1 * min(top / 1.94, 1.06)
-    views = {'front': (0, D, m, 50), 'three': (-38, D, m, 50), 'back': (180, D, m, 50), 'bust': (-28, 1.75, top * 0.83, 55), 'left': (35, 1.75, top * 0.80, 55), 'face': (-18, 0.95, top * 0.78, 60), 'chest': (25, 1.3, top * 0.62, 55)}
+    views = {'front': (0, D, m, 50), 'three': (-38, D, m, 50), 'back': (180, D, m, 50), 'bust': (-28, 1.75, top * 0.83, 55), 'left': (35, 1.75, top * 0.80, 55), 'face': (-18, 0.95, top * 0.78, 60), 'chest': (25, 1.3, top * 0.62, 55), 'throat': (0, 0.55, top * 0.755, 60), 'waist': (0, 0.8, top * 0.60, 60)}
     for k, (a, d, z, f) in views.items():
         if only and k not in only:
             continue

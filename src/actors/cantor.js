@@ -48,7 +48,8 @@ export class Cantor extends Husk {
       u.uGlowP.value = damp(u.uGlowP.value, this.alive ? 3.4 + 4 * wind : 0.4, this.alive ? 10 : 1.6, dt); w.x = damp(w.x, (mx * c - mz * s) * v, 3, dt); w.z = damp(w.z, (mx * s + mz * c) * v, 3, dt); w.y = damp(w.y, Math.abs(v) * 0.35, 3, dt); const lite = d > (G.q.cheap ? 8 : 17); for (const m of this.body) m.visible = m.geometry.userData.far === lite;
     }
     this.rig.group.rotation.y = this.yaw; this.rig.apply(this.want, dt); this.rig.group.updateMatrixWorld(true);
-    if (this.body) for (const n in choir.drape) { // the wide sleeves fall towards the ground and lag behind his flight, however he holds his arms
+    if (this.body) { const b = this.rig.b.hair1, k = this.wind = damp(this.wind ?? 0, this.alive && this.act?.c.shot && this.act.t < this.act.c.shot ? 1 : 0, 5, dt); b.position.set(0.016 * Math.sin(t * 0.9) + 0.075 * k, 0.014 * Math.sin(t * 1.3) + 0.03 * k, 0.012 * Math.cos(t * 0.7) - 0.03 * k); b.rotation.set(0, 0, 0.05 * Math.sin(t * 0.8) - 0.10 * k); b.updateMatrixWorld(true); } // the broken end of the halo hovers beside it, and is pushed away while he gathers a spell
+    if (this.body) for (const n in choir.drape) { if (choir.drape[n].loose) continue; // the wide sleeves fall towards the ground and lag behind his flight, however he holds his arms
       const b = this.rig.b[n], g = GR.set(-mx * this.speed * 0.12, -1, -mz * this.speed * 0.12).applyQuaternion(b.parent.getWorldQuaternion(QW).invert()), k = Math.hypot(g.x, g.z), a = (this.sleeve ??= {}), to = Math.atan2(g.x, g.z) - choir.drape[n].at; a[n] ??= wrapPi(to); a[n] += wrapPi(to - a[n]) * (1 - Math.exp(-10 * k * dt)); b.quaternion.setFromAxisAngle(UP, a[n]); b.updateMatrixWorld(true);
     }
   }

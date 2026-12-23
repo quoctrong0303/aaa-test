@@ -27,7 +27,7 @@ export async function loadKeeper(id) { return id === 'classic' ? null : (keeper 
 /** The common enemy, the thrall in the brass mask (--who thrall), who gets his sword from the game. `burnt` is the burnt soldier (eclipse_knight.py --who husk): he carries his own sword and has a lighter mesh for the distance. Ten walk at once, so they share one mesh and one set of textures. */
 export async function loadThrall(id) { return id === 'classic' ? null : (guard = id === 'burnt' ? { shared: true, armed: true, glow: 'burnt', ...(await loadModel(husk)) } : { shared: true, ...(await loadModel(thrall)) }); }
 /** The singer at range (--who cantor): brings his own bell staff, shares one mesh between the three of them, and his robe moves (`sway`). `classic` keeps the stand-in built from primitives. */
-export async function loadCantor(id) { return id === 'classic' ? null : (choir = { shared: true, armed: true, sway: true, glow: 'song', drape: { cape1: { of: 'foreL' }, cape2: { of: 'foreR' } }, ...(await loadModel(cantor)) }); }
+export async function loadCantor(id) { return id === 'classic' ? null : (choir = { shared: true, armed: true, sway: true, glow: 'song', drape: { cape1: { of: 'foreL' }, cape2: { of: 'foreR' }, hair1: { of: 'head', loose: true } }, ...(await loadModel(cantor)) }); }
 
 async function loadModel(url) {
   const g = await new GLTFLoader().loadAsync(url), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); });
@@ -39,7 +39,7 @@ async function loadModel(url) {
 
 /** Swaps the rig's stand-in mesh for the hero, keeping the Godslayer sword that `rig` was built with. */
 export function dressRig(rig, H = hero) {
-  if (H.drape) for (const [n, { of }] of Object.entries(H.drape)) { const b = (rig.b[n] = new THREE.Bone()); b.name = n; rig.b[of].add(b); H.J[n] = H.J[of]; } // hanging sleeves: bones of their own, on the forearms
+  if (H.drape) for (const [n, { of }] of Object.entries(H.drape)) { const b = (rig.b[n] = new THREE.Bone()); b.name = n; rig.b[of].add(b); H.J[n] = H.J[of]; } // hanging sleeves and the loose splinters of the halo: bones of their own, on forearms and head
   const all = Object.values(rig.b); if (H.fitted && H.armed) rig.mesh.visible = false; if (H.fitted) return H.fitted.map(({ g, material, bones, inverses }) => skinned(rig, H, g, material, new THREE.Skeleton(bones.map((k) => all[k]), inverses)));
   const { J, meshes } = H, names = Object.keys(rig.b), at = {}, turn = {}; rig.group.updateMatrixWorld(true); for (const n of names) at[n] = rig.b[n].getWorldPosition(new V3()).sub(rig.group.position); const I = new Q4();
   for (const s of ['R', 'L']) {
@@ -50,7 +50,7 @@ export function dressRig(rig, H = hero) {
     const leg = J['foot' + s].clone().sub(J['thigh' + s]).setZ(0).normalize(); if (Math.abs(leg.x) > 0.02) turn['thigh' + s] = turn['shin' + s] = new Q4().setFromUnitVectors(leg, new V3(0, -1, 0)); // modelled with his feet apart
     const curl = s === 'R' ? 1 : 0.62; for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) { let q = turn['hand' + s], pr = 'hand' + s; for (let i = 1; i <= 3; i++) { const n = f + i + s; if (!J[n]) break; const ax = f === 'thumb' ? arm.clone().multiplyScalar(0.9).add(new V3(0, 0, -0.35)).normalize() : new V3(0, 0, -k), an = curl * (f === 'thumb' ? [0.12, 0.55, 0.65] : [1.3, 1.62, 1.05])[i - 1]; q = q.clone().multiply(new Q4().setFromAxisAngle(ax, an)); turn[n] = q; at[n] = J[n].clone().sub(J[pr]).applyQuaternion(turn[pr]).add(at[pr]); pr = n; } }
   }
-  for (const n in H.drape) turn[n] = turn[H.drape[n].of];
+  for (const n in H.drape) turn[n] = turn[H.drape[n].of] || I;
   const to = (n) => (names.includes(n) ? n : (H.cape || H.armed) && n === 'weaponR' ? 'handR' : FINGER.test(n) ? 'hand' + n.at(-1) : /^cape/.test(n) ? (n === 'cape3' ? 'hips' : 'chest') : /^hair/.test(n) ? (n === 'hair2' ? 'chest' : 'head') : null);
   const out = [], fitted = [], one = new V3(1, 1, 1), p = new V3(), base = rig.mesh.skeleton, inverse = names.map((n, i) => base.boneInverses[i] || base.boneInverses[names.indexOf(H.drape[n].of)]);
   for (const m of meshes) {
@@ -60,7 +60,7 @@ export function dressRig(rig, H = hero) {
     const to_ = src.map((b, i) => (mats[i] ? names.indexOf(to(b.name)) : 0)), skeleton = new THREE.Skeleton(to_.map((k) => all[k]), to_.map((k, i) => (mats[i] ? inverse[k].clone().multiply(mats[i]) : new THREE.Matrix4())));
     const g = m.geometry.clone(), drop = new Uint8Array(n), P = new Float32Array(n * 3), N = new Float32Array(n * 3), rest = new THREE.Matrix4().multiplyMatrices(src[0].matrixWorld, m.skeleton.boneInverses[0]).multiply(m.bindMatrix); g.morphAttributes = {};
     for (let i = 0; i < n; i++) { p.fromBufferAttribute(A.position, i).applyMatrix4(rest).toArray(P, i * 3); p.fromBufferAttribute(A.normal, i).transformDirection(rest).toArray(N, i * 3); for (let k = 0; k < 4; k++) if (A.skinWeight.getComponent(i, k) && !mats[A.skinIndex.getComponent(i, k)]) drop[i] = 1; }
-    for (const d in H.drape) { const j = src.findIndex((b) => b.name === d), c = new V3(); for (let i = 0; i < n; i++) if (A.skinIndex.getX(i) === j && A.skinWeight.getX(i) > 0.95) c.add(p.fromArray(P, i * 3).sub(J[d])); c.applyQuaternion(turn[d]); H.drape[d].at ??= Math.atan2(c.x, c.z); } // which way each sleeve hangs from the arm as modelled
+    for (const d in H.drape) { if (H.drape[d].loose) continue; const j = src.findIndex((b) => b.name === d), c = new V3(); for (let i = 0; i < n; i++) if (A.skinIndex.getX(i) === j && A.skinWeight.getX(i) > 0.95) c.add(p.fromArray(P, i * 3).sub(J[d])); c.applyQuaternion(turn[d]); H.drape[d].at ??= Math.atan2(c.x, c.z); } // which way each sleeve hangs from the arm as modelled
     let idx = Array.from(m.geometry.index.array); if (drop.some(Boolean)) { const o = []; for (let i = 0; i < idx.length; i += 3) if (!drop[idx[i]] && !drop[idx[i + 1]] && !drop[idx[i + 2]]) o.push(idx[i], idx[i + 1], idx[i + 2]); idx = o; } if (!idx.length) continue; // its own weapon stays in the studio
     if (H.sway) { const S = new Float32Array(n), staff = src.findIndex((b) => b.name === 'weaponR'); for (let i = 0; i < n; i++) { let held = 0; for (let k = 0; k < 4; k++) if (A.skinIndex.getComponent(i, k) === staff) held += A.skinWeight.getComponent(i, k); S[i] = held > 0.5 ? 0 : Math.min(1, Math.max(0, (1.02 - P[i * 3 + 1]) / 0.95)); } g.setAttribute('sway', new THREE.BufferAttribute(S, 1)); } // how freely the cloth hangs: not at all at the belt, fully at the hem
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.deleteAttribute('tangent'); g.setIndex(idx);

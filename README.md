@@ -63,7 +63,7 @@ Azrael comes from the same script with `--who azrael` (his shapes and palette ar
 
 Sera is built with `--who sera` (`sera_dress.py`); copy the result to `src/assets/sera.glb`. The game keeps her lantern. `?sera=classic` shows the earlier code-built one.
 
-The cantor is built with `--who cantor` (`cantor_robes.py`); copy the result to `src/assets/cantor.glb`. He brings his own bell staff, his sleeves hang from bones the game turns towards the ground, and the file also holds `cantor-far`, a light mesh used from 17 m on (8 m on low quality). `?cantor=classic` shows the one built from primitives.
+The cantor is built with `--who cantor` (`cantor_robes.py`); copy the result to `src/assets/cantor.glb`. He brings his own bell staff, his sleeves hang from bones the game turns towards the ground, the broken end of his halo hovers on a bone of its own (`hair1`), and the file also holds `cantor-far`, a light mesh used from 17 m on (8 m on low quality). `?cantor=classic` shows the one built from primitives.
 
 The common enemy has two bodies. The default is the thrall in the brass mask (`--who thrall`, `src/assets/thrall.glb`). `?thrall=burnt` shows the burnt soldier in a kettle hat, built with `--who husk` (`husk_body.py`); copy the result to `src/assets/husk.glb`. That file also holds `husk-far`, a light mesh used from 15 m on (7 m on low quality). `?thrall=classic` shows the one built from primitives.
 
