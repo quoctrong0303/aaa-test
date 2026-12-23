@@ -250,16 +250,17 @@ export class World {
 
   // Earth thrown up where a blade went in: the ground's own surface and paint, lifted a hand high and dark at the steel.
   mounds(list) {
-    const R = rng(57), N = this.cheap ? 7 : 10, rings = [[0.1, 0.8, 0.3], [0.38, 1, 0.62], [0.7, 0.42, 0.9], [1, -0.12, 1]], cells = new Map(), mat = groundMaterial(this.cheap); mat.vertexColors = true;
+    const R = rng(57), N = this.cheap ? 9 : 18, rings = [[0.1, 0.8, 0.35], [0.32, 1, 0.62], [0.58, 0.6, 0.86], [0.85, 0.16, 0.98], [1.15, -0.1, 1]], cells = new Map(), mat = groundMaterial(this.cheap); mat.vertexColors = true;
     for (const m of list) { const k = `${Math.floor(m.elements[12] / 48)},${Math.floor(m.elements[14] / 48)}`; (cells.get(k) || cells.set(k, []).get(k)).push(m); }
     for (const l of cells.values()) {
       const p = [], u = [], c = [], id = []; for (const m of l) {
         const x0 = m.elements[12], z0 = m.elements[14], r = R.range(0.3, 0.52), h = r * R.range(0.24, 0.34), a0 = R() * TAU, o = p.length / 3;
-        for (const [q, e, d] of rings) for (let i = 0; i < N; i++) { const a = a0 + (i / N) * TAU, w = r * q * (1 + 0.2 * Math.sin(a * 2 + a0 * 3) + 0.12 * Math.sin(a * 5)), x = x0 + Math.cos(a) * w, z = z0 + Math.sin(a) * w; p.push(x, this.terrain.base(x, z) + h * e * (e > 0 ? R.range(0.75, 1.1) : 1), z); u.push(x / 5, z / 5); c.push(d, d, d); }
+        for (const [q, e, d] of rings) for (let i = 0; i < N; i++) { const a = a0 + (i / N) * TAU, w = r * q * (1 + 0.24 * Math.sin(a * 2 + a0 * 3) + 0.13 * Math.sin(a * 5 + a0) + 0.06 * Math.sin(a * 9)), x = x0 + Math.cos(a) * w, z = z0 + Math.sin(a) * w; p.push(x, this.terrain.base(x, z) + h * e * (e > 0 ? 0.9 + 0.2 * Math.sin(a * 3 + q * 5 + a0) : 1), z); u.push(x / 5, z / 5); c.push(d, d, d); }
         for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < N; i++) { const a = o + j * N + i, b = o + j * N + (i + 1) % N; id.push(a, b, a + N, b, b + N, a + N); }
         for (let i = 1; i < N - 1; i++) id.push(o, o + i + 1, o + i);
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(id); g.computeVertexNormals();
+      { const n = g.attributes.normal, v = new THREE.Vector3(), t = new THREE.Vector3(), H = (x, z) => this.terrain.base(x, z), B = N * rings.length; for (let i = 0; i < n.count; i++) { const k = [0, 0, 0.25, 0.75, 1][Math.floor((i % B) / N)]; if (!k) continue; const x = p[i * 3], z = p[i * 3 + 2]; t.set(H(x - 0.4, z) - H(x + 0.4, z), 0.8, H(x, z - 0.4) - H(x, z + 0.4)).normalize(); v.fromBufferAttribute(n, i).lerp(t, k).normalize(); n.setXYZ(i, v.x, v.y, v.z); } } // the skirt takes the light as the ground does, so no edge shows
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m);
     }
   }
@@ -267,7 +268,10 @@ export class World {
   battlefield() {
     const R = rng(21), sword = merge([blade([[-0.3, 0.05, 0.012], [0.95, 0.045, 0.012], [1.0, 0.045, 0.012]]), xf(box(0.34, 0.05, 0.06), M(0, 1.02, 0)), xf(cyl(0.02, 0.022, 0.24, 6), M(0, 1.03, 0)), xf(new THREE.SphereGeometry(0.04, 8, 6), M(0, 1.29, 0))]);
     const spear = merge([cyl(0.022, 0.018, 2.6, 6), xf(blade([[0, 0.02, 0.012], [0.12, 0.06, 0.014], [0.42, 0.002, 0.002]]), M(0, 2.58, 0))]);
-    const shield = merge([shell([{ y: -0.5, rx: 0.06, rz: 0.9 }, { y: -0.2, rx: 0.36, rz: 0.95 }, { y: 0.3, rx: 0.42, rz: 0.95 }, { y: 0.45, rx: 0.4, rz: 0.95 }], 0.1, Math.PI - 0.1, 12, 0.03), xf(new THREE.SphereGeometry(0.1, 10, 6), M(0, 0.1, 0.95))]);
+    // A heater shield: a bowed board with an iron rim, a cross and a boss, so that even half in the sand it reads as one.
+    const half = (y) => 0.42 * (y > 0 ? 1 - 0.05 * y : Math.pow(Math.max(1 - (y / -0.6) ** 2, 0), 0.8)), bow = (x, y) => 0.96 - 0.55 * x * x - 0.12 * y * y, face = (back) => { const g = new THREE.PlaneGeometry(1, 1, 8, 12), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const y = lerp(-0.6, 0.45, P.getY(i) + 0.5), x = P.getX(i) * 2 * half(y); P.setXYZ(i, x, y, bow(x, y) - back); } if (back) { const id = g.index.array; for (let i = 0; i < id.length; i += 3) { const t = id[i]; id[i] = id[i + 1]; id[i + 1] = t; } } g.computeVertexNormals(); return g; };
+    const edge = []; for (let i = 0; i <= 10; i++) { const y = lerp(0.45, -0.6, i / 10); edge.push([half(y), y]); } const rim = [...edge, ...edge.slice(0, -1).reverse().map(([x, y]) => [-x, y]), edge[0]].map(([x, y]) => [x, y, bow(x, y) - 0.01, 0.026]);
+    const shield = merge([face(0), face(0.03), tube(rim, 6, 1), tube([0.44, 0.1, -0.25, -0.58].map((y) => [0, y, bow(0, y), 0.028]), 5, 2), tube([-0.4, 0, 0.4].map((x) => [x, 0.14, bow(x, 0.14), 0.028]), 5, 2), xf(new THREE.SphereGeometry(0.095, 12, 8), M(0, 0.14, 0.95, 0, 0, 0, 1, 1, 0.7))]);
     const helm = loft([{ y: 0, rx: 0.13, rz: 0.15 }, { y: 0.14, rx: 0.14, rz: 0.17 }, { y: 0.26, rx: 0.1, rz: 0.12 }, { y: 0.31, rx: 0.01, rz: 0.01 }], 12, { sub: 2 });
     const L = { sword: [], spear: [], shield: [], helm: [], corpse: [] };
     for (let i = 0; i < 200 + 230 * this.density; i++) { const far = R() < 0.25; const x = far ? R.range(-38, 38) : R() * R() * 50 * (R() < 0.5 ? -1 : 1), z = far ? R.range(-95, 0) : R.range(-2, 88); const da = Math.hypot(x - ARENA.x, z - ARENA.z); if (da < 30) continue; const y = this.terrain.base(x, z), k = R(); if (y < -3 || inCrypt(x, z)) continue;
