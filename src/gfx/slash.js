@@ -7,26 +7,38 @@ const V3 = THREE.Vector3, SUB = 4, STEP = 1 / 75, SMOKE = 1.7; // sub-steps per 
 const VERT = /* glsl */`attribute vec4 k; attribute vec3 n; varying vec4 vK; varying float vD,vR; uniform float uOff,uSink;
   void main(){ vK=k; vR=n.x+n.y; vec4 m=viewMatrix*vec4(position+n*uOff-vec3(0.,uSink,0.),1.); vD=-m.z; gl_Position=projectionMatrix*m; }`;
 // k: age (0 new, 1 burnt out), r across the blade (0 root, 1 tip), metres behind the head, metres from where the cut began
-const HEAD = /* glsl */`varying vec4 vK; varying float vD; uniform vec3 uC; uniform float uP,uTime,uW,uLag,uSeed,uThin,uNear; uniform vec3 uE,uB,uH; uniform sampler2D uNoise; float N(vec2 p){ return texture2D(uNoise,p).r; }`;
+const HEAD = /* glsl */`varying vec4 vK; varying float vD; uniform vec3 uC; uniform float uP,uTime,uW,uLag,uSeed,uThin,uNear; uniform vec3 uE,uB,uH; uniform sampler2D uNoise; float N(vec2 p){ return texture2D(uNoise,p).r; }
+  float hair(float x,float h,float aa){ return smoothstep(h+aa,h*.35,abs(x))*(h+.35*aa)/(h+aa); } // a line never thinner than a pixel: it dims instead of breaking into dots
+  float groove(float s){ return .862+.03*(N(vec2(s*.13,.71))-.5); }                                // where the dark seam runs behind the cutting edge
+`;
 const FIRE = HEAD + /* glsl */`void main(){
-  float age=vK.x, d=vK.z-uLag; if(age>=1.||d<0.) discard;
+  float age=vK.x, d=vK.z-uLag, px=fwidth(vK.y); if(age>=1.||d<0.) discard;
   float w=uW*(.16+.84*smoothstep(0.,.75,d))*smoothstep(0.,1.5,vK.w)*pow(1.-age,.45); // a needle at the head, a point where the cut began
   float v=1.-(1.-vK.y)/max(w,1e-3); if(v<=0.) discard;
-  float s=vK.w+uSeed; vec2 q=vec2(s*.11-d*.03,v*1.25);
+  float s=vK.w+uSeed, aa=clamp(px/max(w,1e-3),.002,.6); vec2 q=vec2(s*.11-d*.03,v*1.25);
   float torn=smoothstep(.17,.42,N(q+vec2(-uTime*.55,uTime*.10))*N(q*vec2(2.3,1.9)+vec2(uTime*.8,-uTime*.2)+.37)*1.7);
-  float comb=smoothstep(.50,.80,N(vec2(s*.07,v*2.6+uSeed)))*smoothstep(.1,.7,v); // strokes combed along the sweep
   float burn=smoothstep(age*1.25-.22,age*1.25+.04,torn*.45+v*.45+.12);            // burns away from the inside and the tail
-  float rim=smoothstep(.84,.95,v)*smoothstep(1.,.975,v), head=exp(-d*3.2)*smoothstep(.35,.95,v), hot=1.-smoothstep(.0,.75,age);
-  if(uThin>.5) burn*=smoothstep(.46,.66,N(vec2(s*.16+uW*9.,.31+uSeed)));
-  vec3 gold=mix(uC,uE,.75), white=uH;
-  vec3 deep=uC*uC; vec3 c=deep*(.08+.92*torn)*pow(v,1.3)*.62+mix(deep,uB,.6)*torn*torn*v*v*v*.55+mix(deep,uB*vec3(1.,1.36,1.),.7)*comb*torn*(.3+.7*hot)*.7; // red squared stays crimson after tone mapping
-  c+=mix(gold*1.5,white*3.2,hot)*rim*(.45+.75*torn)+white*head*hot*1.6;
+  float hot=1.-smoothstep(.0,.75,age), head=exp(-d*4.5)*smoothstep(.72,.97,v);
+  vec3 gold=mix(uC,uE,.75), white=uH, deep=uC*uC, c; // red squared stays crimson after tone mapping
+  if(uThin>.5){ burn*=smoothstep(.46,.66,N(vec2(s*.16+uW*9.,.31+uSeed))); c=deep*torn*.5+mix(gold,white*2.6,hot)*hair(v-.7,.10,aa)*(.5+.6*torn); }
+  else {
+    float fine=1.-smoothstep(.05,.16,aa), bend=v+.05*(N(vec2(s*.09,.23))-.5);     // threads follow the sweep, bent a little, and give way to plain fire when too small to draw
+    float a1=smoothstep(.60,.74,N(vec2(s*.035-uTime*.9,bend*4.1+uSeed))), a2=smoothstep(.62,.72,N(vec2(s*.060+uTime*.35,bend*7.3-uSeed))); // two sets at different speeds
+    float threads=mix(.35,max(a1,.8*a2),fine)*smoothstep(.12,.7,v), seam=groove(s), cutIn=smoothstep(.078+aa,.030,abs(v-seam))*(1.-smoothstep(.10,.30,aa));
+    c=deep*(.05+.80*torn)*pow(v,1.5)*.58+mix(deep,uB,.6)*torn*torn*v*v*v*.42+mix(deep,uB*vec3(1.,1.5,1.),.75)*threads*(.25+.75*torn)*(.25+.75*hot)*1.05;
+    float broken=smoothstep(.42,.60,N(vec2(s*.10-uTime*1.3,.57+uSeed)));           // the second glint skips along behind the edge
+    c*=1.-.93*cutIn; c+=mix(gold*.9,white*1.5,hot)*hair(v-seam+.105,.008,aa)*broken*hot;
+    c+=mix(gold*1.6,white*3.4,hot)*hair(v-.970,.015,aa)*(.65+.5*torn)+mix(uC,gold,.5)*smoothstep(.935,.97,v)*smoothstep(1.,.98,v)*.35;
+  }
+  c+=white*head*hot*1.25;
   gl_FragColor=vec4(c*burn*uP*(1.-age*age)*smoothstep(uNear,uNear*3.2,vD),1.); }`;
 const DARK = HEAD + /* glsl */`void main(){
   float age=vK.x/${SMOKE.toFixed(2)}, d=vK.z; if(age>=1.) discard;
   float w=1.05*smoothstep(0.,1.1,d)*smoothstep(0.,1.3,vK.w); float v=1.-(1.-vK.y)/max(w,1e-3); if(v<=0.) discard;
   float s=vK.w+uSeed; float n=N(vec2(s*.16-uTime*.10,v*.42+uTime*.05))*.6+N(vec2(s*.42+.3,v*.9-uTime*.16))*.4;
   float a=smoothstep(.0,.30,v)*smoothstep(1.02,.72,v)*smoothstep(age*.62+.12,age*.62+.42,n+.10)*(1.-age);
+  float f=clamp(1.-vK.x,0.,1.), wf=uW*(.16+.84*smoothstep(0.,.75,d))*smoothstep(0.,1.5,vK.w)*pow(f,.45), vf=1.-(1.-vK.y)/max(wf,1e-3); // the seam behind the edge is dark in front of a bright sky too
+  a=max(a,smoothstep(.09,.035,abs(vf-groove(s)))*smoothstep(0.,.35,f)*step(.02,wf)*.9);
   gl_FragColor=vec4(uC,a*uP*smoothstep(uNear,uNear*3.2,vD)); if(gl_FragColor.a<.004) discard; }`;
 
 const cr = (p0, p1, p2, p3, t, o) => { const t2 = t * t, t3 = t2 * t; for (const a of ['x', 'y', 'z']) o[a] = 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2 + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t3); return o; };
@@ -78,9 +90,10 @@ export class Trail {
 // The flying crescent of Blood Moon Slash, from its flight direction (+z). The leading edge stands higher than the tail, so it reads from behind.
 export function crescent() { const n = 56, m = 10, p = [], uv = [], idx = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const t = i / n, a = lerp(-1.3, 1.3, t), w = Math.sin(t * Math.PI) ** 0.8, v = j / m, r = (1 - (1 - v) * 0.62 * w) * (1 + 0.1 * w); p.push(Math.sin(a) * r, 0.2 * v * w - 0.07 + 0.03 * Math.sin(t * 13) * v, Math.cos(a) * r - 0.6 - (1 - v) * 0.4 * w); uv.push(t, v); if (i < n && j < m) { const k = i * (m + 1) + j; idx.push(k, k + 1, k + m + 1, k + 1, k + m + 2, k + m + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; }
 export const CRESCENT = /* glsl */`float e=vUv.y, tip=pow(max(sin(vUv.x*3.1416),0.),.7); vec2 q=vec2(vUv.x*.8+uSeed,e*1.1);
-  float torn=smoothstep(.14,.48,N(q+vec2(0.,uTime*.7))*N(q*vec2(2.7,1.8)+vec2(uTime*.15,uTime*1.3))*1.7), comb=smoothstep(.5,.8,N(vec2(vUv.x*.25+uSeed,e*1.6)));
+  float torn=smoothstep(.14,.48,N(q+vec2(0.,uTime*.7))*N(q*vec2(2.7,1.8)+vec2(uTime*.15,uTime*1.3))*1.7), comb=max(smoothstep(.58,.74,N(vec2(vUv.x*.16+uSeed-uTime*.5,e*4.1))),.8*smoothstep(.60,.72,N(vec2(vUv.x*.24-uSeed+uTime*.25,e*7.3))));
+  float aa=clamp(fwidth(e),.002,.4), seam=.885+.02*(N(vec2(vUv.x*.6+uSeed,.71))-.5), cutIn=smoothstep(.055+aa,.012,abs(e-seam));
   float env=smoothstep(0.,.08,k)*(1.-smoothstep(.72,1.,k)), burn=smoothstep(k*.8-.25,k*.8+.05,torn*.5+e*.5);
-  float rim=smoothstep(.88,.955,e)*smoothstep(1.,.985,e); float moon=step(uC.g,.2); vec3 gold=mix(uC,mix(vec3(1.,.62,.22),vec3(1.,.40,.36),moon),.75), fb=mix(vec3(1.,.22,.01),vec3(1.,.05,.045),moon); // crimson is the knight's, gold is the god's
-  vec3 deep=uC*uC; vec3 c=deep*(.08+.92*torn)*pow(e,1.6)*.6+mix(deep,fb,.6)*torn*torn*e*e*.4+mix(deep,fb,.7)*comb*torn*e*.4; c+=mix(gold,mix(vec3(1.,.88,.62),vec3(1.,.84,.82),moon),.65)*rim*(.6+.6*torn)*3.2;
-  float dark=smoothstep(.0,.25,e)*smoothstep(1.,.6,e)*smoothstep(.2,.55,N(q*.8+vec2(.4,uTime*.35))+e*.15)*.8;
+  float rim=smoothstep(.016+aa,.006,abs(e-.965))*(.016+.35*aa)/(.016+aa)*1.5+.12*smoothstep(.92,.96,e)*smoothstep(1.,.985,e); float moon=step(uC.g,.2); vec3 gold=mix(uC,mix(vec3(1.,.62,.22),vec3(1.,.40,.36),moon),.75), fb=mix(vec3(1.,.22,.01),vec3(1.,.05,.045),moon); // crimson is the knight's, gold is the god's
+  vec3 deep=uC*uC; vec3 c=deep*(.08+.92*torn)*pow(e,1.6)*.6+mix(deep,fb,.6)*torn*torn*e*e*.4+mix(deep,fb,.7)*comb*torn*e*.75; c*=1.-.9*cutIn; c+=mix(gold,mix(vec3(1.,.88,.62),vec3(1.,.84,.82),moon),.65)*rim*(.6+.6*torn)*3.2;
+  float dark=smoothstep(.0,.25,e)*smoothstep(1.,.6,e)*smoothstep(.2,.55,N(q*.8+vec2(.4,uTime*.35))+e*.15)*.8; dark=max(dark,cutIn*.85);
   gl_FragColor=vec4(c*burn*tip*env*uP,dark*tip*env);`;

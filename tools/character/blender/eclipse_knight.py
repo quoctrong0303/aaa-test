@@ -101,7 +101,7 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--tex', type=int, default=2048)
     ap.add_argument('--shots')
-    ap.add_argument('--who', default='knight', choices=('knight', 'azrael', 'sera', 'thrall'))
+    ap.add_argument('--who', default='knight', choices=('knight', 'azrael', 'sera', 'thrall', 'husk'))
     ap.add_argument('--views', default='')
     ap.add_argument('--blend', action='store_true')
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
@@ -112,6 +112,8 @@ def main():
         import sera_dress as armor
     elif a.who == 'thrall':
         import thrall_rags as armor
+    elif a.who == 'husk':
+        import husk_body as armor
     else:
         import knight_armor as armor
     eclipse_paint.LOOK.update(armor.LOOK)
@@ -154,6 +156,7 @@ def main():
     t = np.concatenate([t[own], t[~own]])
     own = int(own.sum())
     me = raw_mesh(p, t)
+    me.name = a.who
     me.polygons.foreach_set('use_smooth', np.ones(len(t), bool))
     n = np.where((~np.isfinite(n).all(1) | (length(n) < 0.5))[:, None], v(0, 0, 1), n).astype(np.float32)
     me.normals_split_custom_set_from_vertices(n.tolist())
@@ -193,6 +196,26 @@ def main():
     arm = rigging.build_armature(P, used)
     rigging.bind(ob, arm, rigging.limit(w))
     arm.scale = (P.k,) * 3
+    if getattr(armor, 'LOD', 0):                                  # the same model for a distance: welded, thinned out, same sheet and bones
+        far = ob.copy()
+        far.data = ob.data.copy()
+        far.name = far.data.name = a.who + '-far'
+        bpy.context.scene.collection.objects.link(far)
+        far.modifiers.clear()
+        for name, kind, val in (('w', 'WELD', ('merge_threshold', 2e-4)), ('d', 'DECIMATE', ('ratio', armor.LOD / len(t)))):
+            m = far.modifiers.new(name, kind)
+            setattr(m, *val)
+        thin = bpy.data.meshes.new_from_object(far.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        if thin.attributes.get('custom_normal'):
+            thin.attributes.remove(thin.attributes['custom_normal'])
+        far.modifiers.clear()
+        thin.validate()
+        old, far.data = far.data, thin
+        bpy.data.meshes.remove(old)
+        thin.name = a.who + '-far'
+        far.modifiers.new('rig', 'ARMATURE').object = arm
+        far.hide_render = True
+        say('far', sum(len(q.vertices) - 2 for q in thin.polygons), 'triangles')
     bpy.context.view_layer.update()
     if a.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.abspath(a.out), 'character.blend'), compress=True)

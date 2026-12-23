@@ -38,6 +38,11 @@ Two rows per call are enough on a slow machine. Film the real attack (`clk(0)`, 
 | `src/gfx/debris.js` | stones that fall, bounce and split |
 | `src/gfx/post.js` | bloom, four pressure waves, radial blur, impact frame |
 
+Colour tells whose it is: the knight is crimson with a rose-white edge, the god is gold. `Trail` takes `edge`, `body` and `hot`;
+the flying crescent picks by its green value. `vfx.column()` is smoke lit from the fire below, `post.heat()` is hot air
+(pillars and flames call it by themselves), smoke fades into the ground through the floor height `dust()` passes along,
+and `settings.calm` softens flashes and turns the ink frames off. A new full-screen flash must respect it.
+
 Reuse these before writing a new shader. Counts scale with `q.fx`; test `?q=low` too.
 
 ## 4. Traps

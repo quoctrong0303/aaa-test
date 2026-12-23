@@ -71,7 +71,7 @@ export class VFX {
   }
   fx(name, pos, { size = 1, sy, sz, life = 0.6, color = [1, 0.5, 0.2], power = 1, grow = null, rot = 0, up = null } = {}) {
     if (name === 'pillar' || name === 'flame') this.haze?.(pos, size * 0.8, sy ?? size * 2, life + 0.5); if (name === 'flash' && this.calm) power *= 0.4;
-    const pool = this.pools[name]; const e = pool.find((o) => !o.mesh.visible) || pool.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b)); e.mesh.visible = true; e.t = 0; e.life = life; e.size = size; e.sy = sy ?? size; e.sz = sz ?? size; e.grow = grow; e.up = up; e.dead = false; e.mesh.position.copy(pos); e.mesh.rotation.set(0, rot, 0); e.u.uC.value.set(...color); e.u.uP.value = power; e.u.uSeed.value = Math.random(); e.u.k.value = 0; this.place(e, 0); if (!this.live.includes(e)) this.live.push(e); return e;
+    const pool = this.pools[name]; const e = pool.find((o) => !o.mesh.visible) || pool.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b)); e.mesh.visible = true; e.t = 0; e.life = life; e.size = size; e.sy = sy ?? size; e.sz = sz ?? size; e.grow = grow; e.up = up; e.dead = false; e.mesh.position.copy(pos); e.mesh.rotation.set(0, rot, 0); e.u.uC.value.set(...color); e.u.uP.value = power; e.u.uSeed.value = Math.random(); e.u.k.value = 0; this.place(e, 0); if (!this.live.includes(e)) this.live.push(e); if (name === 'shock' || name === 'ring') this.mist?.burst(e); return e;
   }
   place(e, k) { const g = e.grow ? lerp(e.grow[0], e.grow[1], 1 - (1 - k) ** (e.grow[2] || 3)) : 1; e.mesh.scale.set(e.size * g, e.sy * (e.name === 'pillar' || e.name === 'wall' || e.name === 'crown' ? 1 : g), e.sz * g); }
   kill(e) { e.mesh.visible = false; e.dead = true; const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); }

@@ -12,7 +12,7 @@ import rigging
 from meshkit import Part, boundary_loops, decimate, ellipse, smooth_closed, spline, tris_of, tube
 from sdf import F, capsule, chain, compact, ellipsoid, gradient, length, occlusion, project, sculpt, smax, smin, smoothstep as ss, v
 
-STEEL, MAIL, LEATHER, CLOTH, CRIMSON, HORN, GLOW, CHAR, PORCELAIN, SKIN, WRAP, BRASS = range(12)
+STEEL, MAIL, LEATHER, CLOTH, CRIMSON, HORN, GLOW, CHAR, PORCELAIN, SKIN, WRAP, BRASS, BURNT, BONE, LINEN = range(15)
 
 
 HEMS = (0, 2)                                                     # rings of the turned-in edge; fewer for characters that appear in crowds
