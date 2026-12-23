@@ -6,6 +6,7 @@ because it floats). Every number was read off the sheet: sheet units x 0.952 are
 """
 import numpy as np
 
+import cantor_mask as face
 import eclipse_armor as A
 import outfit
 import rigging
@@ -21,10 +22,7 @@ SPEC = {
     'outfit': {'kind': 'coat', 'armor': False, 'main': '2c3350', 'accent': '77757c', 'metal': '8a8a90', 'trim': '8a8a90', 'leather': '3a2e28', 'glow': '8fb4ff', 'cape': False}, 'weapon': {'kind': 'none'},
 }
 at = lambda z, zs, vs: np.interp(z, zs, vs).astype(F)
-EYE = 1.6845                                                      # height of the eye line; the sheet's face is drawn 1.2 times smaller than this head
-face = lambda *pts: tuple(((x + 0.007) * 1.2, EYE + (z - 1.743) * 1.2) for x, z in pts)
-MOUTH = -0.081
-INK = (0.022, 0.021, 0.026)
+EYE = face.EYE                                                    # height of the eye line
 SILVER = np.array([0.40, 0.40, 0.45], F)
 LIGHT = np.array([0, -0.150, 1.196], F)                            # where the song shines from the breast
 
@@ -184,9 +182,7 @@ LOOK = {
     'cloth': (0.0255, 0.0310, 0.0540), 'crimson': (0.110, 0.108, 0.123), 'horn': (0.112, 0.106, 0.140), 'horn_ring': 0.0, 'leather': (0.052, 0.040, 0.033), 'trim': None, 'hem': None,
     'thread': 0.22, 'grain': 0.65, 'form': 0.85, 'ink': 0.65, 'weave': 0.6, 'band': (0.0, 0.0105), 'cord': (0.0065, 0.0165), 'hemline': None, 'mud': (0.031, 0.031, 0.041), 'mudline': (0.36, -0.06), 'mudk': 0.70, 'wounds': (), 'cracked': (),
     'hot': (0.16, 0.33, 1.0), 'core': (1.6, 1.5, 0), 'own': own,
-    'strokes': ((face((-0.025, 1.806), (-0.027, 1.784), (-0.020, 1.776)), 0.0013, INK, 0.0), (face((-0.027, 1.783), (-0.036, 1.770), (-0.056, 1.757)), 0.0010, INK, 0.0),
-                (face((0.007, 1.806), (0.018, 1.786), (0.037, 1.765)), 0.0010, INK, 0.0), (face((0.018, 1.786), (0.026, 1.783)), 0.0007, INK, 0.0),
-                (face((-0.034, 1.737), (-0.040, 1.721), (-0.044, 1.707), (-0.039, 1.692), (-0.039, 1.664)), 0.0014, INK, 0.0), (face((0.019, 1.737), (0.028, 1.722), (0.031, 1.708), (0.025, 1.692), (0.025, 1.664)), 0.0014, INK, 0.0)),
+    'strokes': face.STROKES,
 }
 RES = {'mask': 2.6, 'hood': 1.0, 'mantle': 1.75, 'robe': 0.55, 'under': 0.42, 'stole': 1.6, 'sleeve': 0.55, 'ribbon': 0.42, 'halo': 1.6, 'hand': 1.0, 'wrap': 1.0, 'hair': 0.9, 'cord': 1.5, 'book': 1.3, 'silver': 1.3, 'sword': 0.8, 'inside': 0.4, 'glow': 0.4}
 
@@ -214,7 +210,7 @@ def hood(P):
     def m(p):
         x, y, z = L(p).T
         w = at(z, [-0.245, -0.195, -0.150, -0.105, -0.060, 0.010], [0.001, 0.052, 0.094, 0.099, 0.096, 0.083])       # drawn together under the brooch
-        arch = (1 - np.hypot(x / w, np.maximum(z - 0.010, 0) / 0.118)) * 0.08
+        arch = (1 - np.hypot(x / w, np.maximum(z - 0.010, 0) / 0.090)) * 0.08
         lip = y - at(z, [-0.24, -0.17, -0.13, -0.09, -0.004, 0.100, 0.14], [0.40, 0.20, 0.105, 0.056, 0.066, 0.112, 0.20])
         low = at(x, [0, 0.03, 0.135, 0.20], [-0.268, -0.250, -0.166, -0.140]) * ss(-0.05, 0.02, y) + -0.148 * ss(0.02, -0.05, y)
         return np.maximum(np.maximum(np.where(y > -0.03, arch, -1), lip), low - z)
@@ -225,45 +221,7 @@ def hood(P):
 def mask(P):
     bone = lambda p: rigging.rigid(len(p), 'head')
     L = lambda p: fold(P.head_local(p))
-
-    def shell(p):                                                                                     # long and hollow-cheeked, the brows drawn up in the middle
-        q = L(p)
-        x, y, z = q.T
-        d = ellipsoid(q, (0, -0.002, 0.004), (0.0790, 0.0930, 0.1220))
-        d = smin(d, ellipsoid(q, (0, 0.036, -0.092), (0.040, 0.044, 0.046)), 0.042)                    # jaw
-        d = smin(d, ellipsoid(q, (0, 0.066, -0.122), (0.017, 0.017, 0.016)), 0.018)                    # chin
-        d = smin(d, ellipsoid(q, (0.047, 0.055, -0.030), (0.024, 0.021, 0.022)), 0.022)                # cheekbones
-        d = smax(d, -ellipsoid(q, (0.0560, 0.076, -0.072), (0.016, 0.020, 0.032)), 0.026)              # the hollow under them
-        k = smax(d, -ellipsoid(q, (0.0370, 0.103, 0.002), (0.0260, 0.0200, 0.0170)), 0.012)
-        k = smin(k, chain(q, [(0.0110, 0.0880, 0.0330), (0.0320, 0.0830, 0.0270), (0.0580, 0.0660, 0.0090)], [0.0042, 0.0042, 0.0028], 0.004), 0.013)  # brows
-        n = capsule(q, (0, 0.0880, 0.022), (0, 0.1055, -0.040), 0.0042, 0.0050)
-        n = smin(n, ellipsoid(q, (0, 0.1050, -0.0465), (0.0066, 0.0074, 0.0060)), 0.005)
-        n = smin(n, ellipsoid(q, (0.0085, 0.0955, -0.0485), (0.0046, 0.0080, 0.0046)), 0.005)
-        k = smin(k, n, 0.009)
-        t = np.clip(x / 0.0250, 0, 1.2)
-        sag = 0.0105 * t ** 2                                                                         # corners of the mouth fall
-        bow = np.stack([x, y + 0.012 * t ** 2, z + sag], 1)
-        up = ellipsoid(bow, (0, 0.0850, MOUTH + 0.0105), (0.0250, 0.0068, 0.0042))
-        lo = ellipsoid(bow, (0, 0.0835, MOUTH - 0.0125), (0.0205, 0.0074, 0.0052))
-        return smin(smin(k, up, 0.0035), lo, 0.0040)
-
-    def eye(p):
-        x, y, z = L(p).T
-        t = np.clip((x - 0.0365) / 0.0220, -1.3, 1.3)
-        c = 0.0010 - 0.13 * (x - 0.0365)
-        return np.minimum(c + 0.0092 * (1 - np.abs(t + 0.15) ** 2.4) - z, z - c + 0.0082 * (1 - np.abs(t - 0.05) ** 2.2))
-
-    def mouth(p):
-        x, y, z = L(p).T
-        t = np.clip(x / 0.0225, 0, 1.4)
-        c = MOUTH - 0.0095 * t ** 2
-        return np.where(y > 0.03, np.minimum(c + 0.0062 * (1 - t ** 2.2) - z, z - c + 0.0076 * (1 - t ** 2)), -1)
-
-    def m(p):
-        x, y, z = L(p).T
-        rim = (np.hypot(x / np.where(z > -0.02, 0.078, at(z, [-0.14, -0.10, -0.02], [0.045, 0.062, 0.078])), z / np.where(z > 0, 0.120, 0.150)) - 1) * 0.07
-        return np.maximum(np.maximum(np.maximum(rim, 0.016 - y), eye(p)), mouth(p))
-    out = plate(P, shell, m, (-0.12, -0.15, 1.51), (0.12, 0.02, 1.83), 10500, 0.0023, kind=PORCELAIN, w=bone, thick=0.004, hem=0.005, name='mask')
+    out = plate(P, face.surface, face.cut, (-0.10, -0.13, 1.54), (0.10, 0.0, 1.82), 10500, 0.0023, kind=PORCELAIN, w=bone, thick=0.004, hem=face.hem, name='mask')
     egg = lambda p: ellipsoid(L(p), (0, -0.012, -0.022), (0.066, 0.080, 0.112))
     out += plate(P, egg, lambda p: np.maximum(0.018 - L(p)[:, 1], np.abs(L(p)[:, 2] + 0.038) - 0.068), (-0.10, -0.13, 1.54), (0.10, 0.0, 1.76), 620, 0.0060, kind=PORCELAIN, w=bone, orn=1.0, name='inside')
     return out
@@ -273,16 +231,20 @@ def hair(P):
     out, rng = [], np.random.default_rng(3)
     w = lambda p: _mix(p, 'head', 'chest', 0.9 * ss(1.60, 1.50, p[:, 2]))
     for s in (1, -1):
-        for i in range(15):                                            # wavy locks that fall over the collar and spread on the breast
-            k = i / 14
-            a, y, turn = 0.060 + 0.030 * k + rng.uniform(-0.003, 0.003), -0.050 + 0.032 * k, rng.uniform(0, 6.3)
-            z = np.linspace(1.722 - 0.02 * k, 1.452 + 0.075 * k + rng.uniform(0, 0.035), 9)
-            u = np.linspace(0, 1, 9)
-            wave = (0.0035 + 0.0085 * u) * np.sin(u * 13 + turn)
-            x = a + 0.020 * np.sin(np.pi * np.minimum(u * 1.25, 1)) - 0.030 * u ** 2 + wave
-            path = spline(np.stack([s * x, y - 0.074 * u ** 0.8 + 0.006 * np.cos(u * 11 + turn), z], 1).astype(F), 18)
+        for i in range(17):                                            # wavy locks: they lie along the cheeks from the eyes down, cover the corner of the jaw, and spread on the breast
+            k = i / 16
+            r = np.linspace(97 + 6 * k, 176 - 26 * k - rng.uniform(0, 12), 10)
+            u = np.linspace(0, 1, 10)
+            wave = (0.4 + 1.7 * u) * np.sin(u * 11 + 0.24 * i + 1.3 * (i % 3) + 0.8 * s)
+            near = np.interp(r, [97, 104, 112, 121, 131, 141, 155, 176], [23.2, 23.0, 22.0, 20.4, 18.6, 17.0, 15.0, 10.0])
+            wide = np.interp(r, [97, 104, 112, 121, 131, 141, 155, 176], [24.5, 26.5, 29.0, 31.0, 32.0, 31.0, 27.0, 18.0])
+            x, z = (near + (wide - near) * k + wave) * face.K, face.EYE - (r - face.ROW) * face.K
+            y = 0.048 - 0.026 * k + np.interp(r, [97, 121, 145, 176], [0, 0.018, 0.046, 0.066]) + 0.004 * np.cos(u * 11 + 0.24 * i + 2.1 * (i % 3))
+            on = face.depth(np.stack([x, 0 * x, z], 1).astype(F))
+            y = np.where((x < 22 * face.K) & (r < 143), np.maximum(y, on + 0.004), y)
+            path = spline(np.stack([s * x, -y, z], 1).astype(F), 18)
             t = np.interp(np.linspace(0, 1, 18), [0, 0.12, 0.55, 0.85, 1], [0.5, 1, 0.9, 0.55, 0.05])
-            q = rng.uniform(0.0055, 0.0088)
+            q = rng.uniform(0.0055, 0.0085)
             out += rod(path, ellipse(q, q * 0.55, 5), (0, -1, 0.2), t[:, None], HORN, w, 'hair')
     return out
 
