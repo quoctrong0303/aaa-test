@@ -5,6 +5,7 @@ import { rng, lerp, smooth, TAU, fbm } from '../core/utils.js';
 import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt } from './terrain.js';
 import { sanctuary } from './sanctuary.js';
 import { Colliders } from './colliders.js';
+import { Air } from './air.js';
 
 const cyl = (r0, r1, h, seg = 14, sub = 1) => loft([{ y: 0, rx: r0, rz: r0 }, { y: h, rx: r1, rz: r1 }], seg, { sub });
 
@@ -42,7 +43,7 @@ export class World {
     await step('Laying the bridge of pilgrims', () => { this.bridge(); this.arena(); });
     await step('Breaking the temples', () => { this.temple(); this.statues(); this.gateRuins(); this.places = sanctuary(this, { archRing, pointed, cyl }); });
     await step('Growing dead forests', () => { this.trees(); this.battlefield(); });
-    await step('Scattering bone and ash', () => { this.scatter(); this.flush(); this.fog(); this.flames(); this.ash(); });
+    await step('Scattering bone and ash', () => { this.scatter(); this.flush(); this.air = new Air(this); });
   }
 
   // ---------- castle ----------
@@ -261,23 +262,6 @@ export class World {
     const gm = grassMaterial(), gg = merge(blades); this.inst(gg, gm, cells[0], { cast: false, cell: 32 });
   }
 
-  // ---------- atmosphere ----------
-  fog() {
-    const R = rng(8), n = this.density < 0.5 ? 20 : 46, g = new THREE.InstancedBufferGeometry(); const q = new THREE.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); const o = new Float32Array(n * 4), s = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) { const deep = i < n * 0.3; const x = R.range(-75, 75), z = deep ? R.range(102, 140) : R.range(-118, 200); o.set([x, deep ? R.range(-14, -3) : Math.max(this.terrain.base(x, z), -2) + R.range(1.2, 3), z, R() * 10], i * 4); s.set([R.range(26, 50), deep ? R.range(12, 20) : R.range(6, 10)], i * 2); }
-    g.setAttribute('o', new THREE.InstancedBufferAttribute(o, 4)); g.setAttribute('s', new THREE.InstancedBufferAttribute(s, 2)); g.instanceCount = n;
-    this.fogMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: shared.uTime, uNoise: shared.uNoise, uC: { value: new THREE.Color(0.16, 0.13, 0.125) } }, vertexShader: `attribute vec4 o; attribute vec2 s; varying vec2 vUv; varying float vA; varying float vS; uniform float uTime; void main(){ vUv=uv; vS=o.w; vec3 c=o.xyz; c.x+=sin(uTime*.03+o.w)*9.; vec4 mv=viewMatrix*vec4(c,1.); float d=-mv.z; mv.xy+=position.xy*s; vA=smoothstep(7.,22.,d)*smoothstep(170.,90.,d); gl_Position=projectionMatrix*mv; }`, fragmentShader: `varying vec2 vUv; varying float vA; varying float vS; uniform float uTime; uniform sampler2D uNoise; uniform vec3 uC; void main(){ vec2 p=vUv-.5; float e=smoothstep(.5,.05,length(p)); float n=texture2D(uNoise,vUv*vec2(.45,.2)+vec2(uTime*.006+vS,vS*.37)).r*texture2D(uNoise,vUv*vec2(.8,.35)-vec2(uTime*.009,vS)).r; gl_FragColor=vec4(uC,e*smoothstep(.1,.42,n)*vA*.55); }` });
-    const m = new THREE.Mesh(g, this.fogMat); m.frustumCulled = false; m.renderOrder = 5; this.group.add(m);
-  }
-  flames() {
-    const n = this.fires.length, g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1); q.translate(0, 0.42, 0); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); const o = new Float32Array(n * 4); this.fires.forEach((f, i) => o.set([f.pos.x, f.pos.y, f.pos.z, f.s], i * 4)); g.setAttribute('o', new THREE.InstancedBufferAttribute(o, 4)); g.instanceCount = n;
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uNoise: shared.uNoise, uCrimson: shared.uCrimson }, vertexShader: 'attribute vec4 o; varying vec2 vUv; varying float vS; void main(){ vUv=uv; vS=o.x+o.z; vec3 r=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0])); vec3 p=o.xyz+(r*position.x*1.5+vec3(0,1,0)*position.y*2.3)*o.w; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }', fragmentShader: `varying vec2 vUv; varying float vS; uniform float uTime,uCrimson; uniform sampler2D uNoise; void main(){ vec2 p=vec2(vUv.x-.5,vUv.y); float t=uTime*.55; float n=texture2D(uNoise,vec2(vUv.x*.35+vS,vUv.y*.28-t*.5)).r*.65+texture2D(uNoise,vec2(vUv.x*.8+vS,vUv.y*.6-t)).r*.35; p.x+=(n-.5)*.42*vUv.y; float w=.27*pow(max(1.-vUv.y,0.),.75)*smoothstep(-.02,.14,vUv.y); float f=smoothstep(w,w*.15,abs(p.x))*smoothstep(1.,.45,vUv.y+(n-.45)*1.1); vec3 c=mix(vec3(1.,.16,.03),vec3(1.,.72,.30),smoothstep(.35,1.,f)); c=mix(c,c.grr*vec3(.9,.1,.1)+vec3(.6,0.,0.),uCrimson*.5); gl_FragColor=vec4(c*f*2.8,1.); }` })); m.frustumCulled = false; m.renderOrder = 6; this.group.add(m);
-  }
-  ash() {
-    const n = (900 + 1700 * this.density) | 0, g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), s = new Float32Array(n * 2); for (let i = 0; i < n; i++) { p[i * 3] = Math.random(); p[i * 3 + 1] = Math.random(); p[i * 3 + 2] = Math.random(); s[i * 2] = Math.random(); s[i * 2 + 1] = Math.random(); } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('s', new THREE.BufferAttribute(s, 2));
-    this.ashMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: shared.uTime, uCrimson: shared.uCrimson, uPx: { value: 900 }, uStir: { value: 0 } }, vertexShader: `attribute vec2 s; uniform float uTime,uPx,uStir; varying vec4 vC; varying float vR; const vec3 B=vec3(46.,22.,46.); void main(){ vec3 q=position*B; float em=step(.86,s.x); q+=vec3(uTime*(.9+s.y),-uTime*(.35+s.x*.4)*mix(1.,-1.6,em),uTime*(.25-s.x*.5)); q+=vec3(sin(uTime*.7+s.x*40.),sin(uTime*.5+s.y*30.)*.5,cos(uTime*.6+s.y*50.))*.7; vec3 c=cameraPosition; q=mod(q-c+B*.5,B)-B*.5+c; vec4 mv=viewMatrix*vec4(q,1.); float d=-mv.z; gl_Position=projectionMatrix*mv; gl_PointSize=clamp(uPx*(.018+.032*s.y)*mix(1.,.8,em)/max(d,.3),1.,13.); float a=smoothstep(.4,2.2,d)*smoothstep(24.,12.,d); vC=mix(vec4(.28,.265,.26,a*.75),vec4(vec3(3.2,.85,.18)*(.6+.4*sin(uTime*5.+s.y*60.)),a),em); vR=s.x*6.; }`, fragmentShader: 'varying vec4 vC; varying float vR; void main(){ vec2 p=gl_PointCoord-.5; float c=cos(vR),s=sin(vR); p=mat2(c,-s,s,c)*p; p.y*=1.7; float a=smoothstep(.5,.25,length(p)); if(a<.02) discard; gl_FragColor=vec4(vC.rgb,vC.a*a); }' });
-    const m = new THREE.Points(g, this.ashMat); m.frustumCulled = false; m.renderOrder = 8; this.group.add(m);
-  }
   // Drop what the haze has already swallowed. Layers, so it never fights with story visibility.
   cull(cam) {
     if (!this.cullable) { const S = new THREE.Vector3(); this.cullable = this.group.children.filter((m) => m.isInstancedMesh && m !== this.places.dance.mesh).map((m) => { m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); m.boundingSphere || m.computeBoundingSphere(); const r = m.geometry.boundingSphere.radius * S.setFromMatrixScale(new THREE.Matrix4().fromArray(m.instanceMatrix.array)).x, k = this.cheap ? 1 : 1.9; return { m, max: k * (r < 2 ? 60 : r < 5 ? 100 : 135), on: true }; }); }
@@ -286,7 +270,7 @@ export class World {
     if (this.cheap) { const C = CRYPT, inside = Math.abs(cam.x - C.x) < C.hx && Math.abs(cam.z - C.z) < C.hz - 1 && cam.y < C.y + 8; if (inside !== this.under) { this.under = inside; this.outside ||= this.group.children.filter((m) => { if (!m.isMesh || m.isInstancedMesh || m.material.isShaderMaterial || !m.geometry.attributes.position || !m.visible) return false; m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); m.updateMatrixWorld(); const s = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld); return s.radius > 150 || Math.hypot(s.center.x - C.x, s.center.z - C.z) - s.radius > 30; }); for (const m of this.outside) { if (inside) m.layers.disable(0); else m.layers.enable(0); } } }
     this.places.dance.cull(cam, this.cheap ? 75 : 130);
   }
-  update(dt, t) { for (const u of this.updaters) u(dt, t); }
+  update(dt, t, cam, player) { for (const u of this.updaters) u(dt, t); this.air.update(dt, cam, player); }
 }
 
 // ---------- shape helpers ----------
