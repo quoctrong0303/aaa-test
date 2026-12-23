@@ -18,8 +18,10 @@ export class Post {
     this.bright = mk('uniform sampler2D t; void main(){ vec3 c=texture2D(t,vUv).rgb; float l=max(c.r,max(c.g,c.b)); float k=max(l-1.05,0.); k=k*k/(k+.5); gl_FragColor=vec4(c*k/max(l,.001),1.); }', { t: U(null) });
     this.up = mk('uniform sampler2D t; uniform vec2 px; uniform float k; void main(){ vec3 s=texture2D(t,vUv).rgb*4.; s+=(texture2D(t,vUv+vec2(px.x,0.)).rgb+texture2D(t,vUv-vec2(px.x,0.)).rgb+texture2D(t,vUv+vec2(0.,px.y)).rgb+texture2D(t,vUv-vec2(0.,px.y)).rgb)*2.; s+=texture2D(t,vUv+px).rgb+texture2D(t,vUv-px).rgb+texture2D(t,vUv+vec2(px.x,-px.y)).rgb+texture2D(t,vUv+vec2(-px.x,px.y)).rgb; gl_FragColor=vec4(s/16.*k,1.); }', { t: U(null), px: U(new THREE.Vector2()), k: U(1) });
     this.up.blending = THREE.AdditiveBlending; this.up.transparent = true;
-    this.rayMat = mk(`uniform sampler2D t,d; uniform vec2 sun; uniform float vis; float ig(vec2 p){ vec2 q=mod(floor(p),4.); return fract((q.x*4.+q.y)*.3819+.03); }
+    this.rayMat = mk(`uniform sampler2D t,d; uniform vec2 sun; uniform float vis; float ig(vec2 p){ vec2 q=mod(floor(p),4.); return (mod((q.x*4.+q.y)*7.,16.)+.5)/16.; } // sixteen even steps in a 4x4 tile
+      
       void main(){ vec2 dt=(sun-vUv)/22.; vec2 u=vUv+dt*ig(gl_FragCoord.xy); float w=1.; vec3 a=vec3(0.); for(int i=0;i<22;i++){ if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){ float z=texture2D(d,u).r; vec3 c=min(texture2D(t,u).rgb,vec3(3.)); a+=c*step(.99999,z)*w*smoothstep(.12,.8,max(c.r,c.g)); } w*=.94; u+=dt; } gl_FragColor=vec4(a/22.*vis,1.); }`, { t: U(null), d: U(null), sun: U(new THREE.Vector2()), vis: U(0) });
+    this.raySoft = mk('uniform sampler2D t; uniform vec2 px; void main(){ gl_FragColor=(texture2D(t,vUv+px*vec2(-.5,-.5))+texture2D(t,vUv+px*vec2(1.5,-.5))+texture2D(t,vUv+px*vec2(-.5,1.5))+texture2D(t,vUv+px*1.5))*.25; }', { t: U(null), px: U(new THREE.Vector2()) }); // averages exactly one tile, so its pattern cancels out
     this.aoMat = mk(`uniform sampler2D d; uniform mat4 ip; uniform vec2 px; uniform float ph; float ig(vec2 p){ return fract(52.9829*fract(dot(p,vec2(.06711,.00584)))); }
       vec3 P(vec2 u){ vec4 q=ip*vec4(vec3(u,texture2D(d,u).r)*2.-1.,1.); return q.xyz/q.w; }
       void main(){ float z=texture2D(d,vUv).r; if(z>.9999){ gl_FragColor=vec4(1.); return; } vec3 p=P(vUv);
@@ -46,7 +48,7 @@ export class Post {
         float ch=(chroma+cx*.6)*dot(dir,dir)*1.6+cx*.12; if(ch>.0004){ vec3 o=texture2D(t,uv).rgb; c.r=max(0.,c.r+(texture2D(t,uv+dir*ch).r-o.r)*.9); c.b=max(0.,c.b+(texture2D(t,uv-dir*ch).b-o.b)*.9); } // added as a difference, so the motion blur survives in every channel
         if(aoK>0.) c*=mix(1.,texture2D(ao,uv).r,aoK);
         if(dof>.001){ float co=smoothstep(.12,1.,abs(L-focus)/max(focus,1.)*(L<focus?1.6:.55))*dof; vec3 x1=texture2D(b1,uv).rgb,x2=texture2D(b2,uv).rgb; c=mix(c,mix(x1,x2,smoothstep(.45,1.,co)),smoothstep(0.,.45,co)); }
-        c+=texture2D(bloom,uv).rgb*.62; { vec2 rp=4./res; c+=(texture2D(rays,uv+rp*vec2(-1.5,-.5)).rgb+texture2D(rays,uv+rp*vec2(-.5,1.5)).rgb+texture2D(rays,uv+rp*vec2(1.5,.5)).rgb+texture2D(rays,uv+rp*vec2(.5,-1.5)).rgb)*.25; }
+        c+=texture2D(bloom,uv).rgb*.62; c+=texture2D(rays,uv).rgb;
         c*=tint*expo; float lum=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(lum),c,sat*(1.-desat)),0.);
         c=mix(c,flashC*4.,flash);
         c=agx(c);
@@ -71,7 +73,7 @@ export class Post {
     this.main = rt(w, h, { depthBuffer: true, samples: this.opt.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     this.mips = []; let mw = w / 2, mh = h / 2; for (let i = 0; i < 6; i++) { this.mips.push(rt(mw, mh)); mw /= 2; mh /= 2; }
     this.bl = this.mips.map((m) => rt(m.width, m.height)); // separate chain keeps the un-thresholded mips usable for DOF
-    this.ray = rt(w / 4, h / 4); this.ao1 = rt(w / 2, h / 2); this.ao2 = rt(w / 2, h / 2); this.first = true;
+    this.ray = rt(w / 4, h / 4); this.ray2 = rt(w / 4, h / 4); this.ao1 = rt(w / 2, h / 2); this.ao2 = rt(w / 2, h / 2); this.first = true;
   }
   pass(mat, target, clear = true) { this.quad.material = mat; this.r.setRenderTarget(target); const ac = this.r.autoClear; this.r.autoClear = clear; this.r.render(this.qs, this.qc); this.r.autoClear = ac; }
   wave(pos, amp = 0.03, life = 0.7, speed = 1) { const w = this.waves.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b)); w.pos.copy(pos); w.amp = amp; w.life = life; w.speed = speed; w.t = 0; }
@@ -89,10 +91,10 @@ export class Post {
     // sun shafts
     v.copy(SUN_DIR).multiplyScalar(400).add(cam.position).project(cam); const facing = cam.getWorldDirection(new THREE.Vector3()).dot(SUN_DIR);
     const vis = this.opt.rays && facing > 0.1 ? Math.min(1, (facing - 0.1) * 2.2) : 0;
-    if (vis > 0) { const R = this.rayMat.uniforms; R.t.value = this.mips[0].texture; R.d.value = this.main.depthTexture; R.sun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5); R.vis.value = vis * 0.85; this.pass(this.rayMat, this.ray); }
+    if (vis > 0) { const R = this.rayMat.uniforms; R.t.value = this.mips[0].texture; R.d.value = this.main.depthTexture; R.sun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5); R.vis.value = vis * 0.85; this.pass(this.rayMat, this.ray); const B = this.raySoft.uniforms; B.t.value = this.ray.texture; B.px.value.set(1 / this.ray.width, 1 / this.ray.height); this.pass(this.raySoft, this.ray2); }
     if (this.opt.ao) { const A = this.aoMat.uniforms; A.d.value = this.main.depthTexture; A.ip.value.copy(cam.projectionMatrixInverse); A.px.value.set(1 / this.w, 1 / this.h); A.ph.value = 0.5 / Math.tan((cam.fov * Math.PI) / 360); this.pass(this.aoMat, this.ao1); this.blurMat.uniforms.t.value = this.ao1.texture; this.blurMat.uniforms.px.value.set(2 / this.w, 2 / this.h); this.pass(this.blurMat, this.ao2); }
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.inv.copy(this.vp).invert(); if (this.first) { this.prevVP.copy(this.vp); this.first = false; }
-    u.t.value = this.main.texture; u.d.value = this.main.depthTexture; u.bloom.value = this.bl[0].texture; u.rays.value = vis > 0 ? this.ray.texture : this.black; u.ao.value = this.ao2.texture; u.aoK.value = this.opt.ao ? 0.9 : 0; u.b1.value = this.mips[1].texture; u.b2.value = this.mips[3].texture;
+    u.t.value = this.main.texture; u.d.value = this.main.depthTexture; u.bloom.value = this.bl[0].texture; u.rays.value = vis > 0 ? this.ray2.texture : this.black; u.ao.value = this.ao2.texture; u.aoK.value = this.opt.ao ? 0.9 : 0; u.b1.value = this.mips[1].texture; u.b2.value = this.mips[3].texture;
     u.res.value.set(this.w, this.h); this.clock = (this.clock + dt) % 100; u.clock.value = this.clock; u.time.value = (shared.uTime.value % 100) + 0.01; u.near.value = cam.near; u.far.value = cam.far;
     for (const k of ['dof', 'focus', 'radial', 'chroma', 'sat', 'flash', 'fade', 'hurt', 'bars', 'desat', 'imp', 'neg', 'lines']) u[k].value = f[k]; u.vig.value = f.vignette; u.expo.value = f.exposure; u.tint.value.copy(f.tint); u.flashC.value.copy(f.flashC); u.motion.value = this.opt.motion ? f.motion * Math.min(1, 0.012 / Math.max(dt, 0.004)) : 0;
     this.waves.forEach((w, i) => { w.t += dt; const k = w.t / w.life, W = u.wv.value[i]; if (k >= 1) { W.w = 0; return; } v.copy(w.pos).project(cam); if (v.z > 1) { W.w = 0; return; } const dist = cam.position.distanceTo(w.pos); W.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, (1 - (1 - k) ** 2) * 9 * w.speed / Math.max(dist, 3) , Math.min(w.amp, (0.06 + 0.1 * k) * 0.5) * (1 - k) ** 1.5); u.wv2.value[i].set(0.06 + 0.1 * k, 0); });
