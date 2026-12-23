@@ -45,9 +45,9 @@ for o in list(bpy.data.objects):
 P = np.concatenate(P)
 lo, hi = P.min(0), P.max(0)
 c, H, R = (lo + hi) / 2, hi[2] - lo[2], float((hi - lo).max())
-if a.head:                                                       # y, z and radius as fractions of length and height
-    fy, fz, fr = (float(v) for v in a.head.split(','))
-    hx, hy, hz, hr = c[0], lo[1] + fy * (hi[1] - lo[1]), lo[2] + fz * H, fr * H
+if a.head:                                                       # [x,] y, z and radius as fractions of width, length and height
+    *fx, fy, fz, fr = (float(v) for v in a.head.split(','))
+    hx, hy, hz, hr = (lo[0] + fx[0] * (hi[0] - lo[0]) if fx else c[0]), lo[1] + fy * (hi[1] - lo[1]), lo[2] + fz * H, fr * H
 else:                                                            # the head is what stands highest in the front fifth of the model
     s = P[P[:, 1] < lo[1] + (hi[1] - lo[1]) * (0.22 if hi[1] - lo[1] > 0.6 * H else 1)]
     top = s[s[:, 2] > s[:, 2].max() - 0.17 * H]

@@ -18,3 +18,11 @@ export function installQA(G) {
 // Portrait shot of the player for art review: portrait(angle, distance, height, fov)
 window.portrait = (a = 0.5, d = 3.2, h = 1.15, fov = 42) => { const G = window.G, P = G.player, B = G.boss, run = window.run; B.pos.set(0, 0, -85); G.lock = null; P.act = null; P.pos.set(0, 0, -40); P.cape.first = true; run(0.7, () => { P.hp = 600; B.act = null; B.cool = 999; }); document.getElementById('ui').style.visibility = 'hidden'; const c = G.cam.cam, y = P.yaw + a; c.position.set(P.pos.x + Math.sin(y) * d, P.pos.y + h, P.pos.z + Math.cos(y) * d); c.lookAt(P.pos.x, P.pos.y + h - 0.05, P.pos.z); c.fov = fov; c.updateProjectionMatrix(); c.updateMatrixWorld(); G.post.fx.dof = 0; window.shot(); };
 window.toBoss = async () => { for (let i = 0; i < 80 && !(G.state === 'menu' && window.manual); i++) await new Promise((r) => setTimeout(r, 400)); window.manual(); G.faceBoss(); window.run(1); G.cam.skip(); window.run(1); return G.state; };
+// Film strip of one effect for review: film(row, () => fire(), [seconds...], lookAt, cameraAt). Rows stay on one sheet; film() without arguments removes it.
+let sheet = null;
+window.film = (row, fire, times, at, eye, fov = 45, w = 169, h = 150) => {
+  const G = window.G, gl = document.getElementById('gl'); if (row === undefined) { sheet?.remove(); sheet = null; gl.style.visibility = ''; return; }
+  if (!sheet) { sheet = document.createElement('canvas'); sheet.width = w * 5; sheet.height = h * 6; sheet.style.cssText = 'position:fixed;left:0;top:0;z-index:99999'; document.body.append(sheet); gl.style.visibility = 'hidden'; }
+  const c = G.cam.cam, g = sheet.getContext('2d'); let t = 0; fire();
+  times.forEach((T, i) => { window.run(T - t); t = T; c.position.set(...eye); c.lookAt(...at); c.fov = fov; c.updateProjectionMatrix(); c.updateMatrixWorld(); G.post.fx.dof = 0; window.shot(); const s = Math.min(gl.width / w, gl.height / h); g.drawImage(gl, (gl.width - w * s) / 2, (gl.height - h * s) / 2, w * s, h * s, i * w, row * h, w, h); });
+};
