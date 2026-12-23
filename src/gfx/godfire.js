@@ -38,7 +38,7 @@ export const LANCE = /* glsl */`float y=vUv.y; float n=N(vec2(vUv.x*3.,y*.35+uTi
 // A marked spot: the stone cracks and glows from the middle outward, and the glow meets the rim when the blow lands. The rim is the true radius.
 export const MARK = /* glsl */`float r=length(p), a=atan(p.y,p.x); vec2 q=p*3.1+uSeed*7.; float v=vor2(q+N(q*.12)*.8).x; float n=N(p*.45+uSeed), n2=N(vec2(cos(a),sin(a))*.6+uSeed+uTime*.05);
   float rim=smoothstep(1.,.985,r)*smoothstep(.935,.97,r), glow=smoothstep(.70,1.,r)*step(r,1.); float in1=smoothstep(k+.02,k-.10,r), edge=exp(-abs(r-k)*16.)*step(r,.98);
-  float c=smoothstep(.075,.0,v)*in1; float pul=.82+.18*sin(uTime*16.); vec3 col=FR(.62+.3*k)*c*(.45+.55*k)+uC*rim*(.65+.9*n2)*1.5+uC*uC*glow*glow*.22+uC*edge*(.15+.5*n);
+  float c=smoothstep(.075,.0,v)*in1*mix(.12,1.,smoothstep(.38,.56,N(p*.8+uSeed*3.))); float pul=.82+.18*sin(uTime*16.); vec3 col=FR(.62+.3*k)*c*(.45+.55*k)+uC*rim*(.65+.9*n2)*1.5+uC*uC*glow*glow*.22+uC*edge*(.15+.5*n);
   float on=smoothstep(0.,.08,k); gl_FragColor=vec4(col*uP*pul*on,max(smoothstep(1.,.8,r)*(.30+.35*n),max(rim*.6,c))*on);`;
 
 // The black sun and its small children: a true black disc, a thin limb, and a halo with streamers.

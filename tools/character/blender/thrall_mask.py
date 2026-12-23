@@ -116,4 +116,4 @@ def cut(p):
 def ember(p):
     """The light in the eyes: a small hot iris in a black socket."""
     x, r = np.abs(p[:, 0]) / K, row(p[:, 2])
-    return ss(26, 3, np.hypot(x - 131, (r - 496) * 1.25))
+    return ss(20, 2, np.hypot(x - 131, (r - 496) * 1.25))

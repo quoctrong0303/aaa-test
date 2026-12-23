@@ -9,6 +9,7 @@ export class Post {
   constructor(renderer) {
     this.r = renderer; this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera();
     this.waves = Array.from({ length: 4 }, () => ({ pos: new THREE.Vector3(), t: 9, life: 1, amp: 0, speed: 1 }));
+    this.heats = Array.from({ length: 4 }, () => ({ pos: new THREE.Vector3(), t: 9, life: 1, r: 1, h: 1 })); // hot air that shakes what stands behind it
     this.prevVP = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.inv = new THREE.Matrix4(); this.first = true;
     this.fx = { dof: 0, focus: 8, radial: 0, chroma: 0, vignette: 0.32, sat: 1, tint: new THREE.Color(1, 1, 1), exposure: 1.2, flash: 0, flashC: new THREE.Color(1, 1, 1), fade: 0, hurt: 0, motion: 1, bars: 0, desat: 0, imp: 0, neg: 0, lines: 0 }; this.clock = 0;
     this.opt = { ao: true, rays: true, motion: true, samples: 4 };
@@ -30,7 +31,7 @@ export class Post {
         float ao=clamp(1.-o*R*.22,0.,1.); gl_FragColor=vec4(mix(ao,1.,smoothstep(60.,130.,-p.z)),clamp(-p.z/200.,0.,1.),0.,1.); }`, { d: U(null), ip: U(new THREE.Matrix4()), px: U(new THREE.Vector2()), ph: U(1) });
     this.blurMat = mk('uniform sampler2D t; uniform vec2 px; void main(){ vec2 c=texture2D(t,vUv).rg; float s=c.r,w=1.; for(int x=-1;x<=2;x++)for(int y=-1;y<=2;y++){ vec2 q=texture2D(t,vUv+(vec2(x,y)-.5)*px).rg; float k=step(abs(q.g-c.g),.004+c.g*.06); s+=q.r*k; w+=k; } gl_FragColor=vec4(s/w,c.g,0.,1.); }', { t: U(null), px: U(new THREE.Vector2()) });
     this.fin = mk(/* glsl */`
-      uniform sampler2D t,d,bloom,rays,ao,b1,b2; uniform vec2 res; uniform float time,dof,focus,radial,chroma,vig,sat,expo,flash,fade,hurt,motion,near,far,bars,aoK,desat,imp,neg,lines,clock; uniform vec3 tint,flashC; uniform mat4 inv,prev; uniform vec4 wv[4]; uniform vec2 wv2[4];
+      uniform sampler2D t,d,bloom,rays,ao,b1,b2; uniform vec2 res; uniform float time,dof,focus,radial,chroma,vig,sat,expo,flash,fade,hurt,motion,near,far,bars,aoK,desat,imp,neg,lines,clock; uniform vec3 tint,flashC; uniform mat4 inv,prev; uniform vec4 wv[4]; uniform vec2 wv2[4]; uniform vec4 ht[4]; uniform vec2 ht2[4];
       float lz(float z){ return near*far/(far-z*(far-near)); }
       float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       vec3 agx(vec3 c){ // AgX (Troy Sobotka), polynomial approximation, with a punchy look
@@ -41,6 +42,7 @@ export class Post {
       void main(){
         vec2 uv=vUv; vec2 asp=vec2(res.x/res.y,1.); float cx=0.;
         for(int i=0;i<4;i++){ if(wv[i].w<=0.) continue; vec2 q=(uv-wv[i].xy)*asp; float r=length(q); float e=(r-wv[i].z)/max(wv2[i].x,.001); float k=exp(-e*e)*wv[i].w; k*=smoothstep(0.,.06,r); uv-=normalize(q+1e-5)/asp*k; cx+=k*.5; }
+        float z0=lz(texture2D(d,uv).r); vec2 hz=vec2(0.); for(int i=0;i<4;i++){ if(ht2[i].x<=0.) continue; vec2 q=(vUv-ht[i].xy)*asp; float y=q.y/ht[i].w, x=q.x/(ht[i].z*(.8+.7*clamp(y,0.,1.4))); float m=exp(-x*x*1.6)*smoothstep(-.02,.12,y)*smoothstep(1.5,.6,y)*step(ht2[i].y,z0); if(m<.01) continue; vec2 s=q/ht[i].z; float f=clock*6.283; hz+=vec2(sin(s.y*7.-f*2.+sin(s.x*5.+f)*1.3),.5*sin(s.x*8.+s.y*4.-f*3.))*m*ht2[i].x; } uv+=hz/asp;
         float z=texture2D(d,uv).r, L=lz(z); vec3 c=texture2D(t,uv).rgb;
         if(motion>0.){ vec4 w=inv*vec4(vec3(uv,z)*2.-1.,1.); w/=w.w; vec4 p=prev*w; vec2 v=(uv-(p.xy/p.w*.5+.5))*motion*smoothstep(7.,16.,L); float m=length(v); v*=min(1.,.028/max(m,1e-5)); if(m>.0012){ float j=hash(gl_FragCoord.xy+time)-.5; vec3 s=c; float ws=1.; for(int i=1;i<=5;i++){ vec2 u2=uv-v*((float(i)+j)/5.-.5); float k=step(L*.55,lz(texture2D(d,u2).r)); s+=texture2D(t,u2).rgb*k; ws+=k; } c=s/ws; } }
         vec2 dir=(uv-.5);
@@ -62,7 +64,7 @@ export class Post {
         c+=(hash(gl_FragCoord.xy*.7+fract(time)*61.)-.5)*.026;
         c*=1.-fade; if(abs(vUv.y-.5)>.5-bars*.115) c=vec3(0.);
         gl_FragColor=vec4(c,1.);
-      }`, Object.fromEntries(['t', 'd', 'bloom', 'rays', 'ao', 'b1', 'b2'].map((k) => [k, U(null)]).concat(['time', 'dof', 'focus', 'radial', 'chroma', 'vig', 'sat', 'expo', 'flash', 'fade', 'hurt', 'motion', 'near', 'far', 'bars', 'aoK', 'desat', 'imp', 'neg', 'lines', 'clock'].map((k) => [k, U(0)]), [['res', U(new THREE.Vector2())], ['tint', U(new THREE.Color())], ['flashC', U(new THREE.Color())], ['inv', U(this.inv)], ['prev', U(this.prevVP)], ['wv', U([0, 1, 2, 3].map(() => new THREE.Vector4()))], ['wv2', U([0, 1, 2, 3].map(() => new THREE.Vector2()))]])));
+      }`, Object.fromEntries(['t', 'd', 'bloom', 'rays', 'ao', 'b1', 'b2'].map((k) => [k, U(null)]).concat(['time', 'dof', 'focus', 'radial', 'chroma', 'vig', 'sat', 'expo', 'flash', 'fade', 'hurt', 'motion', 'near', 'far', 'bars', 'aoK', 'desat', 'imp', 'neg', 'lines', 'clock'].map((k) => [k, U(0)]), [['res', U(new THREE.Vector2())], ['tint', U(new THREE.Color())], ['flashC', U(new THREE.Color())], ['inv', U(this.inv)], ['prev', U(this.prevVP)], ['wv', U([0, 1, 2, 3].map(() => new THREE.Vector4()))], ['wv2', U([0, 1, 2, 3].map(() => new THREE.Vector2()))], ['ht', U([0, 1, 2, 3].map(() => new THREE.Vector4()))], ['ht2', U([0, 1, 2, 3].map(() => new THREE.Vector2()))]])));
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
     this.targets = [];
   }
@@ -77,6 +79,7 @@ export class Post {
   }
   pass(mat, target, clear = true) { this.quad.material = mat; this.r.setRenderTarget(target); const ac = this.r.autoClear; this.r.autoClear = clear; this.r.render(this.qs, this.qc); this.r.autoClear = ac; }
   wave(pos, amp = 0.03, life = 0.7, speed = 1) { const w = this.waves.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b)); w.pos.copy(pos); w.amp = amp; w.life = life; w.speed = speed; w.t = 0; }
+  heat(pos, r, h, life) { if (this.opt.lite) return; const w = this.heats.find((o) => o.t < o.life && o.pos.distanceToSquared(pos) < 2.2) || this.heats.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b)); if (w.t < w.life && w.h > h) { w.life = Math.max(w.life, w.t + life); return; } w.pos.copy(pos); w.r = r; w.h = h; w.life = life; w.t = 0; }
   render(scene, cam, dt) {
     const r = this.r, f = this.fx;
     r.setRenderTarget(this.main); r.clear(); r.render(scene, cam);
@@ -96,8 +99,9 @@ export class Post {
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.inv.copy(this.vp).invert(); if (this.first) { this.prevVP.copy(this.vp); this.first = false; }
     u.t.value = this.main.texture; u.d.value = this.main.depthTexture; u.bloom.value = this.bl[0].texture; u.rays.value = vis > 0 ? this.ray2.texture : this.black; u.ao.value = this.ao2.texture; u.aoK.value = this.opt.ao ? 0.9 : 0; u.b1.value = this.mips[1].texture; u.b2.value = this.mips[3].texture;
     u.res.value.set(this.w, this.h); this.clock = (this.clock + dt) % 100; u.clock.value = this.clock; u.time.value = (shared.uTime.value % 100) + 0.01; u.near.value = cam.near; u.far.value = cam.far;
-    for (const k of ['dof', 'focus', 'radial', 'chroma', 'sat', 'flash', 'fade', 'hurt', 'bars', 'desat', 'imp', 'neg', 'lines']) u[k].value = f[k]; u.vig.value = f.vignette; u.expo.value = f.exposure; u.tint.value.copy(f.tint); u.flashC.value.copy(f.flashC); u.motion.value = this.opt.motion ? f.motion * Math.min(1, 0.012 / Math.max(dt, 0.004)) : 0;
+    for (const k of ['dof', 'focus', 'radial', 'chroma', 'sat', 'flash', 'fade', 'hurt', 'bars', 'desat', 'imp', 'neg', 'lines']) u[k].value = f[k]; if (this.calm) u.flash.value *= 0.25; u.vig.value = f.vignette; u.expo.value = f.exposure; u.tint.value.copy(f.tint); u.flashC.value.copy(f.flashC); u.motion.value = this.opt.motion ? f.motion * Math.min(1, 0.012 / Math.max(dt, 0.004)) : 0;
     this.waves.forEach((w, i) => { w.t += dt; const k = w.t / w.life, W = u.wv.value[i]; if (k >= 1) { W.w = 0; return; } v.copy(w.pos).project(cam); if (v.z > 1) { W.w = 0; return; } const dist = cam.position.distanceTo(w.pos); W.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, (1 - (1 - k) ** 2) * 9 * w.speed / Math.max(dist, 3) , Math.min(w.amp, (0.06 + 0.1 * k) * 0.5) * (1 - k) ** 1.5); u.wv2.value[i].set(0.06 + 0.1 * k, 0); });
+    this.heats.forEach((w, i) => { w.t += dt; const k = w.t / w.life, H = u.ht2.value[i]; H.x = 0; if (k >= 1) return; v.copy(w.pos).project(cam); if (v.z > 1) return; const D = Math.max(cam.position.distanceTo(w.pos), 2), s = 0.5 / Math.tan((cam.fov * Math.PI) / 360) / D; u.ht.value[i].set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, w.r * s, w.h * s); H.set(Math.min(0.0045, 0.03 / D) * Math.min(1, k * 8) * (1 - k), D * 0.96); });
     this.pass(this.fin, null); this.prevVP.copy(this.vp);
   }
 }

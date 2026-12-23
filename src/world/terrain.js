@@ -63,14 +63,14 @@ export class Terrain {
 export const bridgeY = (z) => { const t = clamp((z - BRIDGE.z0) / (BRIDGE.z1 - BRIDGE.z0)); return 0.25 + Math.sin(t * Math.PI) * 2.6; };
 
 // Inside a crater. vQ: place in the bowl (rim at 1), distance from the middle, how far it lies above the old ground.
-const BOWL = /* glsl */`varying vec4 vQ; uniform float uK,uHeat,uMe,uSeed,uCold; vec3 gV; float gN;
+const BOWL = /* glsl */`varying vec4 vQ; uniform float uK,uHeat,uMe,uSeed,uCold,uWarm; vec3 gV; float gN;
 vec2 hh(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5); }
 vec2 cells(vec2 x){ vec2 i=floor(x),f=fract(x),mr; float m=8.,e=8.; for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){ vec2 g=vec2(a,b),r=g+hh(i+g)-f; float d=dot(r,r); if(d<m){m=d;mr=r;} } for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){ vec2 g=vec2(a,b),r=g+hh(i+g)-f; if(dot(mr-r,mr-r)>.0001) e=min(e,dot(.5*(mr+r),normalize(r-mr))); } return vec2(e,m); }
 vec3 bake(vec3 col){ vec2 p=vQ.xy; gN=texture2D(uNoise,p*.23+uSeed*.13).r; gV=vec3(cells(p*2.7+uSeed+(vec2(texture2D(uNoise,p*.35+uSeed).r,gN)-.5)*1.1),0.); float in1=uK*smoothstep(1.1,.8,vQ.z);
   float seam=smoothstep(.09,.015,gV.x); float deep=smoothstep(.95,.1,vQ.z); return col*mix(1.,(.62-.38*deep)*(1.-.75*seam)*(.7+.6*gN),in1); } // scorched, darker with depth, black in the seams
 vec3 lava(){ float r=vQ.z, w=.05+.10*gN; float seam=smoothstep(w,w*.15,gV.x)*smoothstep(1.02,.55,r+(gN-.5)*.5), near=exp(-gV.x*8.), pool=smoothstep(.62,.12,r+(gN-.5)*.7);
   float h=uHeat*uHeat, T=seam*(1.25*uHeat-.55*r*(1.6-uHeat)-(.5-gN)*.4)+pool*h*(.25+.5*near)+near*h*.16*smoothstep(1.,.4,r); T=clamp(T,0.,1.)*smoothstep(.02,.12,uHeat)*uK;
-  vec3 c=mix(vec3(.30,.012,.002),vec3(2.1,.36,.035),smoothstep(.12,.55,T)); c=mix(c,vec3(3.6,1.55,.34),smoothstep(.62,1.,T))*smoothstep(.02,.22,T); return uCold>.5?c.bgr:c; }
+  vec3 c=mix(vec3(.30,.012,.002),vec3(2.1,.36,.035),smoothstep(.12,.55,T)); c=mix(c,vec3(3.6,1.55,.34),smoothstep(.62,1.,T))*smoothstep(.02,.22,T); c.g*=mix(.34,1.,uWarm); c.b*=mix(.9,1.,uWarm); return uCold>.5?c.bgr:c; } // the knight's blows bleed crimson, the god's run gold
 `;
 export function groundMaterial(cheap, bowl = null) { // bowl: uniforms of a crater, which is made of this same ground
   // Blend three baked surfaces by position and slope, with shallow black puddles.

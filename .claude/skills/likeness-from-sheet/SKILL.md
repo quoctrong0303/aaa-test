@@ -46,3 +46,17 @@ A painted sheet has ink lines at brow, nose, mouth and cheek. In the game's ligh
 Build the head alone (`THRALL_ONLY=head`) and render front, side and three-quarter at the size of the enlarged cut. Lay them next to the picture and name the three largest differences **in shape**, then in value, then in colour. Correct those three. Repeat until the difference left is style, not shape.
 
 Last, look at it in the game, from the player's camera and in the game's light: colours that match on a white background are often too bright and too saturated there.
+
+## The body: measure the outline before believing a critic
+
+```bash
+blender -b --factory-startup -P tools/forge/outline.py -- <concept front.png> <render front.png> <out.png>
+```
+
+It scales both figures to one height, prints where every row begins and ends, and paints the concept's surplus red and the model's surplus blue. Turn row differences into units and change the parts that are off, widest first.
+
+A reviewer, human or model, judges against the usual proportions, not against the sheet. The thrall was told to grow his legs by 15%; the rows showed that his legs were right, and that the hood was 32% too wide, the arms 20% too thin and the skirt 17% too deep. Correcting those made him look tall and lean.
+
+- A thin ray or horn that vanishes in one render changes the scale of that view. Compare heights only when both outlines have the same highest point.
+- In the side view centre on the head: the offset of back, hips and heels then shows the stoop.
+- For close-ups use `views.py --views headfront --head x,y,z,radius` at about 440 px. Rendering the whole figure large is slow.

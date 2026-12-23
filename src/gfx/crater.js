@@ -17,7 +17,7 @@ export class Craters {
     for (let j = 1; j < RINGS.length; j++) for (let i = 0; i < SEG; i++) { const a = (j - 1) * SEG + i, b = (j - 1) * SEG + ((i + 1) % SEG); if (j > 1) idx.push(a, a + SEG, b); idx.push(a + SEG, b + SEG, b); }
     this.slots = Array.from({ length: MAXCR }, () => {
       const g = new THREE.BufferGeometry(), at = (name, k) => { const b = new THREE.BufferAttribute(new Float32Array(n * k), k); g.setAttribute(name, b); return b; }, s = { P: at('position', 3), N: at('normal', 3), uv: at('uv', 2), F: at('full', 3), D: at('dent', 2), Q: at('q', 3) }; g.setIndex(idx);
-      s.u = { uK: { value: 0 }, uHeat: { value: 0 }, uMe: { value: 0 }, uSeed: { value: 0 }, uCold: { value: 0 } }; const m = (s.mesh = new THREE.Mesh(g, groundMaterial(false, s.u))); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; G.scene.add(m); return s;
+      s.u = { uK: { value: 0 }, uHeat: { value: 0 }, uMe: { value: 0 }, uSeed: { value: 0 }, uCold: { value: 0 }, uWarm: { value: 1 } }; const m = (s.mesh = new THREE.Mesh(g, groundMaterial(false, s.u))); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; G.scene.add(m); return s;
     });
     G.vfx.craters = this; const W = G.world; G.vfx.debris.world = { col: W.col, height: (x, z) => W.height(x, z) - this.dent(x, z) }; // stones roll into the bowl
   }
@@ -44,7 +44,7 @@ export class Craters {
     for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t], I[t + 1], I[t + 2]]; A.set(P[b * 3] - P[a * 3], y(b) - y(a), P[b * 3 + 2] - P[a * 3 + 2]); B.set(P[c * 3] - P[a * 3], y(c) - y(a), P[c * 3 + 2] - P[a * 3 + 2]); A.cross(B); if (A.y < 0) A.negate(); for (const v of [a, b, c]) { F[v * 3] += A.x; F[v * 3 + 1] += A.y; F[v * 3 + 2] += A.z; } }
     for (let k = 0; k < F.length; k += 3) A.fromArray(F, k).normalize().toArray(F, k);
     for (const n of ['P', 'N', 'uv', 'F', 'D', 'Q']) s[n].needsUpdate = true;
-    s.u.uSeed.value = seed; s.u.uCold.value = color[2] > color[0] ? 1 : 0; s.u.uMe.value = ++this.serial; s.mesh.visible = true; L.push({ s, x: p.x, z: p.z, y: T.base(p.x, p.z), R, D, id: this.serial, t: 0, k: 0, heat: 1, fill: 0 }); this.sync();
+    s.u.uSeed.value = seed; s.u.uCold.value = color[2] > color[0] ? 1 : 0; s.u.uWarm.value = clamp((color[1] / Math.max(color[0], 0.01) - 0.05) / 0.3); s.u.uMe.value = ++this.serial; s.mesh.visible = true; L.push({ s, x: p.x, z: p.z, y: T.base(p.x, p.z), R, D, id: this.serial, t: 0, k: 0, heat: 1, fill: 0 }); this.sync();
   }
   drop(c) { c.s.mesh.visible = false; const i = this.list.indexOf(c); if (i >= 0) this.list.splice(i, 1); }
   clear() { for (const c of [...this.list]) this.drop(c); this.sync(); }
