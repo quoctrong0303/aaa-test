@@ -4,7 +4,7 @@ Each texel knows its place on the body, its plate's edge distance and its occlus
 engraving, scratches, bright worn edges and glowing cracks follow the armour instead of tiling.
 """
 import numpy as np
-from eclipse_armor import CHAR, CLOTH, CRIMSON, GLOW, HORN, LEATHER, MAIL, PORCELAIN, STEEL
+from eclipse_armor import BONE, BURNT, CHAR, CLOTH, CRIMSON, GLOW, HORN, LEATHER, MAIL, PORCELAIN, STEEL, WRAP
 from sdf import F, fbm, length, par, rot, smoothstep as ss, v, vnoise
 
 
@@ -136,8 +136,38 @@ def paint(p, n, kind, edge, orn, ao, barb):
     alb[m] = np.array([0.026, 0.021, 0.020], F) * (0.6 + 0.8 * tone + 0.5 * mid[m] - 0.6 * gap)[:, None]
     ro[m], h[m] = 0.70 - 0.15 * tone, 0.0012 * (tone - gap) + 0.0006 * mid[m]
 
+    m = kind == BURNT                                               # skin baked to charcoal: drawn fibres, a net of dry cracks, ash on what faces up
+    q = p[m]
+    fib = par(lambda x: vnoise(np.where((np.abs(x[:, :1]) > 0.24) & (x[:, 2:] > 0.8), np.stack([x[:, 0] * 22 - x[:, 2] * 26, x[:, 1] * 210, (x[:, 0] + x[:, 2]) * 150], 1), x * v(190, 190, 20)), 24), q)
+    cb, tone = cells(q * 62 + 0.35 * np.stack([vnoise(q * 90, i) for i in (25, 26, 27)], 1), 14)
+    dry = ss(0.07, 0.0, cb) * ss(-0.25, 0.25, big[m] + 0.5 * mid[m])
+    ash = ss(0.25, 0.9, n[m][:, 2] + 0.5 * mid[m]) * 0.5
+    alb[m] = (np.array([0.036, 0.034, 0.037], F) * (1 + 0.30 * fib + 0.45 * mid[m] + 0.25 * tone - 0.75 * dry)[:, None]) * (1 - ash)[:, None] + np.array([0.105, 0.100, 0.098], F) * ash[:, None]
+    ro[m], h[m] = np.clip(0.74 + 0.10 * fib + 0.15 * ash, 0.4, 1), 0.0007 * fib + 0.0009 * mid[m] - 0.0011 * dry
+    m = kind == BONE                                                # scorched bone: ivory left on the ridges, soot in the hollows
+    q = p[m]
+    soot = np.clip(ss(0.95, 0.45, ao[m]) + 0.75 * ss(-0.15, 0.35, big[m] + 0.6 * mid[m]) + 0.25, 0, 1)
+    fx = q * v(1, 1, 1)
+    fx[:, 0] = np.abs(fx[:, 0])
+    for a, b, c, r in LOOK.get('hollows', ()):                      # sockets, nose, the gape of the jaw
+        soot = np.maximum(soot, 1.7 * ss(1.35, 0.75, length(fx - v(a, b, c)) / r))
+    cb, _ = cells(q * 48 + 0.5 * np.stack([vnoise(q * 70, i) for i in (28, 29, 33)], 1), 16)
+    split = ss(0.045, 0.0, cb) * ss(0.0, 0.3, mid[m] + 0.3)
+    alb[m] = (np.array([0.300, 0.245, 0.180], F) * (1 + 0.25 * mid[m])[:, None] * (1 - np.minimum(soot, 1)[:, None]) + np.array([0.050, 0.038, 0.030], F) * np.where(soot > 1, 1.8 - soot, soot)[:, None].clip(0.08, 1)) * (1 - 0.7 * split)[:, None]
+    ro[m], h[m] = 0.62 + 0.25 * np.minimum(soot, 1), 0.0005 * mid[m] - 0.0008 * split
+    m = kind == WRAP                                                # old linen wound in turns
+    q = p[m]
+    arm = (np.abs(q[:, 0]) > 0.24) & (q[:, 2] > 0.8)
+    s = np.where(arm, (np.abs(q[:, 0]) * 0.643 - q[:, 2] * 0.766) / 0.026, q[:, 2] / 0.031) + 0.25 * vnoise(q * 20, 34) + 0.9 * q[:, 1] / 0.10
+    s = s - np.floor(s)
+    fold_ = ss(0.12, 0.0, s) + 0.5 * ss(0.90, 1.0, s)
+    weft = np.sin((q[:, 0] + q[:, 1]) * 2100) * np.sin(q[:, 2] * 2100)
+    stain = np.clip(dirt[m] * 1.2 + 0.6 * ss(0.0, 0.5, big[m]), 0, 1)
+    alb[m] = (np.array([0.170, 0.148, 0.120], F) * (1 + 0.12 * weft + 0.30 * mid[m] - 0.60 * fold_)[:, None]) * (1 - 0.72 * stain)[:, None]
+    ro[m], h[m] = 0.95, 0.0012 * s - 0.0010 * fold_ + 0.00012 * weft
+
     # ---- cracks: black burnt lips with light inside
-    g = wound(p) * np.isin(kind, (STEEL, CHAR))
+    g = wound(p) * np.isin(kind, LOOK.get('cracked', (STEEL, CHAR)))
     g = np.where(kind == CHAR, np.maximum(g * 0.8, 0.10 + 0.34 * ss(0.15, 0.5, big)), g)
     s = np.nonzero(g > 0.02)[0]
     if len(s):
@@ -149,7 +179,7 @@ def paint(p, n, kind, edge, orn, ao, barb):
         w1, w2 = 0.075 * cw * gg ** 0.8, 0.085 * cw * np.clip(gg - 0.42, 0, 1)
         k = np.maximum(ss(1.0, 0.45, b1 / np.maximum(w1, 1e-4)), 0.8 * ss(1.0, 0.4, b2 / np.maximum(w2, 1e-4)))
         lip = np.maximum(ss(3.4, 1.0, b1 / np.maximum(w1, 1e-4)), ss(3.0, 1.0, b2 / np.maximum(w2, 1e-4)))
-        em[s] = k * ss(0.02, 0.25, gg)
+        em[s] = k * ss(0.02, 0.25, gg) * np.where(kind[s] == BURNT, LOOK.get('skin_glow', 1.0), LOOK.get('coal_glow', 1.0))
         alb[s] *= (1 - 0.80 * lip)[:, None]
         ro[s] = ro[s] + (0.85 - ro[s]) * lip
         me[s] *= 1 - 0.7 * lip
@@ -257,12 +287,15 @@ def paint(p, n, kind, edge, orn, ao, barb):
         ro[f] -= 0.08 * s
     m = kind == GLOW
     em[m], alb[m] = LOOK['lamp'], 0.02
+    if LOOK.get('coal'):                                            # a live coal: white-orange seams between darker crusts
+        cb, tone = cells((p[m] + 0.004 * np.stack([vnoise(p[m] * 90, i) for i in (35, 36, 37)], 1)) * LOOK['coal'], 18)
+        em[m] = 0.22 + 0.22 * tone + 0.60 * ss(0.30, 0.02, cb)
     shade = (0.25 + 0.75 * ao)[:, None]
     if LOOK['form'] or LOOK['ink']:                                 # brushwork of the concept sheet: planes picked out by a high light, a dark line under every lip
         s = np.nonzero((p[:, 0] < 5) & (kind != GLOW))[0]
         k = np.where(np.isin(kind[s], (CLOTH, CRIMSON)), n[s] @ v(-0.80, 0, 0.30), n[s] @ v(-0.34, 0, 0.94)) + 0.10 * mid[s]
         form = np.interp(k, [-0.9, -0.35, 0.0, 0.35, 0.8], [0.42, 0.62, 1.04, 1.50, 1.75])
-        line = ss(0.0030, 0.0016, edge[s]) * np.isin(kind[s], (STEEL, CLOTH, CRIMSON, LEATHER))
+        line = ss(0.0030, 0.0016, edge[s]) * np.isin(kind[s], (STEEL, CLOTH, CRIMSON, LEATHER, WRAP))
         shade[s, 0] *= (1 + LOOK['form'] * (form - 1)) * (1 - LOOK['ink'] * line)
     return np.clip(alb * shade, 0.004, 0.9), np.clip(ro, 0.05, 1), np.clip(me, 0, 1), h, em
 
