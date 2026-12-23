@@ -34,13 +34,13 @@ const A = new V3(), B = new V3(), T = new V3(), D = new V3(), N = new V3();
 // The sheet of air a blade sweeps: a torn fire body with one white-hot edge, thin strokes beside it,
 // and a dark smoke shadow underneath. It follows the real blade path and keeps burning after the blade has gone.
 export class Trail {
-  constructor(scene, { color = [1, 0.12, 0.08], life = 0.24, power = 1, strokes = false, width = 0.62, sag = 0.3, scale = 1 }) { // scale: size of the wielder, so a giant's cut keeps the same shape
+  constructor(scene, { color = [1, 0.12, 0.08], life = 0.24, power = 1, strokes = false, width = 0.62, sag = 0.3, scale = 1, near = 0.8 * scale, soot = 0.93 / Math.sqrt(scale) }) { // scale: size of the wielder, so a giant's cut keeps the same shape
     this.life = life; this.sag = sag * scale; this.scale = scale; this.n = Math.ceil((life * SMOKE) / STEP) + 4; this.s = []; this.sw = null; this.power = power;
     const V = this.n * SUB + 24; this.max = V; const g = (this.g = new THREE.BufferGeometry()), at = (name, k) => { const b = new THREE.BufferAttribute(new Float32Array(V * 2 * k), k).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); return b; };
     this.pa = at('position', 3); this.ka = at('k', 4); this.na = at('n', 3); const idx = []; for (let i = 0; i < V - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx); g.setDrawRange(0, 0);
     this.meshes = []; this.seed = { value: 0 }; this.gain = { value: power };
-    const add = (fragmentShader, u, o) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uC: { value: new V3(...color) }, uP: this.gain, uW: { value: width }, uLag: { value: 0 }, uOff: { value: 0 }, uSink: { value: 0 }, uSeed: this.seed, uThin: { value: 0 }, uNear: { value: 0.8 * scale }, uNoise: shared.uNoise, uTime: shared.uTime, ...u }, vertexShader: VERT, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; m.visible = false; scene.add(m); this.meshes.push(m); return m; };
-    add(DARK, { uC: { value: new V3(0.0065, 0.003, 0.0045) }, uP: { value: 0.93 / Math.sqrt(scale) }, uSink: { value: 0.025 } }, {}).renderOrder = 10;
+    const add = (fragmentShader, u, o) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uC: { value: new V3(...color) }, uP: this.gain, uW: { value: width }, uLag: { value: 0 }, uOff: { value: 0 }, uSink: { value: 0 }, uSeed: this.seed, uThin: { value: 0 }, uNear: { value: near }, uNoise: shared.uNoise, uTime: shared.uTime, ...u }, vertexShader: VERT, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; m.visible = false; scene.add(m); this.meshes.push(m); return m; };
+    add(DARK, { uC: { value: new V3(0.0065, 0.003, 0.0045) }, uP: { value: soot }, uSink: { value: 0.025 } }, {}).renderOrder = 10;
     add(FIRE, {}, { blending: THREE.AdditiveBlending }).renderOrder = 13;
     if (strokes) for (const [off, lag, w] of [[0.07, 0.35, 0.16], [-0.09, 0.7, 0.12]]) add(FIRE, { uOff: { value: off * scale }, uLag: { value: lag }, uW: { value: w }, uThin: { value: 1 }, uP: (this.thin ||= { value: power * 0.4 }) }, { blending: THREE.AdditiveBlending }).renderOrder = 13;
   }
