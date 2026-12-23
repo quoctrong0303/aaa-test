@@ -33,10 +33,19 @@ export function installFog() {
 }
 
 export const MAXCR = 6; // open craters at once: see crater.js
-export const shared = { uCrN: { value: 0 }, uCrC: { value: new THREE.Vector3() }, uCrA: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uCrB: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uTime: { value: 0 }, uNoise: { value: null }, uCrimson: { value: 0 }, uFire: { value: 0 } /* the ring of fire is burning */, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0.4) } };
+export const shared = { uCrN: { value: 0 }, uCrC: { value: new THREE.Vector3() }, uCrA: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uCrB: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uTime: { value: 0 }, uNoise: { value: null }, uCrimson: { value: 0 }, uFire: { value: 0 } /* the ring of fire is burning */, uSee: { value: 0 } /* the camera follows the knight, so nothing may hide him */, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0.4) } };
 
 export let T = null;
 export const mats = {};
+
+// A sieve of pixels for whatever stands between the lens and the knight. IGN: an even grain that the eye reads as glass.
+const IGN = 'float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));';
+/** For giants: opens a window round the knight in any part of them that is nearer to the camera than he is. v: the fragment in view space. */
+export const SEE_KNIGHT = `if(uSee>0.){ vec3 kn=(viewMatrix*vec4(uKnight+vec3(0.,1.,0.),1.)).xyz, fr=-vViewPosition; float kt=dot(fr,kn)/dot(kn,kn); if(kt<.86){ vec3 off=fr-kn*kt; off.y*=.62; float gone=smoothstep(1.05*kt,.72*kt,length(off))*smoothstep(.86,.74,kt)*uSee; ${IGN} if(gone*1.01>ign) discard; } }`;
+// Loose things (shields, blades, stones) melt away right before the lens.
+const NEAR_LENS = `
+ if(vLoose>.5){ float nl=smoothstep(2.7,1.5,distance(vWP,cameraPosition))*uSee; if(nl>0.){ ${IGN} if(nl*1.01>ign) discard; } }
+`;
 
 // uCrA: x, z, radius of the hole, order of birth. uCrB: ground height, depth now, full radius.
 export const CRATER = `uniform int uCrN; uniform vec3 uCrC; // uCrC: a circle round them all, x, z and radius squared, so everything else skips the search
@@ -70,9 +79,10 @@ export function injectWorld(s) {
 const shifted = (chunk) => THREE.ShaderChunk[chunk].replace(/texture2D\( (\w+), (v\w+Uv) \)/g, 'textureGrad($1,$2+vec2(gRow,0.),dFdx($2),dFdy($2))');
 function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false } = {}) { // laid: also used for inlays in the floor, which break with it
   mat.onBeforeCompile = (s) => {
-    injectWorld(s); s.uniforms.uFire = shared.uFire;
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform float uFire,uTime; float gAsh; float gWet; float gRow;' + (laid ? CRATER : ''))
-      .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
+    injectWorld(s); s.uniforms.uFire = shared.uFire; s.uniforms.uSee = shared.uSee; // three tells only the vertex shader that a mesh is instanced
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vLoose=1.;\n#else\n vLoose=0.;\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform float uFire,uTime,uSee; float gAsh; float gWet; float gRow; varying float vLoose;' + (laid ? CRATER : ''))
+      .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${NEAR_LENS}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
        { vec4 n1=texture2D(uNoise,vWP.xz*.013+vWP.y*.009); vec4 n2=texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*.35)*.05);
          diffuseColor.rgb*=.55+.95*n1.r; diffuseColor.rgb*=mix(vec3(1.08,.98,.9),vec3(.9,.98,1.1),n1.a);
          float streak=smoothstep(.5,.75,n2.r)*(1.-abs(vWN.y))*${bond ? 'smoothstep(.40,.62,texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*1.3)*.017+.4).r)' : '1.'}; diffuseColor.rgb*=1.-.5*streak;
