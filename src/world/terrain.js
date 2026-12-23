@@ -77,10 +77,10 @@ export function groundMaterial(cheap, bowl = null) { // bowl: uniforms of a crat
   const m = cheap ? new THREE.MeshLambertMaterial({ map: T.rock.map, normalMap: T.rock.normalMap }) : new THREE.MeshStandardMaterial({ ...T.rock, normalScale: new THREE.Vector2(1, 1) });
   const src = { uGm: T.ground.map, uGn: T.ground.normalMap, uPm: T.paving.map, uPn: T.paving.normalMap };
   m.onBeforeCompile = (s) => {
-    injectWorld(s); s.uniforms.uCrimson = shared.uCrimson; if (bowl) { Object.assign(s.uniforms, bowl);
+    injectWorld(s); s.uniforms.uCrimson = shared.uCrimson; s.uniforms.uFire = shared.uFire; if (bowl) { Object.assign(s.uniforms, bowl);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 full,q; attribute vec2 dent; uniform float uK; varying vec4 vQ;')
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mix(normal,full,uK));').replace('#include <begin_vertex>', 'vec3 transformed=position; transformed.y+=dent.x*uK+dent.y; vQ=vec4(q,dent.x);'); } for (const k in src) s.uniforms[k] = { value: src[k] };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise,uGm,uGn,uPm,uPn; uniform float uTime,uCrimson; vec3 gW; float gPud; vec3 gTri;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise,uGm,uGn,uPm,uPn; uniform float uTime,uCrimson,uFire; vec3 gW; float gPud; vec3 gTri;
 ${cheap ? '' : CRATER}${bowl ? BOWL : ''}vec3 gDx,gDy;
 vec3 RK(sampler2D t,float k){ return textureGrad(t,vWP.zy*k,gDx.zy*k,gDy.zy*k).rgb*gTri.x+textureGrad(t,vWP.xz*k,gDx.xz*k,gDy.xz*k).rgb*gTri.y+textureGrad(t,vWP.xy*k,gDx.xy*k,gDy.xy*k).rgb*gTri.z; }
 vec3 RN(sampler2D t,float k){ vec2 a=textureGrad(t,vWP.zy*k,gDx.zy*k,gDy.zy*k).xy*2.-1.,b=textureGrad(t,vWP.xz*k,gDx.xz*k,gDy.xz*k).xy*2.-1.,c=textureGrad(t,vWP.xy*k,gDx.xy*k,gDy.xy*k).xy*2.-1.; return vec3(0.,a.y,a.x)*gTri.x+vec3(b.x,0.,b.y)*gTri.y+vec3(c.x,c.y,0.)*gTri.z; } // cliffs take the rock from three sides, so it never stretches
@@ -97,9 +97,14 @@ vec3 RN(sampler2D t,float k){ vec2 a=textureGrad(t,vWP.zy*k,gDx.zy*k,gDy.zy*k).x
           diffuseColor.rgb*=r1*gW.x+p1*gW.y+g1*gW.z*vec3(1.02,.96,.92);
           diffuseColor.rgb*=.5+1.05*nz; ${cheap ? '' : 'float ch=smoothstep(.55,.75,texture2D(uNoise,vWP.xz*.034+.3).g); diffuseColor.rgb*=1.-.45*ch*gW.z;'}
           float pd=texture2D(uNoise,vWP.xz*.0165+.61).r+(texture2D(uNoise,vWP.xz*.16+.2).r-.5)*.035-.05*smoothstep(.5,.72,nf)-.06*(1.-smoothstep(.97,.995,sl)); // water level: a ragged, definite shore
-          gPud=smoothstep(.604,.614,pd)${bowl ? '*(1.-uK*smoothstep(1.2,1.,vQ.z))' : ''}; float damp=smoothstep(.572,.604,pd)*(1.-gPud); diffuseColor.rgb*=1.-.42*damp-.66*gPud; ${bowl ? 'diffuseColor.rgb=bake(diffuseColor.rgb);' : ''} }`)
+          gPud=smoothstep(.602,.622,pd)${bowl ? '*(1.-uK*smoothstep(1.2,1.,vQ.z))' : ''}; float damp=smoothstep(.572,.604,pd)*(1.-gPud); diffuseColor.rgb*=1.-.42*damp-.66*gPud; ${bowl ? 'diffuseColor.rgb=bake(diffuseColor.rgb);' : ''} }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.93-.22*gW.y,.045,gPud);')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular*=mix(vec3(1.),vec3(1.25,.30,.28),uCrimson); // the water mirrors the sky as it is now')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n reflectedLight.indirectSpecular*=mix(vec3(1.),vec3(1.25,.30,.28),uCrimson); // the water mirrors the sky as it is now
+ { vec2 fq=vWP.xz-vec2(${ARENA.x}.,${ARENA.z}.); float fd=length(fq), R=${(ARENA.r + 0.8).toFixed(1)}, wn=texture2D(uNoise,vWP.xz*.09+uTime*.004).r;
+   reflectedLight.indirectSpecular*=mix(1.,.16+.34*smoothstep(.35,.7,wn),gPud); // black water: the pale horizon is broken up, or a pool shines like a hole in the floor
+   if(uFire>.01&&fd<R+9.){ float fl=.8+.2*sin(uTime*7.+atan(fq.y,fq.x)*23.), gl=exp(-abs(fd-R)*.42); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.34,.075)*gl*fl*uFire*2.6;
+     if(gPud>.02&&fd<R){ vec3 vv=normalize(vWP-cameraPosition); vec2 rp=(vec2(texture2D(uNoise,vWP.xz*.23+uTime*.017).a,texture2D(uNoise,vWP.zx*.23-uTime*.015).a)-.5)*.16; vec3 rr=reflect(vv,normalize(vec3(rp.x,1.,rp.y))); float A=dot(rr.xz,rr.xz), B=dot(fq,rr.xz), t=(-B+sqrt(max(B*B-A*(fd*fd-R*R),0.)))/max(A,1e-4), hy=rr.y*t; vec2 hp=fq+rr.xz*t; float an=atan(hp.y,hp.x)/6.28318, tall=.5+2.6*smoothstep(.36,.70,textureLod(uNoise,vec2(an*44.,-uTime*.13),1.).r);
+       reflectedLight.indirectSpecular+=gPud*uFire*vec3(1.,.30,.05)*smoothstep(tall*1.3,0.,hy)*(.25+.75*pow(1.-clamp(-vv.y,0.,1.),2.))*(.25+.55*smoothstep(.35,.7,wn)); } } } // the ring of fire, seen again in the pools`)
       .replace('#include <normal_fragment_maps>', `
         ${cheap ? 'if(gPud<.95){ vec2 u=vMapUv; vec3 mapN=gW.y>.5?texture2D(uPn,u*.83).xyz*2.-1.:gW.x>.5?vec3(0.,0.,1.):texture2D(uGn,u*1.3).xyz*2.-1.; mapN.xy*=1.-gPud; normal=normalize(tbn*mapN); if(gW.x>.5) normal=normalize(nonPerturbedNormal+(viewMatrix*vec4(RN(normalMap,.12),0.)).xyz); }' : `{ vec2 u=vMapUv; vec3 mg=texture2D(uGn,u*1.7).xyz*2.-1.+vec3((texture2D(uGn,u.yx*.47+.3).xy*2.-1.)*.8,0.),mp=texture2D(uPn,u*.83).xyz*2.-1.; vec3 mapN=normalize(vec3(0.,0.,1.)*gW.x+mg*gW.z+mp*gW.y); mapN.xy*=1.-gPud; 
           vec2 rp=vec2(texture2D(uNoise,vWP.xz*.12+uTime*.013).a,texture2D(uNoise,vWP.zx*.12-uTime*.011).a)-.5; mapN.xy+=rp*.05*gPud; normal=normalize(tbn*mapN); if(gW.x>.01) normal=normalize(normal+(viewMatrix*vec4(RN(normalMap,.12)*.85+RN(normalMap,.031)*1.5,0.)).xyz*gW.x); }`}`);

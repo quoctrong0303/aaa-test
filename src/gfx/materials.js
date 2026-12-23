@@ -28,7 +28,7 @@ export function installFog() {
 }
 
 export const MAXCR = 6; // open craters at once: see crater.js
-export const shared = { uCrN: { value: 0 }, uCrC: { value: new THREE.Vector3() }, uCrA: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uCrB: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uTime: { value: 0 }, uNoise: { value: null }, uCrimson: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0.4) } };
+export const shared = { uCrN: { value: 0 }, uCrC: { value: new THREE.Vector3() }, uCrA: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uCrB: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uTime: { value: 0 }, uNoise: { value: null }, uCrimson: { value: 0 }, uFire: { value: 0 } /* the ring of fire is burning */, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0.4) } };
 
 export let T = null;
 export const mats = {};
