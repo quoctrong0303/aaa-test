@@ -89,7 +89,7 @@ export class Trail {
 
 // The flying crescent of Blood Moon Slash, from its flight direction (+z). The leading edge stands higher than the tail, so it reads from behind.
 export function crescent() { const n = 56, m = 10, p = [], uv = [], idx = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const t = i / n, a = lerp(-1.3, 1.3, t), w = Math.sin(t * Math.PI) ** 0.8, v = j / m, r = (1 - (1 - v) * 0.62 * w) * (1 + 0.1 * w); p.push(Math.sin(a) * r, 0.2 * v * w - 0.07 + 0.03 * Math.sin(t * 13) * v, Math.cos(a) * r - 0.6 - (1 - v) * 0.4 * w); uv.push(t, v); if (i < n && j < m) { const k = i * (m + 1) + j; idx.push(k, k + 1, k + m + 1, k + 1, k + m + 2, k + m + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; }
-export const CRESCENT = /* glsl */`float e=vUv.y, tip=pow(max(sin(vUv.x*3.1416),0.),.7); vec2 q=vec2(vUv.x*.8+uSeed,e*1.1);
+export const CRESCENT = /* glsl */`float e=clamp(vUv.y,0.,1.), tip=pow(max(sin(vUv.x*3.1416),0.),.7); vec2 q=vec2(vUv.x*.8+uSeed,e*1.1);
   float torn=smoothstep(.14,.48,N(q+vec2(0.,uTime*.7))*N(q*vec2(2.7,1.8)+vec2(uTime*.15,uTime*1.3))*1.7), comb=max(smoothstep(.58,.74,N(vec2(vUv.x*.16+uSeed-uTime*.5,e*4.1))),.8*smoothstep(.60,.72,N(vec2(vUv.x*.24-uSeed+uTime*.25,e*7.3))));
   float aa=clamp(fwidth(e),.002,.4), seam=.885+.02*(N(vec2(vUv.x*.6+uSeed,.71))-.5), cutIn=smoothstep(.055+aa,.012,abs(e-seam));
   float env=smoothstep(0.,.08,k)*(1.-smoothstep(.72,1.,k)), burn=smoothstep(k*.8-.25,k*.8+.05,torn*.5+e*.5);

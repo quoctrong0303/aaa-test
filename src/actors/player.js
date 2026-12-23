@@ -19,7 +19,7 @@ export { gaitRate };
 
 export class Player {
   constructor(G) {
-    this.G = G; this.rig = new Humanoid(hero ? hero.dims : {}, hero ? buildHeroSword : buildPlayer, characterMaterial({ glow: 0xff1428, glowPower: 3.4, edge: 0xff1a20 })); if (hero) dressRig(this.rig); G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.38;
+    this.G = G; this.rig = new Humanoid(hero ? hero.dims : {}, hero ? buildHeroSword : buildPlayer, characterMaterial({ glow: 0xff1428, glowPower: 3.4, edge: 0xff1a20 })); if (hero) dressRig(this.rig); this.rig.u.uRim.value.setRGB(0.2, 0.31, 0.56); /* a cold edge, so he stands clear of red, brown and dark giants */ G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.38;
     this.cape = new Cape(hero ? { w: 0.5, flare: 2.0, h: 1.32, cols: 11, rows: 14, color: 0x4a0c10, trim: 0x5a0c12, glow: 0.12, pleats: 34 } : { w: 0.42, flare: 2.1, h: 1.2, cols: 9, rows: 13, color: 0x0b080a, trim: 0xb01020 }); G.scene.add(this.cape.mesh); if (hero && !hero.cape) this.cape.mat.visible = false; this.trail = new Trail(G.scene, { color: CR, life: 0.24, strokes: true, edge: [1, 0.4, 0.36], body: [1, 0.05, 0.045], hot: [1, 0.84, 0.82] });
     this.want = makePose(); this.loco = makePose(); this.vel = new V3(); this.tmp = new V3(); this.sph = [[new V3(), 0.21], [new V3(), 0.2], [new V3(), hero ? 0.29 : 0.18], [new V3(), hero ? 0.25 : 0.15], [new V3(), hero ? 0.25 : 0.15]]; this.pb = new V3(); this.pt = new V3(); this.reset();
   }

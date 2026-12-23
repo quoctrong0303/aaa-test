@@ -238,7 +238,12 @@ export class World {
     vars.forEach((g, i) => this.inst(g, mats.bark, lists[i]));
     // the great twisted tree and its roots strangling the temple and road
     const gx = -74, gz = 22, gy = this.terrain.base(gx, gz); this.add('bark', this.tree(71), M(gx, gy, gz, 0, 1, 0.1, 5.2, 4.8), 0, 'west');
-    const root = (pts, r) => this.add('bark', tube(pts.map(([x, z, h], i) => [x, this.terrain.height(x, z) + h, z, r * (1 - i / pts.length * 0.8)]), 9, 7, 0.1), null, 0, 'mid');
+    const grain = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
+    const root = (pts, r) => { // a thick root with thinner ones wound around it, bark at the scale of the paving
+      const p = pts.map(([x, z, h], i) => [x, this.terrain.height(x, z) + h, z, r * (1 - i / pts.length * 0.8)]), c = new THREE.CatmullRomCurve3(p.map((q) => new THREE.Vector3(q[0], q[1], q[2]))), n = (p.length - 1) * 4, g = [grain(tube(p, 13, 8, 0.12), 3, 2)];
+      for (let s = 0; s < 3; s++) g.push(grain(tube([...Array(n + 1)].map((_, i) => { const t = i / n, q = c.getPoint(t), d = c.getTangent(t), f = t * (p.length - 1), k = Math.min(Math.floor(f), p.length - 2), R0 = lerp(p[k][3], p[k + 1][3], f - k), a = s * 2.1 + t * (4 + s * 1.3) + Math.sin(i * 1.7 + s) * 0.25, l = Math.hypot(d.x, d.z) || 1, o = R0 * (0.94 + 0.1 * Math.sin(i * 0.9 + s * 2)); return [q.x + (-d.z / l) * Math.cos(a) * o, q.y + Math.sin(a) * o, q.z + (d.x / l) * Math.cos(a) * o, R0 * (0.3 - s * 0.05)]; }), 6, 3, 0.1), 1, 1));
+      this.add('bark', merge(g), null, 0, 'mid');
+    };
     root([[-70, 24, 1], [-66, 31, 2.4], [-60, 35, 0.6], [-57, 42, 1.3], [-50, 48, 0.2], [-44, 52, -0.5]], 1.0); root([[-70, 20, 1], [-62, 17.6, 4.6], [-52, 20, -0.1], [-40, 17, 1.7], [-30, 20, 0], [-22, 16, 0.5], [-15, 17, -0.6]], 0.9); root([[-73, 28, 1], [-72, 40, 2.8], [-68, 50, 1], [-62, 57, 1.8], [-56, 60, -0.6]], 0.85);
     root([[50, 14, -1], [44, 18, 2.2], [36, 16, 0.1], [29, 20, 1.6], [23, 17, -0.5]], 0.7); root([[14, 186, -1], [10, 181, 1.6], [7.5, 175, 0.2], [9, 167, 1.2], [13, 161, -0.6]], 0.6); root([[-16, 180, -1], [-11, 176, 1.8], [-8, 169, 0.3], [-10, 161, 1.2], [-15, 158, -0.6]], 0.6);
   }
