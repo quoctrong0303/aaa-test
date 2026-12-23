@@ -15,6 +15,11 @@ export class GameCamera {
   clip(x, y, z, c) { const dx = c.x - x, dy = c.y - y, dz = c.z - z, l = Math.hypot(dx, dy, dz); for (let d = 1.2; d <= l; d += 0.35) if (this.G.world.col.solidAt(x + (dx * d) / l, y + (dy * d) / l, z + (dz * d) / l, 0.3)) { const k = Math.max(1.2, d - 0.6) / l; c.set(x + dx * k, y + dy * k, z + dz * k); return; } }
   play(shots, onEnd, onSkip) { this.shots = { list: shots, i: 0, t: 0, onEnd, onSkip }; this.G.post.first = true; shots[0].on?.(); }
   skip() { const s = this.shots; if (!s) return; this.shots = null; (s.onSkip || s.onEnd)?.(); }
+  // Whoever stands between the lens and the knight goes out of sight as a whole, and comes back when he steps aside.
+  veil(rdt) {
+    const G = this.G, P = G.player.pos, c = this.cam.position, dx = P.x - c.x, dz = P.z - c.z, l2 = dx * dx + dz * dz || 1, on = G.state === 'play' && !this.shots && !this.sp;
+    for (const a of [G.sera, ...G.husks]) { const u = a?.rig?.u; if (!u?.uVeil || u.uWindow || !a.rig.group.visible) continue; const x = a.pos.x - c.x, z = a.pos.z - c.z, t = clamp((x * dx + z * dz) / l2, 0, 1), gap = Math.hypot(x - dx * t, z - dz * t); const want = on && t < 0.85 ? smooth(1, 0.5, gap) : 0; u.uVeil.value = Math.abs(want - u.uVeil.value) < 0.01 ? want : damp(u.uVeil.value, want, 9, rdt); }
+  }
   update(dt, rdt) {
     const G = this.G, P = G.player, c = this.cam, F = G.post.fx, I = G.input, set = G.settings; let fov = 56, dof = 0, focus = 8; this.t += rdt; this.trauma = Math.max(G.shakeFloor || 0, this.trauma - rdt * 1.6);
     if (this.shots) {
@@ -25,14 +30,14 @@ export class GameCamera {
       const L = G.lock, sprint = P.sprint && P.speed > 5.5; this.lockK = damp(this.lockK, L ? 1 : 0, 6, rdt); const big = L?.boss; let want = this.dist + (sprint ? 0.5 : 0);
       if (L) { L.lockPoint(this.lp); const dx = this.lp.x - P.pos.x, dz = this.lp.z - P.pos.z, d = Math.hypot(dx, dz); this.yaw = dampAngle(this.yaw, Math.atan2(dx, dz), 7, rdt); this.pitch = damp(this.pitch, big ? lerp(0.02, 0.16, clamp((d - 5) / 16)) : 0.26, 5, rdt); want = big ? lerp(8.2, 6.6, clamp((d - 6) / 16)) : 5.4; }
       this.v.copy(P.pos).y += P.act?.name === 'ascend' ? 1.5 : 1.55; this.pivot.x = damp(this.pivot.x, this.v.x, 16, dt || rdt); this.pivot.z = damp(this.pivot.z, this.v.z, 16, dt || rdt); this.pivot.y = damp(this.pivot.y, this.v.y, 9, dt || rdt);
-      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), sh = lerp(0.42, big ? 0.9 : 0.6, this.lockK); const ox = this.pivot.x - fz * sh, oz = this.pivot.z + fx * sh, oy = this.pivot.y + 0.12; // collision along the arm
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), sh = lerp(0.42, big ? lerp(1.7, 0.9, clamp((Math.hypot(this.lp.x - P.pos.x, this.lp.z - P.pos.z) - 6) / 8)) : 0.6, this.lockK); /* close to a giant the lens steps aside, so the two bodies do not merge */ const ox = this.pivot.x - fz * sh, oz = this.pivot.z + fx * sh, oy = this.pivot.y + 0.12; // collision along the arm
       let free = want; for (let d = 0.6; d <= want; d += 0.3) if (G.world.col.solidAt(ox - fx * cp * d, oy + sp * d, oz - fz * cp * d, 0.22) || oy + sp * d > G.world.ceiling(ox - fx * cp * d, oz - fz * cp * d)) { free = Math.max(0.7, d - 0.35); break; } this.cur = free < this.cur ? damp(this.cur, free, 24, rdt) : damp(this.cur, free, 4, rdt);
       c.position.set(ox - fx * cp * this.cur, oy + sp * this.cur, oz - fz * cp * this.cur); this.look.set(ox + fx * cp * 6, oy - sp * 6, oz + fz * cp * 6); if (this.lockK > 0.01 && L) { this.v.copy(this.lp); this.v.lerp(this.pivot, big ? 0.5 : 0.55); const dl = c.position.distanceTo(this.look); this.v.sub(c.position).setLength(dl).add(c.position); this.look.lerp(this.v, this.lockK * 0.9); }
       fov = 56 + (sprint ? 6 : 0) + (big ? 6 : 0);
       if (this.sp) { const s = this.sp; s.t += dt; const k = clamp(s.t / s.d); s.f(k, this.v, this.lp2 || (this.lp2 = new V3())); const w = smooth(0, 0.1, k) * (1 - smooth(0.88, 1, k)); if (w > 0.98 || true) { c.position.lerp(this.v, w); this.look.lerp(this.lp2, w); } const gy = G.world.height(c.position.x, c.position.z) + 0.3; if (c.position.y < gy) c.position.y = gy; fov = lerp(fov, s.fov, w); dof = (s.dof || 0) * w; focus = c.position.distanceTo(P.pos); if (k >= 1) this.sp = null; }
       this.kt -= rdt; if (this.kt > 0) fov += this.fovK; this.fov = damp(this.fov, fov, 8, rdt);
     }
-    shared.uSee.value = damp(shared.uSee.value, G.state === 'play' && !this.shots && !this.sp ? 1 : 0, 9, rdt); this.springs(rdt); const act = this.shots ? 0 : set.shake; c.fov = this.fov + clamp(this.zoom, -7, 3) * act; c.lookAt(this.look); c.position.addScaledVector(this.push, act); const tr = this.trauma * this.trauma * set.shake, n = (o) => (vnoise(this.t * 22 + o, o * 3.1) - 0.5) * 2; if (tr > 0.0005) { c.rotateX(n(1) * tr * 0.045); c.rotateY(n(40) * tr * 0.045); c.rotateZ(n(80) * tr * 0.05); c.position.x += n(120) * tr * 0.1; c.position.y += n(160) * tr * 0.1; }
+    this.veil(rdt); shared.uSee.value = damp(shared.uSee.value, G.state === 'play' && !this.shots && !this.sp ? 1 : 0, 9, rdt); this.springs(rdt); const act = this.shots ? 0 : set.shake; c.fov = this.fov + clamp(this.zoom, -7, 3) * act; c.lookAt(this.look); c.position.addScaledVector(this.push, act); const tr = this.trauma * this.trauma * set.shake, n = (o) => (vnoise(this.t * 22 + o, o * 3.1) - 0.5) * 2; if (tr > 0.0005) { c.rotateX(n(1) * tr * 0.045); c.rotateY(n(40) * tr * 0.045); c.rotateZ(n(80) * tr * 0.05); c.position.x += n(120) * tr * 0.1; c.position.y += n(160) * tr * 0.1; }
     c.updateProjectionMatrix(); c.updateMatrixWorld(); F.dof = damp(F.dof, dof, 8, rdt); F.focus = focus;
   }
 }
