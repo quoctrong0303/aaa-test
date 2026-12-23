@@ -6,12 +6,13 @@ import { shared } from '../gfx/materials.js';
 import knight from '../assets/knight.glb?url';
 import azrael from '../assets/azrael.glb?url';
 import sera from '../assets/sera.glb?url';
+import thrall from '../assets/thrall.glb?url';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, FINGER = /^(thumb|index|middle|ring|pinky)(\d)([LR])$/;
 const RIG = ['hips', 'spine', 'chest', 'neck', 'head', ...['R', 'L'].flatMap((s) => ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot'].map((n) => n + s))];
 const basis = (y, z) => { const a = y.clone().normalize(), c = z.clone().addScaledVector(a, -z.dot(a)).normalize(); return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(a, c), a, c)); };
 
-export let hero = null, idol = null, keeper = null;
+export let hero = null, idol = null, keeper = null, guard = null;
 /** Without an id: the game's own hero (tools/character/blender/eclipse_knight.py). With one: public/characters/<id>/character.glb. Resolves to null when it cannot be used, so the built-in hero remains. */
 export async function loadHero(id) {
   if (id === 'classic' || !/^[\w-]{0,80}$/.test(id || '')) return null;
@@ -21,6 +22,8 @@ export async function loadHero(id) {
 export async function loadIdol(id) { if (id === 'classic') return null; const m = await loadModel(azrael); m.dims.grip = -0.3; return (idol = { cape: true, idol: true, ...m }); }
 /** The lantern-bearer (eclipse_knight.py --who sera). The game keeps her lantern; `classic` keeps the stand-in built from primitives. */
 export async function loadKeeper(id) { return id === 'classic' ? null : (keeper = await loadModel(sera)); }
+/** The common enemy (eclipse_knight.py --who thrall). Ten walk at once, so they share one mesh and one set of textures; each brings his own sword from the game. */
+export async function loadThrall(id) { return id === 'classic' ? null : (guard = { shared: true, ...(await loadModel(thrall)) }); }
 
 async function loadModel(url) {
   const g = await new GLTFLoader().loadAsync(url), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); });
@@ -32,16 +35,18 @@ async function loadModel(url) {
 
 /** Swaps the rig's stand-in mesh for the hero, keeping the Godslayer sword that `rig` was built with. */
 export function dressRig(rig, H = hero) {
+  if (H.fitted) return H.fitted.map(({ g, material, bones, inverses }) => skinned(rig, H, g, material, new THREE.Skeleton(bones.map((k) => rig.mesh.skeleton.bones[k]), inverses)));
   const { J, meshes } = H, names = Object.keys(rig.b), at = {}, turn = {}; rig.group.updateMatrixWorld(true); for (const n of names) at[n] = rig.b[n].getWorldPosition(new V3()).sub(rig.group.position); const I = new Q4();
   for (const s of ['R', 'L']) {
     const k = s === 'L' ? 1 : -1, arm = J['hand' + s].clone().sub(J['upper' + s]).normalize(), fwd = new V3(0, 0, 1), flex = new V3(0, 0, -1), from = basis(arm, fwd); turn['upper' + s] = turn['fore' + s] = basis(new V3(0, -1, 0), flex).multiply(from.clone().invert());
     // the rig folds its elbows towards -Z, so that is where the front of the arm has to face
     // right fist: thumb side along the blade (+Y), knuckles towards the cutting edge (+X); left hand hangs free
     const grip = basis(new V3(1, 0, 0), new V3(0, 1, 0)).multiply(from.clone().invert()), free = basis(new V3(0, -1, 0), flex).multiply(from.clone().invert()); turn['hand' + s] = s === 'R' ? grip : free; if (s === 'L') rig.gripL = grip.clone().multiply(free.clone().invert());
+    const leg = J['foot' + s].clone().sub(J['thigh' + s]).setZ(0).normalize(); if (Math.abs(leg.x) > 0.02) turn['thigh' + s] = turn['shin' + s] = new Q4().setFromUnitVectors(leg, new V3(0, -1, 0)); // modelled with his feet apart
     const curl = s === 'R' ? 1 : 0.62; for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) { let q = turn['hand' + s], pr = 'hand' + s; for (let i = 1; i <= 3; i++) { const n = f + i + s; if (!J[n]) break; const ax = f === 'thumb' ? arm.clone().multiplyScalar(0.9).add(new V3(0, 0, -0.35)).normalize() : new V3(0, 0, -k), an = curl * (f === 'thumb' ? [0.12, 0.55, 0.65] : [1.3, 1.62, 1.05])[i - 1]; q = q.clone().multiply(new Q4().setFromAxisAngle(ax, an)); turn[n] = q; at[n] = J[n].clone().sub(J[pr]).applyQuaternion(turn[pr]).add(at[pr]); pr = n; } }
   }
   const to = (n) => (names.includes(n) ? n : H.cape && n === 'weaponR' ? 'handR' : FINGER.test(n) ? 'hand' + n.at(-1) : /^cape/.test(n) ? (n === 'cape3' ? 'hips' : 'chest') : /^hair/.test(n) ? (n === 'hair2' ? 'chest' : 'head') : null);
-  const out = [], one = new V3(1, 1, 1), p = new V3(), base = rig.mesh.skeleton;
+  const out = [], fitted = [], one = new V3(1, 1, 1), p = new V3(), base = rig.mesh.skeleton;
   for (const m of meshes) {
     const src = m.skeleton.bones, A = m.geometry.attributes, n = A.position.count; if (!A.skinIndex) continue;
     // Each vertex is skinned once, straight from the pose it was modelled in: every bone of the model follows its rig bone through its own bind matrix.
@@ -51,11 +56,13 @@ export function dressRig(rig, H = hero) {
     for (let i = 0; i < n; i++) { p.fromBufferAttribute(A.position, i).applyMatrix4(rest).toArray(P, i * 3); p.fromBufferAttribute(A.normal, i).transformDirection(rest).toArray(N, i * 3); for (let k = 0; k < 4; k++) if (A.skinWeight.getComponent(i, k) && !mats[A.skinIndex.getComponent(i, k)]) drop[i] = 1; }
     let idx = Array.from(m.geometry.index.array); if (drop.some(Boolean)) { const o = []; for (let i = 0; i < idx.length; i += 3) if (!drop[idx[i]] && !drop[idx[i + 1]] && !drop[idx[i + 2]]) o.push(idx[i], idx[i + 1], idx[i + 2]); idx = o; } if (!idx.length) continue; // its own weapon stays in the studio
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.deleteAttribute('tangent'); g.setIndex(idx);
-    const mesh = new THREE.SkinnedMesh(g, combatMaterial(m.material, rig.u, H.idol)); mesh.name = 'hero-' + m.material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); out.push(mesh);
+    fitted.push({ g, material: m.material, bones: to_, inverses: skeleton.boneInverses }); out.push(skinned(rig, H, g, m.material, skeleton));
   }
+  if (H.shared) H.fitted = fitted;
   if (H.cape) rig.mesh.visible = false; // the game's own knight brings his sword along
   return out;
 }
+function skinned(rig, H, g, material, skeleton) { const mesh = new THREE.SkinnedMesh(g, combatMaterial(material, rig.u, H.idol)); mesh.name = 'hero-' + material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); return mesh; }
 
 // The generated PBR material plus the game's hit flash, dissolve and rim light.
 export function combatMaterial(src, u, idol) {

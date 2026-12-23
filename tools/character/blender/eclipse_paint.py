@@ -69,7 +69,7 @@ WOUNDS = (((0.055, -0.150, 1.335), 0.145, 1.0), ((0.255, -0.02, 1.455), 0.120, 0
 LOOK = {
     'plate': (0.120, 0.122, 0.140), 'worn': (0.52, 0.50, 0.49), 'dirt': (0.040, 0.026, 0.020), 'rough': 0.40, 'grime': 1.0,
     'cloth': (0.026, 0.023, 0.028), 'crimson': (0.150, 0.010, 0.014), 'horn': (0.062, 0.052, 0.054), 'horn_metal': 0.0, 'trim': None,
-    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS, 'leather': (0.050, 0.034, 0.026), 'scars': (), 'horn_ring': 0.45, 'scratch': 1.0, 'thread': 1.0, 'grain': 1.0, 'cloud': 1.0, 'form': 0.0, 'ink': 0.0, 'rust': 0.0, 'lamp': 1.0, 'mud': (0.030, 0.022, 0.017), 'mudline': (0.75, 0.42), 'hem': None, 'weave': 1.0, 'mudk': 0.6, 'strokes': (), 'band': (0.0085, 0.0225), 'cord': (0.0090, 0.0140), 'hemline': None,
+    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS, 'leather': (0.050, 0.034, 0.026), 'scars': (), 'horn_ring': 0.45, 'scratch': 1.0, 'thread': 1.0, 'grain': 1.0, 'cloud': 1.0, 'form': 0.0, 'ink': 0.0, 'rust': 0.0, 'own': None, 'lamp': 1.0, 'mud': (0.030, 0.022, 0.017), 'mudline': (0.75, 0.42), 'hem': None, 'weave': 1.0, 'mudk': 0.6, 'strokes': (), 'band': (0.0085, 0.0225), 'cord': (0.0090, 0.0140), 'hemline': None,
 }
 
 
@@ -255,6 +255,8 @@ def paint(p, n, kind, edge, orn, ao, barb):
         h[f] += 0.0009 * s
         alb[f] *= (1 + 0.24 * s)[:, None]
         ro[f] -= 0.08 * s
+    if LOOK['own']:                                                 # materials only this character has
+        LOOK['own'](p, n, kind, edge, orn, ao, mid, big, fine, dirt, alb, ro, me, h, em)
     m = kind == GLOW
     em[m], alb[m] = LOOK['lamp'], 0.02
     shade = (0.25 + 0.75 * ao)[:, None]

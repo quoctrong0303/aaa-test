@@ -124,7 +124,7 @@ def cuirass(P):
     return out
 
 
-def cowl(P):
+def cowl(P, wide=0.0, short=0.0, tris=11500, lining=MAIL):
     """The torn hood he pushed back: a thick roll at the throat, a rag down the chest, a point behind."""
     ang = lambda p: np.arctan2(p[:, 0], -p[:, 1])
     ring = lambda a: np.stack([np.cos(a), np.sin(a), 0 * a], 1)
@@ -143,13 +143,13 @@ def cowl(P):
         r = np.hypot(p[:, 0] * 0.90, p[:, 1])
         front, back = ss(1.1, 0.0, np.abs(a - 0.10)), ss(1.9, 3.1, np.abs(a))
         c = ring(a)
-        reach = 0.170 - 0.024 * ss(0.9, 0.3, np.abs(np.abs(a) - 1.60)) + 0.068 * front + 0.066 * back + 0.012 * vnoise(c * 3.0, 31) + 0.022 * np.abs(vnoise(c * 11, 32)) + 0.006 * vnoise(c * 40, 33)
+        reach = 0.170 + wide * ss(0.5, 1.5, np.abs(a)) - 0.024 * ss(0.9, 0.3, np.abs(np.abs(a) - 1.60)) + (0.068 - short) * front + 0.066 * back + 0.012 * vnoise(c * 3.0, 31) + 0.022 * np.abs(vnoise(c * 11, 32)) + 0.006 * vnoise(c * 40, 33)
         rag = ss(0.030, 0.012, np.abs(p[:, 0] + 0.072 + 0.10 * (1.40 - p[:, 2])) + 0.12 * np.maximum(1.33 - p[:, 2], 0)) * (p[:, 1] < 0) * (0.150 + 0.012 * vnoise(p * 60, 34))
         drop = np.maximum(1.475 - p[:, 2], 0) * 0.80
         return np.maximum(np.maximum(r + drop - reach - rag, p[:, 2] - 1.528 - 0.34 * np.maximum(p[:, 1] + 0.06, -0.09) - 0.004 * vnoise(c * 5, 35)), 0.088 - np.hypot(p[:, 0], p[:, 1] - 0.016))
-    out = plate(P, f, m, (-0.27, -0.26, 1.18), (0.27, 0.28, 1.60), 11500, 0.0050, kind=CLOTH, w=lambda p: _mix(p, 'chest', 'neck', 0.25 * ss(1.47, 1.56, p[:, 2])), thick=0.005, hem=0.004, name='cowl')
+    out = plate(P, f, m, (-0.27, -0.26, 1.18), (0.27, 0.28, 1.60), tris, 0.0050, kind=CLOTH, w=lambda p: _mix(p, 'chest', 'neck', 0.25 * ss(1.47, 1.56, p[:, 2])), thick=0.005, hem=0.004, name='cowl')
     neck = lambda p: capsule(p, (0, 0.000, 1.42), (0, 0.006, 1.62), 0.080, 0.072)
-    out += tag(garment(P, neck, lambda p: np.maximum(p[:, 2] - 1.625, 1.45 - p[:, 2]), (-0.11, -0.11, 1.43), (0.11, 0.11, 1.65), 0.0055, 500, 0.004, 'armor', (1, 1, 1), weights=lambda p: _mix(p, 'chest', 'neck', ss(1.46, 1.56, p[:, 2]) * 0.55)), MAIL)
+    out += tag(garment(P, neck, lambda p: np.maximum(p[:, 2] - 1.625, 1.45 - p[:, 2]), (-0.11, -0.11, 1.43), (0.11, 0.11, 1.65), 0.0055, 500, 0.004, 'armor', (1, 1, 1), weights=lambda p: _mix(p, 'chest', 'neck', ss(1.46, 1.56, p[:, 2]) * 0.55)), lining)
     return out
 
 

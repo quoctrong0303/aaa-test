@@ -1,0 +1,25 @@
+{
+  "id": "thrall",
+  "kind": "humanoid",
+  "name": "The Ashen Thrall",
+  "height": 1.82,
+  "brief": "the common foot soldier of the fallen sun god: a gaunt adult temple guard who burned with the sun and still walks. Lean, long-limbed, slightly stooped, dried charcoal-grey skin drawn over bone, with a few thin ember-lit cracks on the forearms and the breastbone. The face is hidden by a tarnished brass burial mask: smooth and calm, with two narrow slanted dark eye slits with a faint ember glow, a closed mouth, one cheek broken away to show charred bone, and a half ring of short broken sun rays standing up from the brow like a snapped halo. A tattered soot-black cowl round the neck and shoulders. A dented rusted iron breastplate with an engraved sun, one large layered iron pauldron on his own left shoulder only, the right shoulder bare. Wrapped linen bandages on both forearms and shins, a wide leather belt with a hanging iron shackle ring, a long ragged ash-rose cloth panel in front and behind over torn dark trousers, bare charred feet with wrapped insteps. Empty hands. A lean, asymmetric outline.",
+  "budget": 28000,
+  "script": {
+    "file": "eclipse_knight.py",
+    "args": [
+      "--who",
+      "thrall",
+      "--tex",
+      "1536"
+    ],
+    "sources": [
+      "tools/character/blender/thrall_rags.py",
+      "tools/character/blender/thrall_mask.py",
+      "tools/character/blender/sera_dress.py",
+      "tools/character/blender/knight_armor.py",
+      "tools/character/blender/eclipse_paint.py",
+      "tools/character/blender/eclipse_armor.py"
+    ]
+  }
+}
