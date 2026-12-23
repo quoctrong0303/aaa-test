@@ -22,6 +22,11 @@ export function installFog() {
     float od=d*fogDensity*(.35+1.5*exp(-k*max(cameraPosition.y,-10.))*clamp(hy,0.,6.));
     float f=1.-exp(-od*od*.6-od*.35); float s=max(dot(v,${sd}),0.);
     vec3 fc=fogColor*(.55+.5*smoothstep(-.1,.5,v.y))+fogColor*vec3(1.9,1.25,.85)*(pow(s,5.)*.9+pow(s,40.)*1.3);
+    // far off, the air takes the colour of the sky behind it, or the spires cut the glow into hard shards
+    float far=smoothstep(140.,430.,d); if(far>0.){ float sr=s>0.?sqrt(max(1.-s*s,0.)):1.; vec3 glow=min(fogColor*vec3(17.,10.9,4.4),vec3(1.)); fc=mix(fc,fogColor*vec3(1.5,1.3,1.15)+glow*(.30*exp(-sr*3.4)+.13*exp(-sr*1.3)),far*.72); }
+    // the citadel: its front planes stand clear of the haze, and lit haze gathers low before the gate, behind whoever holds the court
+    float cit=(1.-smoothstep(-126.,-112.,vFogW.z))*smoothstep(-215.,-190.,vFogW.z)*(1.-smoothstep(85.,105.,abs(vFogW.x)));
+    if(cit>0.){ f*=1.-cit*(.16+.30*smoothstep(-135.5,-129.5,vFogW.z)); float cx=vFogW.x/24.; fc+=cit*fogColor*vec3(2.6,1.35,.62)*exp(-max(vFogW.y,0.)*.075)*(.35+.9*exp(-cx*cx)); }
     return mix(c,fc,clamp(f,0.,1.)); }
   #endif`;
   C.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb=applyFog(gl_FragColor.rgb);\n#endif';
@@ -63,8 +68,8 @@ export function injectWorld(s) {
 // Breaks up tiling, lays ash on top faces and grime in low areas.
 function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false } = {}) { // laid: also used for inlays in the floor, which break with it
   mat.onBeforeCompile = (s) => {
-    injectWorld(s);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; float gAsh; float gWet;' + (laid ? CRATER : ''))
+    injectWorld(s); s.uniforms.uFire = shared.uFire;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform float uFire,uTime; float gAsh; float gWet;' + (laid ? CRATER : ''))
       .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n#include <map_fragment>
        { vec4 n1=texture2D(uNoise,vWP.xz*.013+vWP.y*.009); vec4 n2=texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*.35)*.05);
          diffuseColor.rgb*=.55+.95*n1.r; diffuseColor.rgb*=mix(vec3(1.08,.98,.9),vec3(.9,.98,1.1),n1.a);
@@ -72,6 +77,8 @@ function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false } = {}) { // 
          gAsh=smoothstep(.45,.9,vWN.y+(n1.a-.5)*.7)*${ash.toFixed(2)}*smoothstep(.3,.6,n1.g*.5+n2.a*.6);
          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.19,.185)*(.6+.6*n2.a),gAsh);
          gWet=${wet.toFixed(2)}*smoothstep(.52,.66,n1.r); diffuseColor.rgb*=1.-.55*gWet; }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+       if(vWP.z<-112.&&vWP.z>-150.){ float fl=.86+.14*sin(uTime*5.+vWP.x*.35)*sin(uTime*3.1+vWP.x*.11); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.36,.10)*(.45+.55*uFire)*fl*exp(-max(vWP.y,0.)*.085)*(.18+.82*clamp(vWN.z,0.,1.))*smoothstep(-137.,-130.5,vWP.z)*1.5; } // the ring of fire climbs the citadel's foot and leaves the recesses dark`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
