@@ -28,8 +28,8 @@ export const CROWN = /* glsl */`float y=vUv.y, u=vUv.x; float n=N(vec2(u*9.,y*.3
 
 // The fire that bars the Sunfall Court: a standing hedge of flame, taller where someone comes near. y is in metres above the floor.
 export const WALL = /* glsl */`float a=atan(vO.z+58.,vO.x)/6.28318, y=vO.y, near=smoothstep(15.,2.,length(vO.xz-uPl.xz)), eye=distance(vO,cameraPosition); float n=N(vec2(a*44.,y*.07-uTime*.13)), n2=N(vec2(a*128.,y*.17-uTime*.36)), n3=N(vec2(a*300.,y*.42-uTime*.80));
-  float h=(.5+3.4*smoothstep(.34,.70,n))*(.75+.75*near), t=y/h; float heat=(1.12-t)*(.10+1.75*n2)+(n3-.5)*.70*(.4+t)-.20; float f=smoothstep(.02,.26,heat)*smoothstep(.0,.55,y+(n3-.5)*.5)*step(t,1.6); float fade=(.35+.65*near)*(.10+.90*smoothstep(3.,14.,eye)); vec2 mid=vec2(0.,-58.); float duel=smoothstep(41.5,40.2,length(uPl.xz-mid))*smoothstep(37.5,41.,length(cameraPosition.xz-mid)); fade*=1.-.93*duel*smoothstep(9.,3.,eye-distance(uPl,cameraPosition)); // never between the camera and a duel at the edge
-  vec3 haze=uC*.05*exp(-y*.55)*smoothstep(0.,.5,y); gl_FragColor=vec4((FR(heat*.92)*f*.70*uP+haze)*fade,f*.62*fade);`;
+  float within=smoothstep(41.5,40.2,length(uPl.xz-vec2(0.,-58.))); float h=(.5+3.4*smoothstep(.34,.70,n))*(.75+.75*near*(1.-within))*(1.-.45*within*near), t=y/h; float heat=(1.12-t)*(.10+1.75*n2)+(n3-.5)*.70*(.4+t)-.20; float f=smoothstep(.02,.26,heat)*smoothstep(.0,.55,y+(n3-.5)*.5)*step(t,1.6); float fade=(.35+.65*near)*(.10+.90*smoothstep(3.,14.,eye)); vec2 mid=vec2(0.,-58.); float duel=within*smoothstep(37.5,41.,length(cameraPosition.xz-mid)); fade*=1.-.93*duel*smoothstep(9.,3.,eye-distance(uPl,cameraPosition)); // never between the camera and a duel at the edge
+  vec3 haze=uC*.05*exp(-y*.55)*smoothstep(0.,.5,y); gl_FragColor=vec4((FR(heat*(1.02-.55*t))*f*.70*uP+haze)*fade,f*.62*fade);`;
 
 // The air torn open round a thrust blade, apex forward along +z.
 export const LANCE = /* glsl */`float y=vUv.y; float n=N(vec2(vUv.x*3.,y*.35+uTime*1.6+uSeed)), n2=N(vec2(vUv.x*8.,y*.7+uTime*3.2)); float env=smoothstep(0.,.12,k)*smoothstep(1.,.7,k);

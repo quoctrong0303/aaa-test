@@ -23,10 +23,12 @@ const SURF = {
       float n=pf(u,8.,6); float ck=smoothstep(.0,.035,vor(u,6.).y-vor(u,6.).x);
       float h=b*(.55+hh*.25)+n*.32-(1.-ck)*.10*step(.55,hh); return vec4(h,hh*.6+n*.7,.95-b*.12-n*.15,b); }
     vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.085,.083,.09),vec3(.235,.22,.205),clamp(s.y-.15,0.,1.)); c*=.45+.55*s.w; return c; }`],
-  rock: [2.2, `
-    vec4 S(vec2 u){ float r=ridge(u+pf(u,3.,3)*.08,4.,6); float n=pf(u,8.,6); vec3 v=vor(u+pf(u,6.,2)*.05,5.); float ck=smoothstep(0.,.05,v.y-v.x);
-      float h=r*.6+n*.5+v.z*.15-(1.-ck)*.16; return vec4(h,n*.8+v.z*.25,.95-n*.2,ck); }
-    vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.07,.068,.075),vec3(.25,.235,.22),clamp(s.y-.1,0.,1.)); return c*(.5+.5*s.w)*(.6+.55*s.x); }`],
+  rock: [2.9, `
+    vec4 S(vec2 u){ vec2 w=u+(vec2(pf(u,3.,4),pf(u+.43,3.,4))-.5)*.16; float r=ridge(w,3.,6),n=pf(u,8.,6);
+      float bed=pa(vec2(w.x*2.+.3,w.y*14.),vec2(2.,14.))*.6+pa(vec2(w.x*4.,w.y*34.),vec2(4.,34.))*.4; // bedding, laid down in courses
+      float f1=1.-abs(2.*pn(w*4.+7.,4.)-1.), f2=1.-abs(2.*pn(w.yx*7.+3.,7.)-1.); float ck=1.-smoothstep(.955,.995,f1)*smoothstep(.45,.62,n)-.6*smoothstep(.965,.995,f2)*smoothstep(.55,.42,n); // a few broken fractures, never closed cells
+      ck=clamp(ck,0.,1.); float h=r*.50+n*.42+bed*.20-(1.-ck)*.14; return vec4(h,n*.75+bed*.28,.95-n*.2,ck); }
+    vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.07,.068,.075),vec3(.25,.235,.22),clamp((s.y-.5)*1.05+.44,0.,1.)); return c*(.6+.4*s.w)*(.72+.42*smoothstep(.3,1.,s.x)); }`],
   ground: [1.7, `
     vec4 S(vec2 u){ float n=pf(u,6.,7); vec3 v=vor(u,18.); vec3 v2=vor(u+.37,40.); float peb=smoothstep(.42,.1,v.x)*step(.55,v.z); float p2=smoothstep(.4,.1,v2.x)*step(.5,v2.z);
       float lie=smoothstep(.46,.66,pf(u+.21,5.,3)); peb*=lie*step(.7,v.z); p2*=.25+.75*lie; // stones gather in drifts, bare sand between
