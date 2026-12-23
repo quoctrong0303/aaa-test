@@ -1,7 +1,8 @@
 // Sera, keeper of the last lantern: follows, keeps clear of fights, stands still when spoken to.
 import * as THREE from 'three';
 import { Humanoid, makePose, gait, copyPose, bladeQuat } from './rig.js';
-import { buildSera } from './cast.js';
+import { buildSera, buildLantern } from './cast.js';
+import { keeper, dressRig } from './hero.js';
 import { gaitRate } from './player.js';
 import { Cape } from './cape.js';
 import { characterMaterial } from '../gfx/materials.js';
@@ -11,10 +12,10 @@ const hold = Object.assign(makePose(), { hip: [0, -0.02, 0], hipR: [0, -0.1, 0],
 const high = copyPose(makePose(), hold); high.rh = [-0.26, 0.12, 0.34]; high.hd = [-0.08, 0, 0];
 export class Sera {
   constructor(G) {
-    this.G = G; this.rig = new Humanoid({ hipH: 0.97, thigh: 0.45, shin: 0.43, shW: 0.165, hipW: 0.08, upper: 0.265, fore: 0.25 }, buildSera, characterMaterial({ glow: 0xffa548, glowPower: 5, edge: 0xffc070 })); this.rig.group.scale.setScalar(0.96); G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.32; this.want = makePose(); this.base = copyPose(makePose(), hold); this.vel = new V3(); this.sph = [[new V3(), 0.17], [new V3(), 0.17], [new V3(), 0.2]];
+    this.G = G; this.rig = new Humanoid(keeper ? keeper.dims : { hipH: 0.97, thigh: 0.45, shin: 0.43, shW: 0.165, hipW: 0.08, upper: 0.265, fore: 0.25 }, keeper ? buildLantern : buildSera, characterMaterial({ glow: 0xffa548, glowPower: 5, edge: 0xffc070 })); if (keeper) dressRig(this.rig, keeper); else this.rig.group.scale.setScalar(0.96); G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.32; this.want = makePose(); this.base = copyPose(makePose(), hold); this.vel = new V3(); this.sph = [[new V3(), 0.17], [new V3(), 0.17], [new V3(), 0.2]];
     this.cape = new Cape({ w: 0.36, flare: 1.8, h: 1.05, cols: 7, rows: 10, color: 0x101c30, trim: 0x8a5a20, glow: 0.15 }); G.scene.add(this.cape.mesh); this.flame = { pos: new V3(), s: 0.42 }; G.world.fires.push(this.flame); this.place(0, 0, 0); this.show(false);
   }
-  show(on) { this.on = on; this.rig.group.visible = this.cape.mesh.visible = on; if (!on) this.flame.pos.set(0, -999, 0); }
+  show(on) { this.on = on; this.rig.group.visible = on; this.cape.mesh.visible = on && !keeper; if (!on) this.flame.pos.set(0, -999, 0); }
   place(x, z, yaw, mode = 'stay') { this.pos.set(x, this.G.world.height(x, z), z); this.yaw = yaw; this.mode = mode; this.ph = 0; this.speed = 0; this.stuck = 0; this.vel.set(0, 0, 0); this.cape.first = true; this.show(true); }
   headPoint(o) { return this.rig.boneWorld('head', o, 0, 0.05, 0.05); }
   hop() { // step out of the dark somewhere the camera is not looking
@@ -30,6 +31,6 @@ export class Sera {
     this.pos.y = damp(this.pos.y, G.world.height(this.pos.x, this.pos.z), 16, dt); if (this.speed > 0.5) face = Math.atan2(this.vel.x, this.vel.z); else if (talk || d < 7) face = Math.atan2(dx, dz); else if (this.look != null) face = this.look; if (face != null) this.yaw = dampAngle(this.yaw, face, 7, dt);
     this.lift = damp(this.lift || 0, talk || foe ? 1 : 0, 3, dt); for (let i = 0; i < 3; i++) { this.base.rh[i] = hold.rh[i] + (high.rh[i] - hold.rh[i]) * this.lift; this.base.hd[i] = high.hd[i] * this.lift; }
     this.ph = (this.ph + gaitRate(this.speed) * dt) % 1; const s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = Math.max(this.speed, 0.05), t = G.time; gait(this.want, this.base, this.ph, this.speed, (this.vel.x * c - this.vel.z * s) / v, (this.vel.x * s + this.vel.z * c) / v, { armR: 0.12, stride: 0.9 }); this.want.sp[0] += Math.sin(t * 1.6) * 0.014; this.want.hd[2] += Math.sin(t * 0.7) * 0.05; if (talk && this.speaking) { this.want.hd[0] += Math.sin(t * 5.3) * 0.035; this.want.hd[1] += Math.sin(t * 2.1) * 0.06; this.want.lh[1] += 0.08 + Math.sin(t * 2.6) * 0.04; this.want.lh[2] += 0.08; }
-    this.rig.group.rotation.y = this.yaw; this.rig.apply(this.want, dt); this.rig.group.updateMatrixWorld(true); this.rig.boneWorld('handR', this.flame.pos, 0, -0.75, 0.02); const S = this.sph; this.rig.boneWorld('chest', S[0][0], 0, 0.04, 0); this.rig.boneWorld('spine', S[1][0], 0, 0.02, 0); this.rig.boneWorld('hips', S[2][0], 0, -0.1, 0); this.cape.update(dt, this.rig.b.chest, [0, 0.16, -0.12], S, this.pos.y, [1.4, 0.4]);
+    this.rig.group.rotation.y = this.yaw; this.rig.apply(this.want, dt); this.rig.group.updateMatrixWorld(true); this.rig.boneWorld('handR', this.flame.pos, 0, -0.75, keeper ? 0.3 : 0.02); const S = this.sph; this.rig.boneWorld('chest', S[0][0], 0, 0.04, 0); this.rig.boneWorld('spine', S[1][0], 0, 0.02, 0); this.rig.boneWorld('hips', S[2][0], 0, -0.1, 0); this.cape.update(dt, this.rig.b.chest, [0, 0.16, -0.12], S, this.pos.y, [1.4, 0.4]);
   }
 }

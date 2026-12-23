@@ -101,13 +101,15 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--tex', type=int, default=2048)
     ap.add_argument('--shots')
-    ap.add_argument('--who', default='knight', choices=('knight', 'azrael'))
+    ap.add_argument('--who', default='knight', choices=('knight', 'azrael', 'sera'))
     ap.add_argument('--views', default='')
     ap.add_argument('--blend', action='store_true')
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
     import eclipse_paint
     if a.who == 'azrael':
         import azrael_armor as armor
+    elif a.who == 'sera':
+        import sera_dress as armor
     else:
         import knight_armor as armor
     eclipse_paint.LOOK.update(armor.LOOK)

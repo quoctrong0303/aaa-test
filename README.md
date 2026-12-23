@@ -59,6 +59,8 @@ The knight, his sword and all his textures are made by our own scripts in Blende
 
 Azrael comes from the same script with `--who azrael` (his shapes and palette are in `azrael_armor.py`); copy the result to `src/assets/azrael.glb`. `?boss=classic` shows the earlier code-built boss.
 
+Sera is built with `--who sera` (`sera_dress.py`); copy the result to `src/assets/sera.glb`. The game keeps her lantern. `?sera=classic` shows the earlier code-built one.
+
 Captured motion is optional. Save Mixamo clips as FBX, named after the move they replace (`light1.fbx`, `execute.fbx`, `run.fbx`, `idle.fbx`...), then run:
 
 `blender -b --factory-startup -P tools/character/blender/mocap.py -- --src <folder> --out src/assets/moves.json`
