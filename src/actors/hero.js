@@ -23,8 +23,8 @@ export async function loadHero(id) {
 export async function loadIdol(id) { if (id === 'classic') return null; const m = await loadModel(azrael); m.dims.grip = -0.3; return (idol = { cape: true, idol: true, ...m }); }
 /** The lantern-bearer (eclipse_knight.py --who sera). The game keeps her lantern; `classic` keeps the stand-in built from primitives. */
 export async function loadKeeper(id) { return id === 'classic' ? null : (keeper = await loadModel(sera)); }
-/** The common enemy (eclipse_knight.py --who thrall). Ten walk at once, so they share one mesh and one set of textures; each brings his own sword from the game. `burnt` is the soldier in the kettle hat instead (--who husk), who carries his own sword and has a lighter mesh for the distance. */
-export async function loadThrall(id) { return id === 'classic' ? null : (guard = id === 'burnt' ? { shared: true, armed: true, glow: 'burnt', ...(await loadModel(husk)) } : { shared: true, ...(await loadModel(thrall)) }); }
+/** The common enemy, the burnt soldier (eclipse_knight.py --who husk): he carries his own sword and has a lighter mesh for the distance. `mask` is the one in the brass mask (--who thrall), who gets his sword from the game. Ten walk at once, so they share one mesh and one set of textures. */
+export async function loadThrall(id) { return id === 'classic' ? null : (guard = id === 'mask' ? { shared: true, ...(await loadModel(thrall)) } : { shared: true, armed: true, glow: 'burnt', ...(await loadModel(husk)) }); }
 
 async function loadModel(url) {
   const g = await new GLTFLoader().loadAsync(url), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); });
