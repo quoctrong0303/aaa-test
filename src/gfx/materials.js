@@ -133,6 +133,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   mats.brick = weather(std('brick'), { ash: 0.6, bond: true });
   mats.rock = weather(std('rock', {}, 1.7), { ash: 0.8, reach: 1.4, grain: true, see: 1.5, whole: true });
   mats.block = weather(std('rock', { color: 0xece6dd }, 1.1), { ash: 0.62, reach: 0.7 }); // single dressed stones, toned to the brick
+  mats.rubble = weather(std('rock', { color: 0xd8d2c8 }, 1.8), { ash: 0.7, reach: 0.7, grain: true, relief: 2.3 }); // the same stone lying loose and broken, seen from a step away
   mats.statue = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55 }); mats.pillar = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55, near: true });
   mats.relic = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55, reach: 0.42 }); // the great head: one unit tall, so its reach is a share of its scale
   mats.paving = weather(std('paving'), { ash: 0.45, wet: 0.8 });

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Beast, ClipRig } from './beast.js';
 import veyrath from '../assets/veyrath.glb?url';
+import { shared } from '../gfx/materials.js';
 import { clamp, damp, turnTo, rand, wrapPi, Ease } from '../core/utils.js';
 const V3 = THREE.Vector3, HOT = [1, 0.6, 0.3], WHITE = [1, 0.86, 0.62], SUN = [1, 0.34, 0.07], ASH = [0.03, 0.02, 0.022];
 export const LAIR = { x: 7, z: 12, r: 14, yaw: -1.25 }; // the open ground before the arch
@@ -11,7 +12,11 @@ export async function loadWyrm() { const g = await new GLTFLoader().loadAsync(ve
 export const hasWyrm = () => !!file;
 
 export class Wyrm extends Beast {
-  constructor(G) { super(G, LAIR.x, LAIR.z, LAIR.yaw, { rig: new ClipRig(file), name: 'veyrath', hp: 13000 }); this.boss = true; this.rig.u.uWindow = { value: 1 }; this.rig.u.uRim.value.setRGB(0.2, 0.24, 0.35); /* a cold edge: his hide is as dark as the cliff behind him */ this.title = 'Veyrath, the Unlit Wyrm'; this.poiseMax = 320; this.radius = 1.75; this.tall = 6; this.d = new V3(); this.m = new V3(); this.q = new THREE.Quaternion(); this.p = new THREE.Quaternion(); }
+  constructor(G) { super(G, LAIR.x, LAIR.z, LAIR.yaw, { rig: new ClipRig(file), name: 'veyrath', hp: 13000 }); this.boss = true; this.rig.u.uWindow = { value: 1 }; this.rig.u.uRim.value.setRGB(0.2, 0.24, 0.35); /* a cold edge: his hide is as dark as the cliff behind him */ this.title = 'Veyrath, the Unlit Wyrm';
+    // Pale smoke hangs behind him, on the far side from the lens: he is the dark shape on it, whatever he stands before.
+    this.smoke = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uNoise: shared.uNoise, uTime: shared.uTime, uA: { value: 0 } }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'uniform sampler2D uNoise; uniform float uTime,uA; varying vec2 vU; void main(){ vec2 p=(vU-vec2(.5,.36))/vec2(.5,vU.y>.36?.64:.36); float n=texture2D(uNoise,vU*vec2(.5,.3)-vec2(uTime*.004,uTime*.009)).r*.6+texture2D(uNoise,vU*vec2(1.3,.8)+vec2(uTime*.007,-uTime*.016)).g*.4; float a=smoothstep(1.,.15,length(p)+(n-.5)*.9)*uA; gl_FragColor=vec4(mix(vec3(.30,.24,.19),vec3(.21,.20,.21),vU.y),a); }' }));
+    this.smoke.visible = false; this.smoke.renderOrder = 1; G.scene.add(this.smoke); this.away = new V3(); this.poiseMax = 320; this.radius = 1.75; this.tall = 6; this.d = new V3(); this.m = new V3(); this.q = new THREE.Quaternion(); this.p = new THREE.Quaternion(); }
   reset() { super.reset(); this.clear(); this.state = 'away'; this.rig.group.visible = false; this.alt = 0; this.air = 0; this.ghost = this.hp; this.enraged = false; this.last = ''; this.diveCd = 6; this.fireCd = 5; }
   clear() { for (const f of this.marks || []) this.G.vfx?.kill(f); this.marks = []; }
   get engaged() { return this.alive && (this.state === 'fight' || this.state === 'land'); }
@@ -54,6 +59,8 @@ export class Wyrm extends Beast {
     this.ground(); R.group.rotation.y = this.yaw; R.mixer.update(dt); if (this.air > 0.02) this.tuck(this.air); R.group.updateMatrixWorld(true); if (this.act) this.strike(dt); if (this.alt < 1) this.shove(P);
     if (rand() < (this.enraged ? 0.7 : 0.3) * G.vfx.k) { R.boneWorld('chest', this.a); this.a.addScaledVector(this.d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), 1.1); G.vfx.add.emit(this.a, new V3(rand(-0.5, 0.5), rand(0.6, 2), rand(-0.5, 0.5)), rand(0.7, 1.5), rand(0.07, 0.16), -0.5, 0.6, 0.8, HOT, 3, 0.02, 0.5, 1); }
   }
+  /** Called each frame: turns the smoke to the lens and keeps it behind the body. */
+  haze(cam) { const s = this.smoke, a = s.material.uniforms.uA; a.value = this.rig.group.visible ? 0.55 * clamp(1 - this.alt / 9) * clamp(1 - (this.dis || 0) / 5) : 0; s.visible = a.value > 0.01; if (!s.visible) return; this.away.copy(this.pos).sub(cam).setY(0).normalize(); s.position.copy(this.pos).addScaledVector(this.away, 5.5); s.position.y += 3.6; s.rotation.y = Math.atan2(-this.away.x, -this.away.z); s.scale.set(23, 11, 1); }
   ground() { this.pos.y = this.G.world.height(this.pos.x, this.pos.z) + this.alt; }
   tread(k) { const d = this.pos.distanceTo(this.G.player.pos); this.G.audio.play('bossStep', k * clamp(1.2 - d / 40, 0.1, 1)); this.G.shake(clamp(0.14 - d / 150, 0, 0.14)); }
   /** Keeps the player outside the trunk, which is longer than one circle can cover. */
