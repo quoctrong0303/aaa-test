@@ -139,6 +139,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   mats.bark = weather(std('bark', {}, 1.2), { ash: 0.25, reach: 0.4, see: 2.6, relief: 0.37 });
   mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4, see: 1.8, ribs: true });
   mats.iron = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, laid: true });
+  mats.shield = weather(std('metal', { color: 0x4a2822, metalness: 0.4 }), { ash: 0.18 }); // painted boards: dusted iron lies on sand unseen
   mats.pole = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, reach: 0.3, tall: 5.6 });
   mats.spear = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, reach: 0.3, tall: 3 });
   mats.gold = weather(std('metal', { color: 0x9c7436, metalness: 0.95, roughness: 0.9 }), { ash: 0.3, laid: true });
