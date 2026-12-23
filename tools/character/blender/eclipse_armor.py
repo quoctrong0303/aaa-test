@@ -107,6 +107,12 @@ def both(parts):
     for q in parts:
         m = q.mirrored()
         m.kind, m.mask, m.orn, m.flip, m.label = q.kind, q.mask, q.orn, True, q.label
+        if hasattr(q, 'pat'):                                       # cloth (drape.py) brings its pattern along
+            s = np.array([-1, 1, 1], F)
+            m.pat, m.flat, m.cutout = q.pat, q.flat * s[:2], q.cutout
+            for k in ('rest', 'p0', 'n0'):
+                setattr(m, k, getattr(q, k) * s)
+            m.fine = (q.fine[0] * s, q.fine[1] * s, q.fine[2])
         out.append(m)
     return out
 

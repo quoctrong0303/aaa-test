@@ -28,6 +28,48 @@ def image(name, a, srgb):
     return im
 
 
+def occlusion(p, t, uv, own, n, out):
+    """Bake how much of the sky each texel sees, with the whole figure in the way. Returns out x out, bottom row first."""
+    from meshkit import raw_mesh
+    me = raw_mesh(p, t[:own])
+    me.polygons.foreach_set('use_smooth', np.ones(own, bool))
+    me.uv_layers.new(name='UVMap').data.foreach_set('uv', uv.reshape(-1).astype(np.float32))
+    ob = bpy.data.objects.new('occlusion', me)
+    sc = bpy.context.scene
+    sc.collection.objects.link(ob)
+    hidden = [o for o in sc.objects if o is not ob and not o.hide_render]
+    for o in hidden:
+        o.hide_render = True
+    im = bpy.data.images.new('occlusion', n, n, float_buffer=True, is_data=True)
+    m = bpy.data.materials.new('occlusion')
+    node = m.node_tree.nodes.new('ShaderNodeTexImage')
+    node.image = im
+    m.node_tree.nodes.active = node
+    me.materials.append(m)
+    sc.render.engine, sc.cycles.samples, sc.cycles.use_denoising = 'CYCLES', 48, False
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new('w')
+    sc.world.light_settings.distance = 0.30
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.bake(type='AO', margin=6, use_clear=True)
+    a = np.empty(n * n * 4, np.float32)
+    im.pixels.foreach_get(a)
+    a = a.reshape(n, n, 4)[..., 0]
+    for _ in range(2):                                              # few samples: take the grain out
+        a = (a * 2 + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 6
+    bpy.data.objects.remove(ob)
+    bpy.data.meshes.remove(me)
+    bpy.data.materials.remove(m)
+    bpy.data.images.remove(im)
+    for o in hidden:
+        o.hide_render = False
+    k = np.arange(out) * n // out
+    return a[k][:, k]
+
+
 def material(maps):
     m = bpy.data.materials.new('armor')
     m.use_backface_culling = False                                # plates are open shells: their insides show when the arms rise
@@ -166,7 +208,12 @@ def main():
     bpy.context.scene.collection.objects.link(ob)
     me.uv_layers.new(name='UVMap')
     res = np.concatenate([np.full(len(q.p), armor.RES.get(q.tag, 1.0), np.float32) for q in parts])
-    um = raw_mesh(p * res[:, None], t[:own])                                     # unwrap a stand-in that has no hidden strips
+    spread = p.copy()
+    for i, (q, o) in enumerate(zip(parts, off)):                    # cloth is laid out as it was cut, in one piece
+        if getattr(q, 'flat', None) is not None:
+            spread[o:o + len(q.p)] = np.stack([q.flat[:, 0], np.full(len(q.p), 10.0 + i), q.flat[:, 1]], 1)
+    scale = np.stack([res, np.where(spread[:, 1] > 9, 1, res), res], 1)
+    um = raw_mesh((spread * scale).astype(np.float32), t[:own])      # unwrap a stand-in that has no hidden strips
     uo = bpy.data.objects.new('unwrap', um)
     bpy.context.scene.collection.objects.link(uo)
     um.uv_layers.new(name='UVMap')
@@ -187,7 +234,10 @@ def main():
     at[t[:own].ravel()] = uv.reshape(-1, 2)
     me.uv_layers[0].data.foreach_set('uv', np.concatenate([uv.reshape(-1, 2), at[src[t[own:]]].reshape(-1, 2)]).ravel())
     say('unwrapped')
-    tex, mpt, fill = eclipse_paint.maps(uv, t[:own], parts, off, a.tex)
+    occ = occlusion(p, t, uv, own, 1024, a.tex) if getattr(armor, 'BAKE', False) else None
+    if occ is not None:
+        say('shaded')
+    tex, mpt, fill = eclipse_paint.maps(uv, t[:own], parts, off, a.tex, occ)
     say(f'painted: {mpt * 1000:.2f} mm per texel, {fill * 100:.0f}% of the sheet used')
     me.materials.append(material(tex))
     used = {b for b, m in zip(rigging.BONES, w.max(0)) if m > 0} | set(rigging.BODY) | {l + s for s in 'LR' for l in rigging.LIMB}

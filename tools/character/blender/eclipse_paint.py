@@ -83,6 +83,50 @@ def wound(p):
     return np.where(p[:, 0] > 5, vein, g).astype(F)
 
 
+MORE = {}                                                         # per texel, for LOOK['own']: pat (place on the pattern), ridge (-1 deep in a fold .. 1 on its crest), cut (True: no cloth here)
+
+
+def bilinear(G, pat, closed):
+    """Sample a grid[threads, rows, k] at pattern places."""
+    n, m = G.shape[:2]
+    u, w = pat[:, 0] % n if closed else pat[:, 0].clip(0, n - 1), pat[:, 1].clip(0, m - 1)
+    i, j = np.floor(u).astype(int), np.minimum(np.floor(w).astype(int), m - 2)
+    i = i % n if closed else np.minimum(i, n - 2)
+    a, b, i1 = (u - np.floor(u) if closed else u - i)[:, None], (w - j)[:, None], (i + 1) % n
+    return (G[i, j] * (1 - a) + G[i1, j] * a) * (1 - b) + (G[i, j + 1] * (1 - a) + G[i1, j + 1] * a) * b
+
+
+def crests(P, N, closed):
+    """How far each point of a fallen grid stands out from its surroundings, wide folds and narrow ones: -1..1."""
+    out = 0
+    for r in (2, 5):
+        Q = P
+        for _ in range(r * r):
+            R = np.concatenate([Q[-1:], Q, Q[:1]]) if closed else np.concatenate([2 * Q[:1] - Q[1:2], Q, 2 * Q[-1:] - Q[-2:-1]])
+            Q = 0.5 * Q + 0.25 * (R[2:] + R[:-2])
+        d = ((P - Q) * N).sum(2)
+        out = out + 0.5 * np.tanh(d / (0.0012 * r))
+    return out[..., None].astype(F)
+
+
+def cloth_detail(q, tri, B, uv):
+    """What the fallen grid shows and the game mesh cannot: normals in tangent space, normals in space, crests, and the place on the pattern."""
+    pat = np.einsum('ij,ijk->ik', B, q.pat[tri])
+    P, N, closed = q.fine
+    nf = bilinear(N, pat, closed)
+    nf /= length(nf)[:, None].clip(1e-6)
+    nl = np.einsum('ij,ijk->ik', B, q.n0[tri])
+    nl /= length(nl)[:, None].clip(1e-6)
+    a, b, c = (q.p0[tri[:, k]] for k in range(3))
+    s0, s1 = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    x, y = np.cross(c - a, nl), np.cross(nl, b - a)                 # the gradients of u and v, as the game's shader finds them
+    det = (np.cross(b - a, c - a) * nl).sum(1)[:, None]
+    T, V = (x * s0[:, :1] + y * s1[:, :1]) * np.sign(det), (x * s0[:, 1:] + y * s1[:, 1:]) * np.sign(det)
+    T, V = T / length(T)[:, None].clip(1e-9), V / length(V)[:, None].clip(1e-9)
+    t = np.stack([(nf * T).sum(1), (nf * V).sum(1), (nf * nl).sum(1).clip(0.25, 1)], 1)
+    return t / length(t)[:, None], nf, bilinear(crests(P, N, closed), pat, closed)[:, 0], pat
+
+
 def paint(p, n, kind, edge, orn, ao, barb):
     """Texel attributes -> (albedo, roughness, metalness, height in metres, emission 0..1)."""
     N = len(p)
@@ -321,7 +365,7 @@ def srgb(a):
     return np.where(a <= 0.0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - 0.055)
 
 
-def maps(uv, tri, parts, off, n):
+def maps(uv, tri, parts, off, n, occ=None):
     """uv per triangle corner; tri into the concatenated rest vertices. Returns images, bottom row first."""
     T, K, B = raster(uv, n)
     P = np.concatenate([q.rest for q in parts])
@@ -332,7 +376,19 @@ def maps(uv, tri, parts, off, n):
     who = np.searchsorted(off, tri[K, 0], side='right') - 1
     kind, orn, edge = np.array([q.kind for q in parts])[who], np.array([q.orn for q in parts], F)[who], np.full(len(p), 0.05, F)
     barb = np.zeros(len(p), F)
+    if occ is not None:                                             # occlusion baked from the finished figure: one part shades another
+        ao = np.minimum(ao, 0.12 + 0.88 * occ.ravel()[T])
+    tilt = np.zeros((len(p), 2), F)
+    MORE.update(pat=np.zeros((len(p), 2), F), ridge=np.zeros(len(p), F), cut=np.zeros(len(p), bool), fine=np.zeros(len(p), bool))
     for i, q in enumerate(parts):
+        if hasattr(q, 'pat'):
+            s = np.flatnonzero(who == i)
+            t = tri[K[s]] - off[i]
+            if hasattr(q, 'fine'):
+                ts, nn[s], MORE['ridge'][s], MORE['pat'][s] = cloth_detail(q, t, B[s], uv[K[s]])
+                tilt[s], MORE['fine'][s] = ts[:, :2] / ts[:, 2:], True
+            else:
+                MORE['pat'][s] = np.einsum('ij,ijk->ik', B[s], q.pat[t])
         if hasattr(q, 'edge'):                                      # blades carry their own edge distance per vertex
             s = who == i
             E = np.zeros(len(P), F)
@@ -345,7 +401,10 @@ def maps(uv, tri, parts, off, n):
             continue
         s = who == i
         if s.any():
-            edge[s] = np.clip(-par(q.mask, p[s] * (v(-1, 1, 1) if q.flip else 1)), 0, 0.2)
+            e = par(q.mask, p[s] * (v(-1, 1, 1) if q.flip else 1))
+            edge[s] = np.clip(-e, 0, 0.2)
+            if getattr(q, 'cutout', False):
+                MORE['cut'][s] = e > 0
     alb, ro, me, h, em = paint(p, nn, kind, edge, orn, ao, barb)
     have = np.zeros(n * n, bool)
     have[T] = True
@@ -360,7 +419,7 @@ def maps(uv, tri, parts, off, n):
     mpt = np.sqrt(a3 / np.maximum(a2, 1e-9))[K].clip(1e-4, 0.01)
     H = img(h[:, None])[..., 0]
     dx, dy = (np.roll(H, -1, 1) - np.roll(H, 1, 1)).ravel()[T] / (2 * mpt), (np.roll(H, -1, 0) - np.roll(H, 1, 0)).ravel()[T] / (2 * mpt)
-    k = np.stack([-dx, -dy, np.ones_like(dx)], 1).clip(-1.6, 1.6)
+    k = np.stack([tilt[:, 0] - dx, tilt[:, 1] - dy, np.ones_like(dx)], 1).clip(-2.2, 2.2)
     k /= length(k)[:, None]
     hot = em[:, None] * np.array(LOOK['hot'], F) + np.clip(em - 0.75, 0, 1)[:, None] * np.array(LOOK['core'], F)
-    return {'color': img(srgb(alb)), 'orm': img(np.stack([0.35 + 0.65 * ao, ro, me], 1), 1.0), 'normal': img(k * 0.5 + 0.5, 0.5), 'glow': img(srgb(hot))}, float(np.median(mpt)), float(have.mean())
+    return {'color': img(srgb(alb)), 'orm': img(np.stack([np.where(MORE['cut'], 0, 0.35 + 0.65 * ao), ro, me], 1), 1.0), 'normal': img(k * 0.5 + 0.5, 0.5), 'glow': img(srgb(hot))}, float(np.median(mpt)), float(have.mean())
