@@ -270,10 +270,10 @@ SKIRT = ([0.30, 0.358, 0.605, 0.743, 0.880, 1.032, 1.09], [0.318, 0.308, 0.256, 
 GOWN = ([0.19, 0.220, 0.300, 0.358, 0.605, 0.880, 1.03], [0.292, 0.280, 0.262, 0.262, 0.208, 0.160, 0.135], [0.245, 0.236, 0.216, 0.214, 0.164, 0.118, 0.096], [0.066, 0.066, 0.066, 0.064, 0.052, 0.022, 0.004])
 
 
-def hang(P, p, follow=1.0):
+def hang(P, p):
     """Skirt weights; behind, the hem rides up on the calf when she runs, or her boot would come through."""
     w = outfit.skirt_weights(P, p)
-    k = 0.92 * follow * ss(0.95, 0.55, p[:, 2]) * ss(0.02, 0.10, p[:, 1])
+    k = 0.92 * ss(0.95, 0.55, p[:, 2]) * ss(0.02, 0.10, p[:, 1])
     shin, s = 0.62 * ss(0.56, 0.34, p[:, 2]), ss(-0.07, 0.07, p[:, 0])
     k = np.maximum(k, 1 - w[:, rigging.ID['hips']])
     back = ss(0.02, 0.10, p[:, 1])[:, None]
@@ -301,7 +301,11 @@ def skirts(P):
         c = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
         low = 0.222 + 0.016 * vnoise(c * 6, 3) + 0.034 * np.abs(vnoise(c * 17, 4)) + 0.010 * vnoise(c * 50, 5)
         return np.maximum(low - p[:, 2], p[:, 2] - 1.030)
-    out += tag([D.sew(C['gown'], S['gown'], 112, 14, gm, lambda r, p: hang(P, p, 0.93))], CRIMSON, gm, 0.0, 'gown')
+    G = C['gown'].copy()                                                                             # behind, it keeps clear of the coat that moves with it
+    z, y = G[..., 2], at(G[..., 2], GOWN[0], GOWN[3])
+    k = 1 - 0.050 * ss(0.33, 0.42, z) * ss(0.98, 0.85, z) * ss(-0.04, 0.06, G[..., 1])
+    G[..., 0], G[..., 1] = G[..., 0] * k, y + (G[..., 1] - y) * k
+    out += tag([D.sew(G, S['gown'], 112, 14, gm, lambda r, p: wf(p))], CRIMSON, gm, 0.0, 'gown')
     return out
 
 
