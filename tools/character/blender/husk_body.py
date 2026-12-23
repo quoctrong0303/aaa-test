@@ -9,7 +9,7 @@ import numpy as np
 import eclipse_armor as A
 import outfit
 import rigging
-from eclipse_armor import BONE, BURNT, CHAR, CLOTH, CRIMSON, GLOW, LEATHER, STEEL, WRAP, both, fewer, fold, garment, plate, rod, tag
+from eclipse_armor import BONE, BURNT, CHAR, CLOTH, CRIMSON, GLOW, LEATHER, STEEL, LINEN, both, fewer, fold, garment, plate, rod, tag
 from knight_armor import rivets, strap
 from meshkit import ellipse, spline, tube
 from sdf import F, capsule, chain, ellipsoid, gradient, length, project, smax, smin, smoothstep as ss, v, vnoise
@@ -249,7 +249,7 @@ def limbs(P):
     c = (E + P.W) / 2
     turn = lambda p: np.arctan2((p - E) @ o, (p - E) @ P.hand_fwd)
     bound = lambda p: P.arm(p) - 0.0050 - 0.0028 * np.abs(np.sin(um(p) * np.pi / 0.026 + 0.5 * turn(p) + 0.8 * vnoise(p * 22, 6)))
-    rag = both(plate(P, bound, lambda p: np.maximum(0.052 + 0.012 * vnoise(p * 30, 9) - um(p), um(p) - 0.232), c - 0.17, c + 0.17, 1500, 0.0056, kind=WRAP, thick=0.004, name='wrap'))
+    rag = both(plate(P, bound, lambda p: np.maximum(0.052 + 0.012 * vnoise(p * 30, 9) - um(p), um(p) - 0.232), c - 0.17, c + 0.17, 1500, 0.0056, kind=LINEN, thick=0.004, name='wrap'))
 
     def vam(p):
         return smax(P.arm(p) - 0.0170 - 0.010 * ss(0.10, 0.02, um(p)) - 0.010 * ss(0.205, 0.250, um(p)), side(p) * 0.80 + ((p - E) @ o) * 0.60 - 0.060, 0.006)
@@ -263,7 +263,7 @@ def limbs(P):
     x = P.J['thighL'][0]
     rel = lambda p: np.arctan2(p[:, 0] - x, -p[:, 1])
     shin = lambda p: P.leg(p) - 0.0050 - 0.0030 * np.abs(np.sin(p[:, 2] * np.pi / 0.031 + 0.5 * rel(p) + 0.8 * vnoise(p * 18, 2)))
-    out += both(plate(P, shin, lambda p: np.maximum(0.140 - p[:, 2], p[:, 2] - 0.420 - 0.016 * vnoise(p * 26, 3)), (0.0, -0.14, 0.12), (0.20, 0.12, 0.46), 1500, 0.0064, kind=WRAP, thick=0.004, name='wrap'))
+    out += both(plate(P, shin, lambda p: np.maximum(0.140 - p[:, 2], p[:, 2] - 0.420 - 0.016 * vnoise(p * 26, 3)), (0.0, -0.14, 0.12), (0.20, 0.12, 0.46), 1500, 0.0064, kind=LINEN, thick=0.004, name='wrap'))
     for z in (0.385, 0.290, 0.215):
         out += both([q for q in strap(lambda p: shin(p) - 0.002, v(x, 0, z), v(0, 0.08, 1), v(1, 0.2, 0), 0.0095, bw) if q.kind == LEATHER])
 

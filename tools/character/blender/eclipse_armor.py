@@ -12,9 +12,10 @@ import rigging
 from meshkit import Part, boundary_loops, decimate, ellipse, smooth_closed, spline, tris_of, tube
 from sdf import F, capsule, chain, compact, ellipsoid, gradient, length, occlusion, project, sculpt, smax, smin, smoothstep as ss, v
 
-STEEL, MAIL, LEATHER, CLOTH, CRIMSON, HORN, GLOW, CHAR, PORCELAIN, BURNT, BONE, WRAP = range(12)
+STEEL, MAIL, LEATHER, CLOTH, CRIMSON, HORN, GLOW, CHAR, PORCELAIN, SKIN, WRAP, BRASS, BURNT, BONE, LINEN = range(15)
 
 
+HEMS = (0, 2)                                                     # rings of the turned-in edge; fewer for characters that appear in crowds
 DETAIL = 0.36                                                     # share of the authored triangle budget
 
 
@@ -33,22 +34,23 @@ def garment(P, outer, mask, lo, hi, h, tris, thick=0.004, mat='armor', color=(1,
     n = gradient(outer, p)
     base = len(p)
     P2, N2, T2, S2 = [p], [n], [t], [np.arange(base)]
-    for l in boundary_loops(t):
+    for l in boundary_loops(t) if HEMS else ():
         inn = -gradient(mask, p[l])
         inn = inn - n[l] * np.einsum('ij,ij->i', inn, n[l])[:, None]
         inn = inn / np.maximum(length(inn)[:, None], 1e-6)
         r1 = p[l] - n[l] * thick
         r2 = r1 + inn * hem - n[l] * thick * 0.4
         k = len(l)
-        P2 += [p[l], r1, r1, r2]
-        N2 += [-inn, -inn, -n[l], -n[l]]
-        S2 += [l] * 4
+        rings = 2 * len(HEMS)
+        P2 += [p[l], r1, r1, r2][:rings]
+        N2 += [-inn, -inn, -n[l], -n[l]][:rings]
+        S2 += [l] * rings
         i = np.arange(k)
         j = (i + 1) % k
-        for a in (0, 2):
+        for a in HEMS:
             A, B = base + a * k, base + (a + 1) * k
             T2 += [np.stack([A + j, A + i, B + i], 1), np.stack([A + j, B + i, B + j], 1)]
-        base += 4 * k
+        base += rings * k
     p, n = np.concatenate(P2), np.concatenate(N2)
     q = Part(p, np.concatenate(T2), mat, color, n=n)
     q.src = np.concatenate(S2)

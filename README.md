@@ -63,7 +63,7 @@ Azrael comes from the same script with `--who azrael` (his shapes and palette ar
 
 Sera is built with `--who sera` (`sera_dress.py`); copy the result to `src/assets/sera.glb`. The game keeps her lantern. `?sera=classic` shows the earlier code-built one.
 
-The Ashen Thrall is built with `--who husk` (`husk_body.py`); copy the result to `src/assets/husk.glb`. The file holds two meshes on one skeleton and one texture sheet: the full one and `husk-far`, which the game shows from 15 m on (7 m on low quality). `?husk=classic` shows the earlier code-built one.
+The common enemy has two bodies. The default, `--who thrall`, wears a brass mask (`src/assets/thrall.glb`). `?thrall=burnt` shows the burnt soldier in a kettle hat, built with `--who husk` (`husk_body.py`, copy the result to `src/assets/husk.glb`); that file also holds `husk-far`, a light mesh used from 15 m on (7 m on low quality). `?thrall=classic` shows the one built from primitives.
 
 Captured motion is optional. Save Mixamo clips as FBX, named after the move they replace (`light1.fbx`, `execute.fbx`, `run.fbx`, `idle.fbx`...), then run:
 

@@ -101,7 +101,7 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--tex', type=int, default=2048)
     ap.add_argument('--shots')
-    ap.add_argument('--who', default='knight', choices=('knight', 'azrael', 'sera', 'husk'))
+    ap.add_argument('--who', default='knight', choices=('knight', 'azrael', 'sera', 'thrall', 'husk'))
     ap.add_argument('--views', default='')
     ap.add_argument('--blend', action='store_true')
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
@@ -110,6 +110,8 @@ def main():
         import azrael_armor as armor
     elif a.who == 'sera':
         import sera_dress as armor
+    elif a.who == 'thrall':
+        import thrall_rags as armor
     elif a.who == 'husk':
         import husk_body as armor
     else:
@@ -138,6 +140,8 @@ def main():
     P.J['weaponL'] = P.W + P.arm_dir * 0.074
     P.J['weaponR'] = P.J['weaponL'] * v(-1, 1, 1)
     proportions.apply(P, SPEC, parts)
+    if hasattr(armor, 'stance'):                                  # a rest pose of its own
+        armor.stance(P, parts)
     for q in parts:
         if q.tag == 'sword':                                      # already in metres: undo the body's height scale
             q.p = ((q.p - P.J['weaponR']) / P.k + P.J['weaponR']).astype(F)
@@ -205,7 +209,9 @@ def main():
         if thin.attributes.get('custom_normal'):
             thin.attributes.remove(thin.attributes['custom_normal'])
         far.modifiers.clear()
-        far.data = thin
+        thin.validate()
+        old, far.data = far.data, thin
+        bpy.data.meshes.remove(old)
         thin.name = a.who + '-far'
         far.modifiers.new('rig', 'ARMATURE').object = arm
         far.hide_render = True
