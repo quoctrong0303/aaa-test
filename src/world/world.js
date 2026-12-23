@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { M, box, loft, shell, tube, blade, xf, erode, boxUV, clean, merge, creased, weld } from '../gfx/geo.js';
-import { mats, shared, SUN_DIR } from '../gfx/materials.js';
+import { mats, shared, SUN_DIR, sinkWorld } from '../gfx/materials.js';
 import { rng, lerp, smooth, TAU, fbm } from '../core/utils.js';
 import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt } from './terrain.js';
 import { sanctuary } from './sanctuary.js';
@@ -298,7 +298,7 @@ function clothMaterial() {
 }
 function grassMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0x4d4438, roughness: 1, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => { s.uniforms.uTime = shared.uTime; s.uniforms.uNoise = shared.uNoise; s.uniforms.uP = shared.uPlayer; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uP; uniform sampler2D uNoise; varying float vH; varying float vT;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', `#include <begin_vertex>
+  m.onBeforeCompile = (s) => { s.uniforms.uTime = shared.uTime; s.uniforms.uNoise = shared.uNoise; s.uniforms.uP = shared.uPlayer; sinkWorld(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uP; uniform sampler2D uNoise; varying float vH; varying float vT;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', `#include <begin_vertex>
      vec3 ip=instanceMatrix[3].xyz; vH=position.y; vT=texture2D(uNoise,ip.xz*.03).r; float g=texture2D(uNoise,ip.xz*.02-vec2(uTime*.05,uTime*.02)).r; float k=position.y*position.y; vec2 b=vec2(.9,.3)*(g-.2)*1.1; vec2 aw=ip.xz-uP.xz; float da=length(aw); b+=normalize(aw+.001)*smoothstep(1.3,.2,da)*1.3; mat3 iM=mat3(instanceMatrix); transformed+=(vec3(b.x,-length(b)*.35,b.y)*iM)*k/dot(iM[0],iM[0]);`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vT;').replace('#include <map_fragment>', 'diffuseColor.rgb*=(.25+vH*1.1)*mix(vec3(.8,.75,.8),vec3(1.35,1.1,.85),vT);'); };
   return m;
 }
