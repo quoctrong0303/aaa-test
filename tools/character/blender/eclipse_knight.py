@@ -101,7 +101,7 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--tex', type=int, default=2048)
     ap.add_argument('--shots')
-    ap.add_argument('--who', default='knight', choices=('knight', 'azrael', 'sera', 'thrall', 'husk'))
+    ap.add_argument('--who', default='knight', choices=('knight', 'azrael', 'sera', 'thrall', 'husk', 'cantor'))
     ap.add_argument('--views', default='')
     ap.add_argument('--blend', action='store_true')
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
@@ -114,6 +114,8 @@ def main():
         import thrall_rags as armor
     elif a.who == 'husk':
         import husk_body as armor
+    elif a.who == 'cantor':
+        import cantor_robes as armor
     else:
         import knight_armor as armor
     eclipse_paint.LOOK.update(armor.LOOK)

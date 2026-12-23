@@ -252,7 +252,7 @@ def paint(p, n, kind, edge, orn, ao, barb):
     m = kind == PORCELAIN                                           # glazed, with cracks and gilding drawn by hand; orn: the dark behind the eyes
     if m.any():
         q = p[m]
-        c = np.array([0.49, 0.445, 0.375], F) * (1 + 0.05 * big[m] + 0.03 * mid[m])[:, None] * (1 - 0.30 * dirt[m])[:, None]
+        c = np.array(LOOK.get('porcelain', (0.49, 0.445, 0.375)), F) * (1 + 0.05 * big[m] + 0.03 * mid[m])[:, None] * (1 - 0.30 * dirt[m])[:, None]
         rr, mm, hh = np.clip(0.44 + 0.30 * big[m] + 0.16 * mid[m], 0.28, 0.7), np.zeros(len(q), F), np.zeros(len(q), F)
         xz = q[:, [0, 2]] + 0.0010 * np.stack([vnoise(q * 130, i) for i in (96, 97)], 1)
         for pts, wd, col, metal in LOOK['strokes']:

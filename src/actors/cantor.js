@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { sample, makePose, copyPose, clip, bladeQuat } from './rig.js';
 import { Husk } from './husk.js';
 import { buildCantor } from './cast.js';
+import { choir } from './hero.js';
 import { characterMaterial } from '../gfx/materials.js';
 import { CRYPT, inCrypt } from '../world/terrain.js';
 import { clamp, damp, turnTo, rand, wrapPi, TAU } from '../core/utils.js';
@@ -15,8 +16,9 @@ const CA = {
   hit: clip(idle, [{ t: 0, hipR: [-0.25, 0.4, 0], sp: [-0.35, 0.4, 0.1], hd: [-0.4, 0, 0], rh: [-0.42, -0.1, 0.05], bd: [-0.7, 0.6, 0.2], lh: [0.42, 0.1, 0.1] }, { t: 0.5, base: idle }]),
   down: clip(idle, [{ t: 0, hipR: [-0.4, 0, 0], sp: [-0.5, 0, 0], lh: [0.5, 0.3, 0], rh: [-0.5, 0.3, 0], bd: [-0.8, 0.4, 0.2] }, { t: 0.45, hip: [0, -0.62, -0.1], hipR: [0.5, 0, 0], sp: [0.6, 0, 0], hd: [0.5, 0, 0], rh: [-0.35, -0.2, 0.3], lh: [0.3, -0.3, 0.3], bd: [-0.6, 0.4, 0.7], e: 'in' }, { t: 1.0 }, { t: 1.6, base: idle }]),
 };
+const GR = new V3(), UP = new V3(0, 1, 0), QW = new THREE.Quaternion();
 export class Cantor extends Husk {
-  constructor(G, x, z, yaw) { super(G, x, z, yaw, { build: buildCantor, mat: characterMaterial({ glow: 0x6c9cff, glowPower: 4.2, edge: 0x7fa8ff }), clips: CA, name: 'cantor', hp: 300, color: COLD, scale: 1.08 }); }
+  constructor(G, x, z, yaw) { const mat = characterMaterial({ glow: 0x6c9cff, glowPower: 4.2, edge: 0x7fa8ff }); if (choir) mat.userData.u.uSway = { value: new THREE.Vector4(0, 0, 0, x * 1.7 + z) }; super(G, x, z, yaw, { own: choir, build: buildCantor, mat, clips: CA, name: 'cantor', hp: 300, color: COLD, scale: 1.08 }); }
   reset() { this.bolts?.forEach((b) => this.G.vfx.kill(b.fx)); this.bolts = []; this.marks?.forEach((m) => this.G.vfx.kill(m.fx)); this.marks = []; this.blinkCd = 1; super.reset(); this.wait = rand(0.8, 1.8); }
   capsules() { return [[this.pos.x, this.pos.y + 0.35, this.pos.z, this.pos.x, this.pos.y + 1.9, this.pos.z, 0.44]]; }
   lockPoint(o) { return o.copy(this.pos).setY(this.pos.y + 1.4); }
@@ -41,7 +43,14 @@ export class Cantor extends Husk {
     if (this.kb.lengthSq() > 0.02) { W.col.move(this.pos, this.kb.x * dt, this.kb.z * dt, this.radius); this.kb.multiplyScalar(Math.exp(-5.5 * dt)); }
     this.speed = damp(this.speed, spd, 5, dt); if (spd) W.col.move(this.pos, mx * this.speed * dt, mz * this.speed * dt, this.radius); if (this.alive) G.separate(this); this.pos.y = damp(this.pos.y, W.height(this.pos.x, this.pos.z), 12, dt);
     if (this.act) sample(this.act.c, this.act.t, this.want); else copyPose(this.want, idle); const t = G.time + this.home[0]; if (this.alive) { this.want.hip[1] += 0.2 + Math.sin(t * 1.7) * 0.05; const s = Math.sin(this.yaw), c = Math.cos(this.yaw); this.want.hipR[0] += (mx * s + mz * c) * this.speed * 0.09; this.want.hipR[2] -= (mx * c - mz * s) * this.speed * 0.09; this.want.sp[2] += Math.sin(t * 1.1) * 0.05; this.want.hd[2] += Math.sin(t * 0.8) * 0.1; }
+    if (this.body) { // the light he sings with swells before each spell and goes out with him; robe and ribbons trail behind his flight
+      const a = this.act, wind = a?.c.shot ? clamp(a.t / a.c.shot) * clamp((a.c.shot + 0.35 - a.t) / 0.35) : 0, s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = -0.05 * this.speed, w = u.uSway.value;
+      u.uGlowP.value = damp(u.uGlowP.value, this.alive ? 3.4 + 4 * wind : 0.4, this.alive ? 10 : 1.6, dt); w.x = damp(w.x, (mx * c - mz * s) * v, 3, dt); w.z = damp(w.z, (mx * s + mz * c) * v, 3, dt); w.y = damp(w.y, Math.abs(v) * 0.35, 3, dt); const lite = d > (G.q.cheap ? 8 : 17); for (const m of this.body) m.visible = m.geometry.userData.far === lite;
+    }
     this.rig.group.rotation.y = this.yaw; this.rig.apply(this.want, dt); this.rig.group.updateMatrixWorld(true);
+    if (this.body) for (const n in choir.drape) { // the wide sleeves fall towards the ground and lag behind his flight, however he holds his arms
+      const b = this.rig.b[n], g = GR.set(-mx * this.speed * 0.12, -1, -mz * this.speed * 0.12).applyQuaternion(b.parent.getWorldQuaternion(QW).invert()), k = Math.hypot(g.x, g.z), a = (this.sleeve ??= {}), to = Math.atan2(g.x, g.z) - choir.drape[n].at; a[n] ??= wrapPi(to); a[n] += wrapPi(to - a[n]) * (1 - Math.exp(-10 * k * dt)); b.quaternion.setFromAxisAngle(UP, a[n]); b.updateMatrixWorld(true);
+    }
   }
   volley() { const G = this.G, P = G.player, from = this.rig.boneWorld('handR', new V3(), 0, 0.84, 0), to = P.center.clone(), a = Math.atan2(to.x - from.x, to.z - from.z), flat = Math.hypot(to.x - from.x, to.z - from.z); for (const o of [-0.2, 0, 0.2]) { const fx = G.vfx.fx('orb', from, { size: 0.62, life: 30, color: COLD, power: 1.3, grow: [0.2, 1, 80] }), v = new V3(Math.sin(a + o), clamp((to.y - from.y) / Math.max(flat, 1), -0.6, 0.6), Math.cos(a + o)).setLength(11.5); this.bolts.push({ fx, p: fx.mesh.position, v, t: 0 }); } G.audio.play('orb', 1, 1.5); G.vfx.light(from, COLD, 30, 0.3, 12); }
   mark() { const G = this.G, P = G.player, p = P.pos.clone(); p.x += P.vel.x * 0.35; p.z += P.vel.z * 0.35; p.y = G.world.height(p.x, p.z) + 0.1; this.marks.push({ p, t: 1.0, fx: G.vfx.fx('tele', p, { size: 2.4, life: 1.0, color: COLD, power: 1.4 }) }); G.audio.play('tele', 1, 0.7); }
