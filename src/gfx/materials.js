@@ -33,7 +33,7 @@ export function installFog() {
 }
 
 export const MAXCR = 6; // open craters at once: see crater.js
-export const shared = { uCrN: { value: 0 }, uCrC: { value: new THREE.Vector3() }, uCrA: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uCrB: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uTime: { value: 0 }, uNoise: { value: null }, uCrimson: { value: 0 }, uFire: { value: 0 } /* the ring of fire is burning */, uSee: { value: 0 } /* the camera follows the knight, so nothing may hide him */, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0.4) } };
+export const shared = { uCrN: { value: 0 }, uCrC: { value: new THREE.Vector3() }, uCrA: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uCrB: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uTime: { value: 0 }, uNoise: { value: null }, uCrimson: { value: 0 }, uFire: { value: 0 } /* the ring of fire is burning */, uSee: { value: 0 } /* the camera follows the knight, so nothing may hide him */, uPlayer: { value: new THREE.Vector3() }, uRib: { value: new Array(16).fill(0) } /* 0-1: how far each rib of the road has gone out */, uWind: { value: new THREE.Vector2(1, 0.4) } };
 
 export let T = null;
 export const mats = {};
@@ -41,7 +41,7 @@ export const mats = {};
 // A sieve of pixels for whatever stands between the lens and the knight. IGN: an even grain that the eye reads as glass.
 const IGN = 'float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));';
 /** For giants: opens a window round the knight in any part of them that is nearer to the camera than he is. v: the fragment in view space. */
-const seeKnight = (r) => `if(uSee>0.){ vec3 kn=(viewMatrix*vec4(uKnight+vec3(0.,1.,0.),1.)).xyz, fr=-vViewPosition; float kt=dot(fr,kn)/dot(kn,kn); ${r > 1 ? 'float nl=smoothstep(3.2,2.8,length(fr))*uSee; ' + IGN + ' if(nl*1.1>ign) discard; ' : ''}if(kt<${r > 1 ? '.91' : '.86'}){ vec3 off=fr-kn*kt; off.y*=.62; float gone=smoothstep(${(1.05 * r).toFixed(2)}*kt,${((r > 1 ? 0.98 : 0.72) * r).toFixed(2)}*kt,length(off)${r > 1 ? '*(1.+1.1*(texture2D(uNoise,vWP.xz*.11+vWP.y*.17).r-.5)+.35*(texture2D(uNoise,vWP.xy*.43+vWP.z*.31).a-.5))' : ''})*smoothstep(${r > 1 ? '.91,.88' : '.86,.74'},kt)*uSee; ${r > 1 ? '' : IGN} if(gone*1.05>ign) discard; } }`;
+const seeKnight = (r) => `if(uSee>0.){ vec3 kn=(viewMatrix*vec4(uKnight+vec3(0.,1.,0.),1.)).xyz, fr=-vViewPosition; float kt=dot(fr,kn)/dot(kn,kn); ${r > 1 ? 'if(length(fr)+.9*(texture2D(uNoise,vWP.xz*.13+vWP.y*.11).r-.5)<3.7*uSee) discard; ' : ''}if(kt<${r > 1 ? '.91' : '.86'}){ vec3 off=fr-kn*kt; off.y*=.62; float gone=smoothstep(${(1.05 * r).toFixed(2)}*kt,${((r > 1 ? 0.98 : 0.72) * r).toFixed(2)}*kt,length(off)${r > 1 ? '*(1.+1.1*(texture2D(uNoise,vWP.xz*.11+vWP.y*.17).r-.5)+.1*(texture2D(uNoise,vWP.xy*.43+vWP.z*.31).a-.5))' : ''})*smoothstep(${r > 1 ? '.91,.88' : '.86,.74'},kt)*uSee; ${r > 1 ? 'if(gone>.5) discard;' : IGN + ' if(gone*1.05>ign) discard;'} } }`;
 export const SEE_KNIGHT = seeKnight(1);
 /** Men of the knight's size go out whole, by uVeil (camera.js): half a person is worse than none. */
 export const VEIL = `if(uVeil>0.){ ${IGN} if(uVeil*1.1>ign) discard; }`;
@@ -80,17 +80,19 @@ export function injectWorld(s) {
 // Breaks up tiling, lays ash on top faces and grime in low areas.
 // bond: every row of the texture's tile starts somewhere else, or one tile stacked up a tall wall reads as vertical ribs.
 const shifted = (chunk) => THREE.ShaderChunk[chunk].replace(/texture2D\( (\w+), (v\w+Uv) \)/g, 'textureGrad($1,$2+vec2(gRow,0.),dFdx($2),dFdy($2))');
-function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false, reach = 1, see = 0, tall = 0, grain = false, relief = 0, near = false } = {}) { // relief: long smooth things get a second, broader set of furrows // tall: a pole; its nearest point counts, not its foot
+function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false, reach = 1, see = 0, tall = 0, grain = false, relief = 0, near = false, whole = false, ribs = false } = {}) { // relief: long smooth things get a second, broader set of furrows // tall: a pole; its nearest point counts, not its foot
   // see: long merged things (roots, ribs) open a wide window round the knight
+  // whole: a loose stone goes altogether when it crowds the lens or stands between it and the knight; a bitten one looks broken
+  // ribs: one rib of the beast on the road goes out whole when it crowds the lens (World.cull says which); its shadow stays
   // near: a pillar beside the lens is left out whole, for it would fill a third of the picture
   // reach: how far the thing extends from its origin at scale 1
   // laid: also used for inlays in the floor, which break with it
   mat.onBeforeCompile = (s) => {
-    injectWorld(s); s.uniforms.uFire = shared.uFire; s.uniforms.uSee = shared.uSee; s.uniforms.uKnight = shared.uPlayer; // three tells only the vertex shader that a mesh is instanced
+    injectWorld(s); s.uniforms.uFire = shared.uFire; s.uniforms.uSee = shared.uSee; s.uniforms.uKnight = shared.uPlayer; if (ribs) s.uniforms.uRib = shared.uRib; // three tells only the vertex shader that a mesh is instanced
     if (grain) s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_INSTANCING\n { float gs=max(1.,length(instanceMatrix[0].xyz)); vMapUv*=gs;\n#ifdef USE_NORMALMAP\n vNormalMapUv*=gs;\n#endif\n#ifdef USE_ROUGHNESSMAP\n vRoughnessMapUv*=gs;\n#endif\n }\n#endif'); // big stones carry more of the pattern, not a stretched one
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 io=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float ir=length(instanceMatrix[0].xyz)*' + reach.toFixed(2) + '; ' + (tall ? 'vec3 ax=mat3(instanceMatrix)[1]*' + tall.toFixed(2) + '; io+=ax*clamp(dot(cameraPosition-io,ax)/dot(ax,ax),0.,1.); ' : '') + 'vLoose=smoothstep(2.6,1.8,distance(io,cameraPosition)-ir)*step(cameraPosition.y-1.2,io.y+ir);\n#else\n vLoose=0.;\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform vec3 uKnight; uniform float uFire,uTime,uSee; float gAsh; float gWet; float gRow; float gFar; varying float vLoose;' + (laid ? CRATER : ''))
-      .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${NEAR_LENS}\n${near ? 'if(length((vWP-cameraPosition).xz)+.8*(texture2D(uNoise,vWP.xz*.17+vWP.y*.13).r-.5)<3.3*uSee) discard;' : ''}${see ? seeKnight(see) : ''}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;' + (whole ? 'varying float vWhole; uniform vec3 uKnight;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 io=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float ir=length(instanceMatrix[0].xyz)*' + reach.toFixed(2) + '; ' + (tall ? 'vec3 ax=mat3(instanceMatrix)[1]*' + tall.toFixed(2) + '; io+=ax*clamp(dot(cameraPosition-io,ax)/dot(ax,ax),0.,1.); ' : '') + 'vLoose=smoothstep(2.6,1.8,distance(io,cameraPosition)-ir)*step(cameraPosition.y-1.2,io.y+ir);' + (whole ? ' vWhole=1.; { vec3 kn=uKnight+vec3(0.,1.,0.)-cameraPosition, c=io-cameraPosition; float t=clamp(dot(c,kn)/dot(kn,kn),0.,.86); vLoose=max(vLoose,smoothstep(ir*.95+.3,ir*.95,length(c-kn*t))); }' : '') + '\n#else\n vLoose=0.;' + (whole ? ' vWhole=0.;' : '') + '\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform vec3 uKnight; uniform float uFire,uTime,uSee; float gAsh; float gWet; float gRow; float gFar; varying float vLoose;' + (whole ? 'varying float vWhole;' : '') + (ribs ? 'uniform float uRib[16];' : '') + (laid ? CRATER : ''))
+      .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${NEAR_LENS}\n${near ? 'if(length((vWP-cameraPosition).xz)+.8*(texture2D(uNoise,vWP.xz*.17+vWP.y*.13).r-.5)<3.3*uSee) discard;' : ''}${ribs ? `if(abs(vWP.x)<15.){ float rz=(62.9-vWP.z)/5.2, ri=floor(rz); if(ri>=0.&&ri<8.&&(rz-ri)*5.2<4.1){ ${IGN} if(uRib[int(ri)*2+(vWP.x>0.?1:0)]*uSee*1.05>ign) discard; } }` : ''}${whole ? 'if(vWhole<.5){' : ''}${see ? seeKnight(see) : ''}${whole ? '}' : ''}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
 ${grain ? ` { float g1=texture2D(map,vMapUv*2.7+.31).g, g2=texture2D(map,vMapUv.yx*.61+.17).g; diffuseColor.rgb*=vec3(.93,1.,.97)*(.45+.65*smoothstep(.07,.24,g1)+.55*smoothstep(.08,.22,g2)); } // a finer and a coarser grain over the baked one, or a big facet reads as folded paper` : ''}
 ${relief ? ` { float f=texture2D(map,vMapUv*${relief.toFixed(2)}+.17).g/max(textureLod(map,vMapUv,7.).g,.004), sc=texture2D(uNoise,vWP.xz*.31+vWP.y*.23).r; diffuseColor.rgb*=(.42+1.25*smoothstep(.55,1.35,f))*(.72+.56*sc); }` : ''}
 ${laid ? `       if(vWN.y>.95&&abs(vWP.y-.05)<.02){ vec4 a=texture2D(uNoise,vWP.xz*.21), b=texture2D(uNoise,vWP.xz*.83+.3); float wear=a.r*.62+b.g*.38; if(wear>.53) discard; diffuseColor.rgb*=mix(.62,.26,smoothstep(.38,.53,wear)); } // the inlay of the court: trodden thin, chipped, gone in places` : ''}
@@ -108,7 +110,7 @@ ${bond ? `       gFar=smoothstep(24.,75.,distance(vWP,cameraPosition)); if(gFar>
       .replace('#include <roughnessmap_fragment>', (bond ? shifted('roughnessmap_fragment') : '#include <roughnessmap_fragment>') + '\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
       .replace('#include <normal_fragment_maps>', (bond ? shifted('normal_fragment_maps') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gFar*.65));' : '#include <normal_fragment_maps>') + (relief ? `\n#ifdef USE_NORMALMAP_TANGENTSPACE\n { vec3 bn=texture2D(normalMap,vNormalMapUv*${relief.toFixed(2)}+.17).xyz*2.-1.; normal=normalize(normal+tbn*vec3(bn.xy*2.6,0.)); }\n#endif` : '') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
-  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}_${tall}${grain}${relief}${near}${mat.type}`;
+  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}_${tall}${grain}${relief}${near}${whole}${ribs}${mat.type}`;
   return mat;
 }
 
@@ -129,13 +131,13 @@ export function initMaterials(renderer, texSize, cheap = false) {
   T = bakeTextures(renderer, texSize);
   shared.uNoise.value = T.noise;
   mats.brick = weather(std('brick'), { ash: 0.6, bond: true });
-  mats.rock = weather(std('rock', {}, 1.7), { ash: 0.8, reach: 1.4, grain: true, see: 1.5 });
+  mats.rock = weather(std('rock', {}, 1.7), { ash: 0.8, reach: 1.4, grain: true, see: 1.5, whole: true });
   mats.block = weather(std('rock', { color: 0xece6dd }, 1.1), { ash: 0.62, reach: 0.7 }); // single dressed stones, toned to the brick
   mats.statue = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55 }); mats.pillar = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55, near: true });
   mats.relic = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55, reach: 0.42 }); // the great head: one unit tall, so its reach is a share of its scale
   mats.paving = weather(std('paving'), { ash: 0.45, wet: 0.8 });
   mats.bark = weather(std('bark', {}, 1.2), { ash: 0.25, reach: 0.4, see: 2.6, relief: 0.37 });
-  mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4, see: 1.8 });
+  mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4, see: 1.8, ribs: true });
   mats.iron = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, laid: true });
   mats.pole = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, reach: 0.3, tall: 5.6 });
   mats.spear = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, reach: 0.3, tall: 3 });

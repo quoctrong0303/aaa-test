@@ -98,8 +98,8 @@ vec3 RN(sampler2D t,float k){ vec2 a=textureGrad(t,vWP.zy*k,gDx.zy*k,gDy.zy*k).x
           diffuseColor.rgb*=.5+1.05*nz; ${cheap ? '' : 'float ch=smoothstep(.55,.75,texture2D(uNoise,vWP.xz*.034+.3).g); diffuseColor.rgb*=1.-.45*ch*gW.z;'}
           float pd=texture2D(uNoise,vWP.xz*.0165+.61).r+(texture2D(uNoise,vWP.xz*.16+.2).r-.5)*.035-.05*smoothstep(.5,.72,nf)-.06*(1.-smoothstep(.97,.995,sl)); // water level: a ragged, definite shore
           gPud=smoothstep(.602,.622,pd)${bowl ? '*(1.-uK*smoothstep(1.2,1.,vQ.z))' : ''}; float damp=smoothstep(.572,.604,pd)*(1.-gPud); diffuseColor.rgb*=1.-.42*damp-${cheap ? '.88' : '.66'}*gPud; ${bowl ? 'diffuseColor.rgb=bake(diffuseColor.rgb);' : ''} }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.93-.22*gW.y,.045,gPud);')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n reflectedLight.indirectSpecular*=mix(vec3(1.),vec3(1.25,.30,.28),uCrimson); // the water mirrors the sky as it is now
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.93-.22*gW.y,.045,smoothstep(.7,1.,gPud));')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n reflectedLight.directSpecular*=1.-.8*min(1.,5.*gPud*(1.-gPud)); /* the wet rim must not burn as a white line */ reflectedLight.indirectSpecular*=mix(vec3(1.),vec3(1.25,.30,.28),uCrimson); // the water mirrors the sky as it is now
  { vec2 fq=vWP.xz-vec2(${ARENA.x}.,${ARENA.z}.); float fd=length(fq), R=${(ARENA.r + 0.8).toFixed(1)}, wn=texture2D(uNoise,vWP.xz*.09+uTime*.004).r;
    reflectedLight.indirectSpecular*=mix(1.,.16+.34*smoothstep(.35,.7,wn),gPud); // black water: the pale horizon is broken up, or a pool shines like a hole in the floor
    if(uFire>.01&&fd<R+9.){ float fl=.8+.2*sin(uTime*7.+atan(fq.y,fq.x)*23.), gl=exp(-abs(fd-R)*.42); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.34,.075)*gl*fl*uFire*2.6;
