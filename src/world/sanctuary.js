@@ -2,7 +2,7 @@
 import { hewn } from './masonry.js';
 import * as THREE from 'three';
 import { M, box, loft, shell, tube, merge, xf, erode, boxUV } from '../gfx/geo.js';
-import { mats } from '../gfx/materials.js';
+import { mats, vanish } from '../gfx/materials.js';
 import { rng, lerp, TAU } from '../core/utils.js';
 import { CRYPT } from './terrain.js';
 
@@ -62,8 +62,9 @@ export function sanctuary(W, { archRing, pointed, cyl }) {
   W.fires.push({ pos: new THREE.Vector3(fx, gy + 0.14, fz), s: 0.62 }); W.col.circle(fx, fz, 0.7, gy + 0.9);
   W.add('bark', tube([[-1.1, 0.22, 0, 0.24], [0, 0.25, 0.08, 0.25], [1.2, 0.2, -0.05, 0.21]], 10, 4, 0.08), M(fx + 0.6, W.height(fx + 0.6, fz + 2.2), fz + 2.2, 0, 0.3), 0.5, 'south'); W.col.box(fx + 0.6, fz + 2.2, 1.15, 0.25, 0.3, gy + 0.5);
   { // a ragged canopy on leaning poles
-    const tx = fx + 3.6, tz = fz - 1.2, ty = W.height(tx, tz), p = [[-1.3, 1.2], [1.3, 1.2], [-1.3, -1.2], [1.3, -1.2]]; for (const [a, b] of p) W.add('bark', tube([[a * 1.1, -0.3, b * 1.1, 0.05], [a, b > 0 ? 2.1 : 1.5, b, 0.035]], 6, 2), M(tx, ty, tz), 0.6, 'south');
-    const g = new THREE.PlaneGeometry(3.2, 3.1, 16, 14).rotateX(-PI / 2), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) / 1.6, z = P.getZ(i) / 1.55; P.setY(i, lerp(1.5, 2.1, (z + 1) / 2) - 0.34 * (1 - x * x) * (1 - z * z) + 0.03 * Math.sin(x * 9 + z * 5) - (Math.abs(x) > 0.9 ? 0.16 : 0)); } g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x4a2f22, roughness: 1, side: THREE.DoubleSide, normalMap: mats.bark.normalMap || null })); m.position.set(tx, ty, tz); m.castShadow = m.receiveShadow = true; W.group.add(m); W.col.circle(tx + 1.3, tz - 1.2, 0.15, ty + 2);
+    const tx = fx + 3.6, tz = fz - 1.2, ty = W.height(tx, tz), p = [[-1.3, 1.2], [1.3, 1.2], [-1.3, -1.2], [1.3, -1.2]], gone = (mat) => vanish(mat, [tx, ty + 1.6, tz], 1.9), put = (geo, mat) => { const m = new THREE.Mesh(geo, gone(mat)); m.position.set(tx, ty, tz); m.castShadow = m.receiveShadow = true; W.group.add(m); };
+    put(boxUV(merge(p.map(([a, b]) => tube([[a * 1.1, -0.3, b * 1.1, 0.05], [a, b > 0 ? 2.1 : 1.5, b, 0.035]], 6, 2))), 0.6), mats.bark);
+    const g = new THREE.PlaneGeometry(3.2, 3.1, 16, 14).rotateX(-PI / 2), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) / 1.6, z = P.getZ(i) / 1.55; P.setY(i, lerp(1.5, 2.1, (z + 1) / 2) - 0.34 * (1 - x * x) * (1 - z * z) + 0.03 * Math.sin(x * 9 + z * 5) - (Math.abs(x) > 0.9 ? 0.16 : 0)); } g.computeVertexNormals(); put(g, new THREE.MeshStandardMaterial({ color: 0x4a2f22, roughness: 1, side: THREE.DoubleSide, normalMap: mats.bark.normalMap || null })); W.col.circle(tx + 1.3, tz - 1.2, 0.15, ty + 2);
   }
   return { dance, ember: new THREE.Vector3(cx, fy + 2.05, ez), door: new THREE.Vector3(cx, 0, z1 + 9), camp: new THREE.Vector3(fx, gy, fz), centre: new THREE.Vector3(cx, fy, cz) };
 }

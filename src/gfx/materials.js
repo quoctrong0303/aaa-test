@@ -46,7 +46,7 @@ export const SEE_KNIGHT = seeKnight(1);
 /** Men of the knight's size go out whole, by uVeil (camera.js): half a person is worse than none. */
 export const VEIL = `if(uVeil>0.){ ${IGN} if(uVeil*1.1>ign) discard; }`;
 // Loose things (stones, spears, trees) melt as one piece when the lens is about to run into them.
-const NEAR_LENS = `
+export const NEAR_LENS = `
  if(vLoose*uSee>0.){ ${IGN} if(vLoose*uSee*1.2>ign) discard; }
 `;
 
@@ -80,12 +80,13 @@ export function injectWorld(s) {
 // Breaks up tiling, lays ash on top faces and grime in low areas.
 // bond: every row of the texture's tile starts somewhere else, or one tile stacked up a tall wall reads as vertical ribs.
 const shifted = (chunk) => THREE.ShaderChunk[chunk].replace(/texture2D\( (\w+), (v\w+Uv) \)/g, 'textureGrad($1,$2+vec2(gRow,0.),dFdx($2),dFdy($2))');
-function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false, reach = 1, see = 0 } = {}) { // see: long merged things (roots, ribs) open a wide window round the knight
+function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false, reach = 1, see = 0, tall = 0 } = {}) { // tall: a pole; its nearest point counts, not its foot
+  // see: long merged things (roots, ribs) open a wide window round the knight
   // reach: how far the thing extends from its origin at scale 1
   // laid: also used for inlays in the floor, which break with it
   mat.onBeforeCompile = (s) => {
     injectWorld(s); s.uniforms.uFire = shared.uFire; s.uniforms.uSee = shared.uSee; s.uniforms.uKnight = shared.uPlayer; // three tells only the vertex shader that a mesh is instanced
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 io=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float ir=length(instanceMatrix[0].xyz)*' + reach.toFixed(2) + '; vLoose=smoothstep(2.6,1.8,distance(io,cameraPosition)-ir)*step(cameraPosition.y-1.2,io.y+ir);\n#else\n vLoose=0.;\n#endif');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 io=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float ir=length(instanceMatrix[0].xyz)*' + reach.toFixed(2) + '; ' + (tall ? 'vec3 ax=mat3(instanceMatrix)[1]*' + tall.toFixed(2) + '; io+=ax*clamp(dot(cameraPosition-io,ax)/dot(ax,ax),0.,1.); ' : '') + 'vLoose=smoothstep(2.6,1.8,distance(io,cameraPosition)-ir)*step(cameraPosition.y-1.2,io.y+ir);\n#else\n vLoose=0.;\n#endif');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform vec3 uKnight; uniform float uFire,uTime,uSee; float gAsh; float gWet; float gRow; varying float vLoose;' + (laid ? CRATER : ''))
       .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${NEAR_LENS}\n${see ? seeKnight(see) : ''}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
 ${laid ? `       if(vWN.y>.95&&abs(vWP.y-.05)<.02){ vec4 a=texture2D(uNoise,vWP.xz*.21), b=texture2D(uNoise,vWP.xz*.83+.3); float wear=a.r*.62+b.g*.38; if(wear>.53) discard; diffuseColor.rgb*=mix(.62,.26,smoothstep(.38,.53,wear)); } // the inlay of the court: trodden thin, chipped, gone in places` : ''}
@@ -100,11 +101,19 @@ ${laid ? `       if(vWN.y>.95&&abs(vWP.y-.05)<.02){ vec4 a=texture2D(uNoise,vWP.
       .replace('#include <roughnessmap_fragment>', (bond ? shifted('roughnessmap_fragment') : '#include <roughnessmap_fragment>') + '\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
       .replace('#include <normal_fragment_maps>', (bond ? shifted('normal_fragment_maps') : '#include <normal_fragment_maps>') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
-  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}${mat.type}`;
+  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}_${tall}${mat.type}`;
   return mat;
 }
 
 /** The dead of the battlefield (fallen.glb), dusted with the same ash as the ground they lie on. */
+/** One thing standing at c, about r wide, goes out whole while it is between the lens and the knight. Takes a plain copy of the material. */
+export function vanish(mat, c, r) {
+  const m = mat.clone(), C = `vec3(${c.map((v) => v.toFixed(2)).join()})`;
+  m.onBeforeCompile = (s) => { s.uniforms.uSee = shared.uSee; s.uniforms.uKnight = shared.uPlayer;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uKnight; varying float vLoose;').replace('#include <begin_vertex>', `#include <begin_vertex>\n { vec3 a=uKnight+vec3(0.,1.,0.)-cameraPosition, d=${C}-cameraPosition; float t=dot(d,a)/dot(a,a); vLoose=smoothstep(${(r + 0.5).toFixed(2)},${(r - 0.2).toFixed(2)},length(d-a*clamp(t,0.,1.)))*smoothstep(1.1,.85,t); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSee; varying float vLoose;').replace('#include <map_fragment>', NEAR_LENS + '\n#include <map_fragment>'); };
+  m.customProgramCacheKey = () => 'vanish' + C + r; return m;
+}
 export const deadMaterial = ({ map, normalMap }) => weather(lowCost ? new THREE.MeshLambertMaterial({ map, color: 0xffffff, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), { ash: 0.85 });
 let lowCost = false;
 export function initMaterials(renderer, texSize, cheap = false) {
@@ -120,6 +129,8 @@ export function initMaterials(renderer, texSize, cheap = false) {
   mats.bark = weather(std('bark', {}, 1.2), { ash: 0.25, reach: 0.4, see: 2.6 });
   mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4, see: 1.8 });
   mats.iron = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, laid: true });
+  mats.pole = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, reach: 0.3, tall: 5.6 });
+  mats.spear = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, reach: 0.3, tall: 3 });
   mats.gold = weather(std('metal', { color: 0x9c7436, metalness: 0.95, roughness: 0.9 }), { ash: 0.3, laid: true });
   mats.glowWindow = new THREE.MeshStandardMaterial({ color: 0x0a0503, emissive: 0xff7a2a, emissiveIntensity: 1.5, roughness: 0.6 });
 }
