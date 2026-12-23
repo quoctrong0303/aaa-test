@@ -1,31 +1,146 @@
 {
-  "id": "veyrath",
-  "kind": "creature",
-  "name": "Veyrath, the Unlit Wyrm",
-  "rig": "winged",
-  "height": 5.5,
-  "brief": "a majestic boss dragon, the fallen steed of the sun. A heavy-chested four-legged western dragon with a long arched neck, strong hind legs, slimmer forelegs, long tapering tail, and two large wings half folded above the back, clear of the body. Overlapping soot-black scales with midnight-blue sheen, broad pale ash-coloured belly plates. A narrow noble head with a crown of five long horns sweeping back like a broken solar halo, made of aged gilded bone, the left side horns snapped short. Torn dark wing membranes with thin ember edges. Hollow chest furnace: ember light glowing through cracked plates at the breast. Worn brass harness rings on the neck.",
-  "views": {
-    "left": [
-      0,
-      0,
-      0.456,
-      1
-    ],
-    "front": [
-      0.395,
-      0,
-      0.68,
-      1
-    ],
-    "back": [
-      0.69,
-      0,
-      0.98,
-      1
-    ]
-  },
-  "mesh": {
-    "provider": "trellis"
-  }
+ "id": "veyrath",
+ "kind": "creature",
+ "name": "Veyrath, the Unlit Wyrm",
+ "rig": "winged",
+ "height": 5.5,
+ "brief": "a majestic boss dragon, the fallen steed of the sun. A heavy-chested four-legged western dragon with a long arched neck, strong hind legs, slimmer forelegs, long tapering tail, and two large wings half folded above the back, clear of the body. Overlapping soot-black scales with midnight-blue sheen, broad pale ash-coloured belly plates. A narrow noble head with a crown of five long horns sweeping back like a broken solar halo, made of aged gilded bone, the horns on the creature's own right side snapped short, as drawn on the sheet. Torn dark wing membranes with thin ember edges. Hollow chest furnace: ember light glowing through cracked plates at the breast. Worn brass harness rings on the neck.",
+ "views": {
+  "left": [
+   0,
+   0,
+   0.456,
+   1
+  ],
+  "front": [
+   0.395,
+   0,
+   0.68,
+   1
+  ],
+  "back": [
+   0.69,
+   0,
+   0.98,
+   0.795
+  ]
+ },
+ "mesh": {
+  "provider": "blender",
+  "script": "tools/forge/sculpt/veyrath.py"
+ },
+ "refine": {
+  "roughness": 0.86,
+  "relief": 1.8,
+  "glow": 0.75,
+  "contrast": 1.18,
+  "brightness": 0.68,
+  "saturation": 1.2
+ },
+ "head": [
+  0.1,
+  0.8,
+  0.24
+ ],
+ "budget": 80000,
+ "joints": {
+  "withers": [
+   -0.21,
+   0.56
+  ],
+  "shoulder": [
+   -0.3,
+   0.42
+  ],
+  "elbow": [
+   -0.245,
+   0.265
+  ],
+  "wrist": [
+   -0.298,
+   0.1
+  ],
+  "forepaw": [
+   -0.4,
+   0.02
+  ],
+  "foreheel": [
+   -0.285,
+   0.02
+  ],
+  "hip": [
+   0.02,
+   0.37
+  ],
+  "knee": [
+   -0.02,
+   0.215
+  ],
+  "hock": [
+   0.1,
+   0.165
+  ],
+  "hindpaw": [
+   -0.02,
+   0.02
+  ],
+  "hindheel": [
+   0.095,
+   0.02
+  ],
+  "tailbase": [
+   0.08,
+   0.33
+  ],
+  "tailmid": [
+   0.018,
+   0.31,
+   0.14
+  ],
+  "tailtip": [
+   0.192,
+   0.645,
+   0.08
+  ],
+  "nose": [
+   -0.645,
+   0.74
+  ],
+  "chin": [
+   -0.61,
+   0.68
+  ],
+  "jawhinge": [
+   -0.515,
+   0.735
+  ],
+  "poll": [
+   -0.47,
+   0.82
+  ],
+  "croup": [
+   0.0,
+   0.458
+  ],
+  "neckmid": [
+   -0.4,
+   0.65
+  ],
+  "wingbase": [
+   -0.2,
+   0.535
+  ],
+  "wingelbow": [
+   -0.045,
+   0.6
+  ],
+  "wingwrist": [
+   -0.155,
+   0.8
+  ],
+  "wingtip": [
+   0.41,
+   0.34
+  ]
+ }
 }

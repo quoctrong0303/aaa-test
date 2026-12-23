@@ -57,10 +57,23 @@ Silhouette 20, proportions and anatomy 20, likeness 20, face 15, materials 10, d
 | `trellis2` | 1 | free allowance of a Hugging Face PRO account | MIT model | connected; refused without PRO |
 | `tripo` | 1 to 4 | about ¥2.80 (listed price, API v3) | paid users own the output | written from the documentation, not run: no key |
 | `meshy` | 1 to 4 | 30 credits, needs a Pro plan | per plan | written from the documentation, not run: no key |
+| `blender` | the sheet | free | yours | a script in `sculpt/`; used for Veyrath |
 | `file` | - | - | yours | used for tests |
 
 Hunyuan3D was left out because its community licence excludes the EU, the UK and South Korea.
 A generator gives shape and colour, not a usable skeleton, metal, or exact horns; the later stages exist for that.
+
+## Modelling in code
+
+When no generator is available, or the horns and wings must be exact, a creature is built by a script: `"mesh": {"provider": "blender", "script": "tools/forge/sculpt/<id>.py"}`. The marks stage is skipped, because the script already knows where everything is. The method is in `.claude/skills/creature-modeling/SKILL.md`.
+
+| File | Use |
+|---|---|
+| `grid.py` | enlarges part of a sheet with a ruler in body heights |
+| `sculpt/kit.py` | shapes: lofts, muscle masses, spikes, thin skins, and the writer |
+| `sculpt/veyrath.py` | the worked example |
+| `compare.py` | sheet, model and outlines side by side in about 10 seconds; `--close`, `--look clay` or `paint` |
+| `poses.py` | contact sheet of poses from a finished GLB, to look at the skin while it bends |
 
 ## Requirements for rigging
 
@@ -74,11 +87,13 @@ A generator gives shape and colour, not a usable skeleton, metal, or exact horns
 |---|---|---|---|---|---|
 | Pyrehound | large monster | TRELLIS, 3 views | 67.9, 68.7, 69.2, 74.6, 73.2, 75.0, 72.9 | all 18 rules pass | not approved (pass mark 80); in the game only with `?beasts=on` |
 | Sera | humanoid | Blender script | 69.1, 73.8, 74.7, 73.0 | all 14 rules pass | not approved by the critic; the improved model replaces the older one in the game |
-| Veyrath | dragon boss | - | - | - | sheet and cut-outs ready; the free image-to-3D quota was used up, so there is no mesh yet |
+| Veyrath | dragon boss | Blender script | 74.1, 72.0, 75.2, 76.1 | all 18 rules pass; wings, jaw and legs looked at in ten poses | not approved (pass mark 80); not in the game |
 
 What the numbers say: the first corrections gained about 6 points each, then the scores moved within about 2 points either way. The critic also began to contradict itself (the same collar was "mustard" and then "olive"), so further rounds on the same mesh measure noise. The next real gain needs a better mesh (`tripo` or `trellis2`), and for Sera modelled hair and boots.
 
-Not tested: the `winged` skeleton and clips on a real mesh, the Tripo and Meshy adapters, and a humanoid mesh from image to 3D (the humanoid importer was tested with Sera's finished mesh). Generated humanoids get 17 bones, no fingers.
+Veyrath was modelled in code and is the best score so far, but it stopped at 76: two rounds in a row gained about 1 point. What is left is the chest furnace (the sheet has a wide cracked shield, the model a narrower glowing gap), soft muscles and scales on the legs, and the broken horns' texture. The sheet curls the tail to opposite sides in its front and back views, so one of the two never matches.
+
+Not tested: the Tripo and Meshy adapters, and a humanoid mesh from image to 3D (the humanoid importer was tested with Sera's finished mesh). Generated humanoids get 17 bones, no fingers.
 
 ## What was wrong with the old pipeline
 

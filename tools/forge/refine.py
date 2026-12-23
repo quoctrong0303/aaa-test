@@ -109,6 +109,11 @@ def main():
     m = np.array(ob.matrix_world)
     p = p.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
     tri, uv = tri.reshape(-1, 3), uv.reshape(-1, 2)[li].reshape(-1, 3, 2)
+    own_, side_ = me.attributes.get('_part') or me.attributes.get('_PART'), os.path.splitext(a.model)[0] + '-parts.json'
+    given = np.zeros(nv, F)                                      # a model made in code already knows its separate parts
+    if own_ and os.path.exists(side_):
+        own_.data.foreach_get('value', given)
+    given = np.round(given).astype(np.int32)
     src = next((n.image for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE'), None)
     base = pixels(src)[..., :3]
     p = p.astype(F)
@@ -182,7 +187,7 @@ def main():
             p, part_of = np.concatenate([p, x['p']]), np.concatenate([part_of, np.full(len(x['p']), i + 1, np.int32)])
         nt = len(tri)
     # seams split the vertices: weld by position for smooth normals, and drop floating crumbs
-    _, weld = np.unique(np.c_[np.round(p / (A['height'] * 2e-5)).astype(np.int64), part_of], axis=0, return_inverse=True)
+    _, weld = np.unique(np.c_[np.round(p / (A['height'] * 2e-5)).astype(np.int64), part_of, np.concatenate([given, np.zeros(len(p) - len(given), np.int32)])], axis=0, return_inverse=True)
     weld = weld.ravel()
     lab = np.arange(weld.max() + 1)
     e = weld[tri]
@@ -197,7 +202,7 @@ def main():
         lab = nxt
     part = lab[e[:, 0]]
     ids, cnt = np.unique(part, return_counts=True)
-    keep = np.isin(part, ids[cnt >= max(24, nt * 0.002)]) | (part_of[tri[:, 0]] > 0)
+    keep = np.isin(part, ids[cnt >= max(24, nt * 0.002)]) | (part_of[tri[:, 0]] > 0) | (np.concatenate([given, np.zeros(len(p) - len(given), np.int32)])[tri[:, 0]] > 0)
     tri, uv, e = tri[keep], uv[keep], e[keep]
     fn = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
     N = np.zeros((weld.max() + 1, 3), np.float64)
@@ -262,13 +267,24 @@ def main():
         face = np.clip((Q @ d - 0.25) / 0.6, 0, 1)
         own = (P - mid) @ d > -0.06 * (hi - lo) @ np.abs(d)       # the sheet greys out the far legs: only the near half is trusted
         g = face ** 2 * own * (z > near[px] - 0.012 * A['height']) * np.clip((col[:, 3] - 0.97) / 0.03, 0, 1)
+        if given.any():                                          # slips of the sheet's grey background between the legs are not paint
+            bare_ = col[:, :3] / np.maximum(col[:, 3:], 1e-3)
+            g = g * np.clip((np.abs(bare_ - .735).max(-1) - .06) / .06, 0, 1)
         acc += col[:, :3] / np.maximum(col[:, 3:], 1e-3) * g[:, None]
         wt += g.astype(F)
         say(v, json.dumps(fit[v]))
     proj = acc / np.maximum(wt, 1e-6)[:, None]
+    if given.any():                                              # a model painted in code has the sheet's colours already: keep its eyes, teeth and embers
+        held = np.array([0] + [x.get('keep', 0) for x in json.load(open(side_))[1:]], F)[given[tri[TK, 0]]]
+        fire = np.clip((c0[:, 0] - c0[:, 1] - .16) / .12, 0, 1) * np.clip((c0[:, 1] - c0[:, 2] - .08) / .1, 0, 1) * (c0[:, 0] > .8)
+        cold = held * (1 - fire)                                  # what a shell paints itself does not take the glow of its surroundings
+        brass_ = np.array([0] + [x.get('metal', 0) for x in json.load(open(side_))[1:]], F)[given[tri[TK, 0]]]
+        held = np.maximum(held, .8 * fire * (given[tri[TK, 0]] > 0))      # torn rims of the wings; in the flesh the sheet's own embers are better
     cover = np.clip(wt * 2.2, 0, 1) * np.where(own_part, 0.55 * (1 - LK[:, 5]), 1)
+    if given.any():
+        cover = cover * (1 - held)
     both = (cover > 0.8) & ~own_part
-    gain = (np.median(proj[both], 0) + 0.02) / (np.median(c0[both], 0) + 0.02) if both.sum() > 1000 else np.ones(3)
+    gain = (np.median(proj[both], 0) + 0.02) / (np.median(c0[both], 0) + 0.02) if both.sum() > 1000 and not given.any() else np.ones(3)
     alb = c0 * np.where(own_part[:, None], 1, np.clip(gain, 0.6, 1.8))
     have = np.zeros(n * n, bool)
     have[TX] = True
@@ -325,11 +341,16 @@ def main():
         q = ss(z.get('tol', 0.06), z.get('tol', 0.06) * 0.5, np.abs(hue(alb) - hue(ref)).max(-1)) * (h > z['z'][0]) * (h < z['z'][1]) * (y > z.get('y', [0, 1])[0]) * (y < z.get('y', [0, 1])[1])
         mt, ro = np.maximum(mt, q * z.get('metal', 0.9)), ro + (z.get('rough', 0.4) - ro) * q
     mt, ro, hot = np.where(own_part, LK[:, 3], mt), np.where(own_part, LK[:, 4], ro), np.where(own_part, 0, hot)
+    if given.any():
+        mt = np.where(given[tri[TK, 0]] > 0, brass_, mt)
+        ro = np.where(brass_ > 0, .44, ro)
     soot = np.sin(P[:, 0] * 61 + 3 * np.sin(P[:, 1] * 37)) * np.sin(P[:, 1] * 53 + 2 * np.sin(P[:, 2] * 41)) * np.sin(P[:, 2] * 47 + 2 * np.sin(P[:, 0] * 33))
     ro = np.clip(ro + 0.07 * soot, 0.25, 0.97)
     alb = alb * (1 - (own_part & (LK[:, 3] > .5)) * np.clip(0.25 * soot, 0, 0.14))[:, None]      # tarnish on brass
     halo = soft(img(hot[:, None]), 3)[..., 0].ravel()[TX]            # embers light the flesh around them
     hot = np.clip(np.maximum(hot, halo * (0.45 if A.get('cracks') else 1.6) * (K['glow'] > 0)), 0, 1) * ~own_part
+    if given.any():
+        hot = hot * (1 - cold)
     alb = alb + (np.array([1.0, 0.42, 0.13], F) - alb) * (hot * 0.55)[:, None]
     glow = np.clip(alb * np.array([1.25, 0.85, 0.5], F), 0, 1) * hot[:, None] * min(K['glow'], 1)
     # relief from the paint: broad light is not height, so only the fine band counts
@@ -374,7 +395,13 @@ def main():
     out.uv_layers.new(name='UVMap').data.foreach_set('uv', uv.ravel())
     out.polygons.foreach_set('use_smooth', np.ones(len(tri), bool))
     out.normals_split_custom_set_from_vertices(N[used].tolist())
-    if extra:
+    if given.any():
+        out.attributes.new('_part', 'FLOAT', 'POINT').data.foreach_set('value', given[used].astype(F))
+        J_ = json.load(open(side_))[1:]
+        for x in J_:
+            x['foot'] = [float(v) for v in np.array(x['foot']) * A['height']]
+        json.dump(J_, open(os.path.splitext(a.out)[0] + '-parts.json', 'w'))
+    elif extra:
         out.attributes.new('_part', 'FLOAT', 'POINT').data.foreach_set('value', part_of[used].astype(F))
         json.dump([{'foot': [round(float(q), 4) for q in x['foot']], 'bone': x['bone']} for x in extra], open(os.path.splitext(a.out)[0] + '-parts.json', 'w'))
     out.materials.append(mat)

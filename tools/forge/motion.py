@@ -46,6 +46,9 @@ rx = lambda t: np.array([[1, 0, 0], [0, np.cos(t), -np.sin(t)], [0, np.sin(t), n
 ry = lambda t: np.array([[np.cos(t), 0, np.sin(t)], [0, 1, 0], [-np.sin(t), 0, np.cos(t)]])
 rz = lambda t: np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0], [0, 0, 1]])
 WING = 'wing1L' in B
+if WING:                                                         # how far the arm may still rise before the two wings meet over the back
+    w_ = J['wing3L'] - J['wing1L']
+    ROOM = max(1.25 - np.arctan2(w_[2], w_[0]), .08)
 LEG = {'F': ('upperarm', 'forearm', 'paw', 'toe'), 'H': ('thigh', 'shin', 'cannon', 'claw')}
 ang = lambda v: np.arctan2(v[2], v[1])
 
@@ -61,8 +64,13 @@ def solve(c, feet):
     for i in range(1, 5):
         loc_of[f'tail{i}'] = rx(c['tail'] * (.45 if i == 1 else .3)) @ rz(c['tyaw'] * (.15 + .2 * i))
     for s, g in (('L', 1), ('R', -1)):
-        for i, (f, q) in enumerate(((.5, 1.), (-.5, .55), (.35, .35)), 1):
-            loc_of[f'wing{i}{s}'] = ry(-g * c['flap'] * q) @ rz(g * c['fold'] * f)
+        v = c['flap']
+        lift = (v, .55 * v, .35 * v)
+        if WING and v > 0:                                       # the arm stops short of the other wing; the hand opens outward instead
+            top = ROOM * np.tanh(v / ROOM)
+            lift = (top, 0, 1.6 * v - top)
+        for i, (f, q) in enumerate(((.5, lift[0]), (-.5, lift[1]), (.35, lift[2])), 1):
+            loc_of[f'wing{i}{s}'] = ry(-g * q) @ rz(g * c['fold'] * f)
     for n in order:
         q = par[n]
         if q is None:

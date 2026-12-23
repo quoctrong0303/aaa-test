@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { ROOT, dataDir, env } from '../studio/config.mjs';
 import { imaging, paint, reasoning } from '../studio/providers.mjs';
 import { Fault } from '../studio/runtime.mjs';
@@ -41,15 +41,16 @@ export async function forge(id, o = {}) {
   if (!await step('cut', sha(sheet, views, !!A.floor, code('cutout.py')), Object.values(refs), async () => { for (const [v, b] of Object.entries(views)) await blender('cutout.py', ['--src', sheet, '--out', refs[v], '--box', b.join(','), ...(A.floor ? ['--floor'] : [])]); })) return S;
 
   // corrections and scores belong to one version of the asset: when its recipe changes, the loop starts over
-  const recipe = sha(A.mesh, A.refine, A.sculpt, A.tuck, A.cut, A.attach, A.grooves, A.cracks, A.bone, A.script); if (S.recipe !== recipe) { S.old = [...(S.old || []), ...S.rounds.map(({ total, at }) => ({ total, at }))]; S.recipe = recipe; S.rounds = []; delete S.knobs; keep(); }
-  const raw = at('raw.glb'), built = !!A.script; let knobs = { ...Object.fromEntries(Object.keys(KNOBS).map((k) => [k, ({ roughness: 0.72, bend: 0.9 })[k] ?? 1])), ...Object.fromEntries(Object.entries(A.refine || {}).filter(([k]) => KNOBS[k])), ...S.knobs };
-  if (!await step('mesh', built ? sha(A.script, ...(A.script.sources || []).map((f) => resolve(ROOT, f))) : sha(A.mesh, Object.values(refs).map((f) => sha(f))), [raw], async () => {
+  const recipe = sha(A.mesh, A.refine, A.sculpt, A.tuck, A.cut, A.attach, A.grooves, A.cracks, A.bone, A.script, ...(A.mesh?.script ? [resolve(ROOT, A.mesh.script)] : [])); if (S.recipe !== recipe) { S.old = [...(S.old || []), ...S.rounds.map(({ total, at }) => ({ total, at }))]; S.recipe = recipe; S.rounds = []; delete S.knobs; keep(); }
+  const raw = at('raw.glb'), built = !!A.script, coded = A.mesh?.provider === 'blender'; let knobs = { ...Object.fromEntries(Object.keys(KNOBS).map((k) => [k, ({ roughness: 0.72, bend: 0.9 })[k] ?? 1])), ...Object.fromEntries(Object.entries(A.refine || {}).filter(([k]) => KNOBS[k])), ...S.knobs };
+  if (!await step('mesh', built ? sha(A.script, ...(A.script.sources || []).map((f) => resolve(ROOT, f))) : coded ? sha(resolve(ROOT, A.mesh.script), code('sculpt/kit.py'), code('attach.py')) : sha(A.mesh, Object.values(refs).map((f) => sha(f))), [raw], async () => {
     if (built) { say(' ', (await blender(A.script.file, ['--out', at('build'), ...A.script.args], join(ROOT, 'tools/character/blender'))).at(-1)); copyFileSync(at('build', 'character.glb'), raw); return; }
+    if (coded && !o.provider) { for (const l of await blender(basename(A.mesh.script), ['--out', raw, '--tex', A.tex || 2048], dirname(resolve(ROOT, A.mesh.script)))) say(' ', l); writeFileSync(at('marks-on-sheet.json'), '{}'); return; } // modelled in code from measurements of the sheet: its joints are known, nothing has to be found
     const want = o.provider || A.mesh?.provider || env('FORGE_MESH', 'trellis'), s = MESH[want]; if (!s) throw new Fault(`Unknown image-to-3D service "${want}".`); const why = s.ready(); if (why) throw new Fault(`${s.label}: ${why}`, { code: 'not_configured' });
     let last = ''; const r = await s.mesh({ views: refs, out: raw, opt: { ...A.mesh, ...(A.mesh?.path ? { path: resolve(ROOT, A.mesh.path) } : {}) }, signal: AbortSignal.timeout(15 * 60000), on: (p, m) => { if (m !== last) say(' ', s.label, (last = m)); } }); say(' ', s.label, r.bytes, 'bytes, about $' + r.usd);
   })) return S;
 
-  const marks = at('marks.json'), marked = !built && POINTS[A.rig] && refs.left; if (marked && !await step('marks', sha(raw, refs.left, code('landmarks.mjs')), [marks], async () => {
+  const marks = at('marks.json'), marked = !built && !coded && POINTS[A.rig] && refs.left; if (marked && !await step('marks', sha(raw, refs.left, code('landmarks.mjs')), [marks], async () => {
     await blender('views.py', ['--model', raw, '--out', at('marking'), '--views', 'left', '--px', 900, '--samples', 3]); const pic = (f) => ({ data: readFileSync(f), mime: 'image/png' });
     writeFileSync(marks, JSON.stringify(await locate({ asset: A, images: [{ name: 'CONCEPT', ...pic(refs.left) }, { name: 'MODEL', ...pic(at('marking', 'left.png')) }] }, ctx), null, 1));
   })) return S;

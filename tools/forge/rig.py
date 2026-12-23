@@ -76,7 +76,7 @@ bone('neck2', n1, skull, 'neck1')
 bone('head', skull, [0, *mk['nose']], 'neck2')
 hinge = np.array([0, *(mk['jawhinge'] * .8 + skull[1:] * .2)])
 bone('jaw', hinge, [0, *mk['chin']], 'head')
-t0, t2, t3 = (np.array([0, *mk[k]]) if k in mk else None for k in ('tailbase', 'tailmid', 'tailtip'))
+t0, t2, t3 = (np.array([0, *mk[k]] if len(mk[k]) == 2 else mk[k]) if k in mk else None for k in ('tailbase', 'tailmid', 'tailtip'))
 t2 = (t0 + t3) / 2 if t2 is None else t2
 T = [t0 * [1, 1, 1] - [0, 0.02 * H, 0.01 * H], (t0 + t2) / 2, t2, (t2 + t3) / 2, t3]
 for i in range(4):
@@ -182,6 +182,13 @@ pf = os.path.splitext(a.model)[0] + '-parts.json'
 if wp.any():                                                     # a part moves as one piece with the skin at its foot, or with the bone the asset names
     body = np.nonzero(wp == 0)[0]
     for i, x in enumerate(json.load(open(pf)), 1):
+        if x.get('bones'):                                       # a wing skin is shared by the bones it names, by distance
+            k = [names.index(n) for n in x['bones']]
+            d = 1 / (dist(q[wp == i])[:, k] + 0.012 * H) ** 4
+            g = np.zeros((len(d), len(names)))
+            g[:, k] = d / d.sum(1, keepdims=True)
+            W[wp == i] = g
+            continue
         W[wp == i] = np.eye(len(names))[names.index(x['bone'])] if x['bone'] else W[body[np.argmin(((q[body] - x['foot']) ** 2).sum(1))]]
 np.put_along_axis(W, np.argsort(-W, 1)[:, 4:], 0, 1)
 W /= W.sum(1, keepdims=True)
