@@ -38,10 +38,11 @@ const SURF = {
       float h=n*.62+peb*.20+p2*.05+rip*.075+pf(u,60.,2)*.05; return vec4(h,n*.75+peb*.30*v.z+p2*.08+rip*.05,.97-peb*.2,peb); }
     vec3 col(vec4 s,vec2 u){ return mix(vec3(.05,.045,.043),vec3(.21,.19,.175),clamp(s.y-.12,0.,1.)); }`],
   paving: [1.5, `
-    vec4 S(vec2 u){ vec2 w=u+(vec2(pf(u,5.,3),pf(u+.3,5.,3))-.5)*.02; vec2 q=w*vec2(5.,5.); float r=mod(floor(q.y),5.); q.x+=h21(vec2(r,3.))*.8; vec2 id=vec2(mod(floor(q.x),5.),r); vec2 f=fract(q); float hh=h21(id+1.5);
-      if(hh>.55){ f=fract(q*2.); id=mod(floor(q*2.),10.); hh=h21(id+7.); f=min(f,1.-f)*.5; } else f=min(f,1.-f);
-      float ed=min(f.x,f.y); float b=smoothstep(.0,.05,ed+(pf(u,20.,3)-.5)*.06); float n=pf(u,8.,6); vec3 v=vor(u,7.); float ck=smoothstep(0.,.03,v.y-v.x); ck=mix(1.,ck,step(.6,v.z));
-      return vec4(b*(.6+hh*.18)+n*.22-(1.-ck)*.13,hh*.45+n*.75,.8-b*.18-n*.12+(1.-b)*.15,b*ck); }
+    vec4 S(vec2 u){ vec2 w=u+(vec2(pf(u,5.,3),pf(u+.3,5.,3))-.5)*.02; vec2 q=w*vec2(5.,5.); float r=mod(floor(q.y),5.); q.x+=h21(vec2(r,3.))*.8; vec2 id=vec2(mod(floor(q.x),5.),r); vec2 f=fract(q),t=f-.5; float hh=h21(id+1.5);
+      if(hh>.55){ f=fract(q*2.); t=f-.5; id=mod(floor(q*2.),10.); hh=h21(id+7.); f=min(f,1.-f)*.5; } else f=min(f,1.-f);
+      float ed=min(f.x,f.y),h2=h21(id+4.3),n=pf(u,8.,6),g=pf(u+.27,16.,4); float chip=smoothstep(.50,.66,pf(u+.13,12.,4))*smoothstep(.15,.02,ed); float b=smoothstep(.002,.034,ed+(g-.5)*.085)*(1.-.7*chip); // trodden edges, no two alike
+      float ck=1.-smoothstep(.965,.995,1.-abs(2.*pn(w*6.+3.,6.)-1.))*step(.55,h2)*smoothstep(.44,.58,pf(u+.61,10.,3))*.85, pit=smoothstep(.56,.72,pf(u+.41,48.,2)),gr=pf(u+.77,90.,3);
+      return vec4(b*(.24+h2*.20+(t.x*(hh-.5)+t.y*(h2-.5))*.26)+n*.30+g*.09+gr*.10-pit*.09-(1.-ck)*.10,h2*.46+n*.42+g*.22+(gr-.4)*.28-pit*.18,.8-b*.18-n*.12+(1.-b)*.15,b*ck); }
     vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.07,.068,.075),vec3(.21,.198,.19),clamp(s.y-.15,0.,1.)); return c*(.35+.65*s.w); }`],
   metal: [.9, `
     vec4 S(vec2 u){ float d=pf(u,10.,4); float sc=0.; for(int i=0;i<4;i++){ float a=float(i); vec2 k=vec2(3.+a*2.,40.+a*20.); sc+=smoothstep(.83,.95,pa((i==1||i==3?u.yx:u)*k,k)); }
