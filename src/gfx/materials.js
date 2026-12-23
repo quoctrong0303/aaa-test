@@ -27,12 +27,29 @@ export function installFog() {
   C.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb=applyFog(gl_FragColor.rgb);\n#endif';
 }
 
-export const shared = { uTime: { value: 0 }, uNoise: { value: null }, uCrimson: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0.4) } };
+export const MAXCR = 6; // open craters at once: see crater.js
+export const shared = { uCrN: { value: 0 }, uCrC: { value: new THREE.Vector3() }, uCrA: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uCrB: { value: Array.from({ length: MAXCR }, () => new THREE.Vector4()) }, uTime: { value: 0 }, uNoise: { value: null }, uCrimson: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0.4) } };
 
 export let T = null;
 export const mats = {};
 
+// uCrA: x, z, radius of the hole, order of birth. uCrB: ground height, depth now, full radius.
+export const CRATER = `uniform int uCrN; uniform vec3 uCrC; // uCrC: a circle round them all, x, z and radius squared, so everything else skips the search
+bool nearCr(vec3 w){ vec2 d=w.xz-uCrC.xy; return dot(d,d)<uCrC.z; }
+uniform vec4 uCrA[${MAXCR}],uCrB[${MAXCR}];
+bool holed(vec3 w,float up,float me){ if(!nearCr(w)) return false; for(int i=0;i<${MAXCR};i++){ if(i>=uCrN) break; vec2 d=w.xz-uCrA[i].xy; if(uCrA[i].w>me&&dot(d,d)<uCrA[i].z*uCrA[i].z&&abs(w.y-uCrB[i].x)<up) return true; } return false; }
+float sunk(vec3 w){ float s=0.,id=-1.; if(!nearCr(w)) return s; for(int i=0;i<${MAXCR};i++){ if(i>=uCrN) break; float q=length(w.xz-uCrA[i].xy); if(q<uCrA[i].z&&uCrA[i].w>id&&abs(w.y-uCrB[i].x)<.9){ id=uCrA[i].w; s=uCrB[i].y*(1.-smoothstep(.12,.93,q/uCrB[i].z)); } } return s; }
+`;
+export const craterUniforms = (s) => { for (const k of ['uCrN', 'uCrC', 'uCrA', 'uCrB']) s.uniforms[k] = shared[k]; };
+// Loose things that stand where a crater opens go down with the ground.
+const SINK = `#include <project_vertex>
+#ifdef USE_INSTANCING
+ { float sk=sunk((modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz); if(sk>0.){ mvPosition.xyz-=viewMatrix[1].xyz*sk; gl_Position=projectionMatrix*mvPosition; } }
+#endif`;
+export function sinkWorld(s) { craterUniforms(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + CRATER).replace('#include <project_vertex>', SINK); }
+
 export function injectWorld(s) {
+    sinkWorld(s);
     s.uniforms.uNoise = shared.uNoise; s.uniforms.uTime = shared.uTime;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>
@@ -44,11 +61,11 @@ export function injectWorld(s) {
 }
 
 // Breaks up tiling, lays ash on top faces and grime in low areas.
-function weather(mat, { ash = 0.7, wet = 0, sway = 0 } = {}) {
+function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false } = {}) { // laid: also used for inlays in the floor, which break with it
   mat.onBeforeCompile = (s) => {
     injectWorld(s);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; float gAsh; float gWet;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; float gAsh; float gWet;' + (laid ? CRATER : ''))
+      .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n#include <map_fragment>
        { vec4 n1=texture2D(uNoise,vWP.xz*.013+vWP.y*.009); vec4 n2=texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*.35)*.05);
          diffuseColor.rgb*=.55+.95*n1.r; diffuseColor.rgb*=mix(vec3(1.08,.98,.9),vec3(.9,.98,1.1),n1.a);
          float streak=smoothstep(.5,.75,n2.r)*(1.-abs(vWN.y)); diffuseColor.rgb*=1.-.5*streak;
@@ -58,7 +75,7 @@ function weather(mat, { ash = 0.7, wet = 0, sway = 0 } = {}) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
-  mat.customProgramCacheKey = () => `w${ash}${wet}${mat.type}`;
+  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${mat.type}`;
   return mat;
 }
 
@@ -75,8 +92,8 @@ export function initMaterials(renderer, texSize, cheap = false) {
   mats.paving = weather(std('paving'), { ash: 0.45, wet: 0.8 });
   mats.bark = weather(std('bark', {}, 1.2), { ash: 0.25 });
   mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4 });
-  mats.iron = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35 });
-  mats.gold = weather(std('metal', { color: 0x9c7436, metalness: 0.95, roughness: 0.9 }), { ash: 0.3 });
+  mats.iron = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, laid: true });
+  mats.gold = weather(std('metal', { color: 0x9c7436, metalness: 0.95, roughness: 0.9 }), { ash: 0.3, laid: true });
   mats.glowWindow = new THREE.MeshStandardMaterial({ color: 0x0a0503, emissive: 0xff7a2a, emissiveIntensity: 1.5, roughness: 0.6 });
 }
 

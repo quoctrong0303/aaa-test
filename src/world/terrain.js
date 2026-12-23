@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fbm, smooth, lerp, clamp } from '../core/utils.js';
-import { T, injectWorld, shared, SUN_DIR } from '../gfx/materials.js';
+import { T, injectWorld, shared, SUN_DIR, CRATER, craterUniforms } from '../gfx/materials.js';
 
 export const ARENA = { x: 0, z: -58, r: 40 };
 export const CRYPT = { x: -62, z: -3, hx: 11, hz: 14, y: -1.8 }; // sunken hall behind the temple, reached by a ramp from the south
@@ -62,34 +62,49 @@ export class Terrain {
 }
 export const bridgeY = (z) => { const t = clamp((z - BRIDGE.z0) / (BRIDGE.z1 - BRIDGE.z0)); return 0.25 + Math.sin(t * Math.PI) * 2.6; };
 
-function groundMaterial(cheap) {
+// Inside a crater. vQ: place in the bowl (rim at 1), distance from the middle, how far it lies above the old ground.
+const BOWL = /* glsl */`varying vec4 vQ; uniform float uK,uHeat,uMe,uSeed,uCold,uWarm; vec3 gV; float gN;
+vec2 hh(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5); }
+vec2 cells(vec2 x){ vec2 i=floor(x),f=fract(x),mr; float m=8.,e=8.; for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){ vec2 g=vec2(a,b),r=g+hh(i+g)-f; float d=dot(r,r); if(d<m){m=d;mr=r;} } for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){ vec2 g=vec2(a,b),r=g+hh(i+g)-f; if(dot(mr-r,mr-r)>.0001) e=min(e,dot(.5*(mr+r),normalize(r-mr))); } return vec2(e,m); }
+vec3 bake(vec3 col){ vec2 p=vQ.xy; gN=texture2D(uNoise,p*.23+uSeed*.13).r; gV=vec3(cells(p*2.7+uSeed+(vec2(texture2D(uNoise,p*.35+uSeed).r,gN)-.5)*1.1),0.); float in1=uK*smoothstep(1.1,.8,vQ.z);
+  float seam=smoothstep(.09,.015,gV.x); float deep=smoothstep(.95,.1,vQ.z); return col*mix(1.,(.62-.38*deep)*(1.-.75*seam)*(.7+.6*gN),in1); } // scorched, darker with depth, black in the seams
+vec3 lava(){ float r=vQ.z, w=.05+.10*gN; float seam=smoothstep(w,w*.15,gV.x)*smoothstep(1.02,.55,r+(gN-.5)*.5), near=exp(-gV.x*8.), pool=smoothstep(.62,.12,r+(gN-.5)*.7);
+  float h=uHeat*uHeat, T=seam*(1.25*uHeat-.55*r*(1.6-uHeat)-(.5-gN)*.4)+pool*h*(.25+.5*near)+near*h*.16*smoothstep(1.,.4,r); T=clamp(T,0.,1.)*smoothstep(.02,.12,uHeat)*uK;
+  vec3 c=mix(vec3(.30,.012,.002),vec3(2.1,.36,.035),smoothstep(.12,.55,T)); c=mix(c,vec3(3.6,1.55,.34),smoothstep(.62,1.,T))*smoothstep(.02,.22,T); c.g*=mix(.34,1.,uWarm); c.b*=mix(.9,1.,uWarm); return uCold>.5?c.bgr:c; } // the knight's blows bleed crimson, the god's run gold
+`;
+export function groundMaterial(cheap, bowl = null) { // bowl: uniforms of a crater, which is made of this same ground
   // Blend three baked surfaces by position and slope, with shallow black puddles.
   const m = cheap ? new THREE.MeshLambertMaterial({ map: T.rock.map, normalMap: T.rock.normalMap }) : new THREE.MeshStandardMaterial({ ...T.rock, normalScale: new THREE.Vector2(1, 1) });
   const src = { uGm: T.ground.map, uGn: T.ground.normalMap, uPm: T.paving.map, uPn: T.paving.normalMap };
   m.onBeforeCompile = (s) => {
-    injectWorld(s); s.uniforms.uCrimson = shared.uCrimson; for (const k in src) s.uniforms[k] = { value: src[k] };
+    injectWorld(s); s.uniforms.uCrimson = shared.uCrimson; if (bowl) { Object.assign(s.uniforms, bowl);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 full,q; attribute vec2 dent; uniform float uK; varying vec4 vQ;')
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mix(normal,full,uK));').replace('#include <begin_vertex>', 'vec3 transformed=position; transformed.y+=dent.x*uK+dent.y; vQ=vec4(q,dent.x);'); } for (const k in src) s.uniforms[k] = { value: src[k] };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise,uGm,uGn,uPm,uPn; uniform float uTime,uCrimson; vec3 gW; float gPud; vec3 gTri;
-vec3 gDx,gDy;
+${cheap ? '' : CRATER}${bowl ? BOWL : ''}vec3 gDx,gDy;
 vec3 RK(sampler2D t,float k){ return textureGrad(t,vWP.zy*k,gDx.zy*k,gDy.zy*k).rgb*gTri.x+textureGrad(t,vWP.xz*k,gDx.xz*k,gDy.xz*k).rgb*gTri.y+textureGrad(t,vWP.xy*k,gDx.xy*k,gDy.xy*k).rgb*gTri.z; }
 vec3 RN(sampler2D t,float k){ vec2 a=textureGrad(t,vWP.zy*k,gDx.zy*k,gDy.zy*k).xy*2.-1.,b=textureGrad(t,vWP.xz*k,gDx.xz*k,gDy.xz*k).xy*2.-1.,c=textureGrad(t,vWP.xy*k,gDx.xy*k,gDy.xy*k).xy*2.-1.; return vec3(0.,a.y,a.x)*gTri.x+vec3(b.x,0.,b.y)*gTri.y+vec3(c.x,c.y,0.)*gTri.z; } // cliffs take the rock from three sides, so it never stretches
 `)
       .replace('#include <map_fragment>', `
+        ${cheap ? '' : `if(holed(vWP,3.,${bowl ? 'uMe' : '-1.'})) discard;`}
         { gDx=dFdx(vWP); gDy=dFdy(vWP); gTri=pow(abs(normalize(vWN)),vec3(5.)); gTri/=gTri.x+gTri.y+gTri.z; float sl=normalize(vWN).y; float nz=texture2D(uNoise,vWP.xz*.021).r, nf=texture2D(uNoise,vWP.xz*.11).r;
           float da=length(vWP.xz-vec2(${ARENA.x}.,${ARENA.z}.));
           float pav=smoothstep(45.,36.,da+(nz-.5)*22.); float road=smoothstep(5.2,2.6,abs(vWP.x+sin(vWP.z*.05)*3.*smoothstep(75.,60.,vWP.z)*smoothstep(-10.,5.,vWP.z))+(nf-.5)*6.)*step(-122.,vWP.z)*smoothstep(.42,.5,nz+.05); pav=max(pav,road); pav=max(pav,smoothstep(-102.,-112.,vWP.z)*smoothstep(62.,50.,abs(vWP.x))); pav*=smoothstep(.30,.44,nf+.12);
           float rk=smoothstep(.86,.70,sl+(nf-.5)*.15);
+          ${bowl ? 'float br=uK*smoothstep(1.12,.84,vQ.z+(nf-.5)*.3); rk=max(rk,br);' : ''}
           gW=vec3(rk,(1.-rk)*pav,0.); gW.z=1.-gW.x-gW.y;
           vec2 u=vMapUv; vec3 r1=vec3(0.); if(rk>.005){ r1=RK(map,.12); ${cheap ? '' : 'r1=mix(r1,RK(map,.031),.5); { float gul=textureLod(uNoise,vec2((vWP.x-vWP.z)*.021+(vWP.x+vWP.z)*.013,vWP.y*.017+vWP.x*.004),2.).g, bed=textureLod(uNoise,vec2((vWP.x+vWP.z)*.004,vWP.y*.06),2.).r; r1*=(.72+.42*smoothstep(.3,.8,gul))*(.70+.6*smoothstep(.25,.75,bed+(gul-.5)*.4)); } '} } vec3 g1=${cheap ? 'texture2D(uGm,u*1.3).rgb' : 'mix(texture2D(uGm,u*1.7).rgb,texture2D(uGm,u*.43).rgb,.45)'}, p1=texture2D(uPm,u*.83).rgb;
           diffuseColor.rgb*=r1*gW.x+p1*gW.y+g1*gW.z*vec3(1.02,.96,.92);
           diffuseColor.rgb*=.5+1.05*nz; ${cheap ? '' : 'float ch=smoothstep(.55,.75,texture2D(uNoise,vWP.xz*.034+.3).g); diffuseColor.rgb*=1.-.45*ch*gW.z;'}
           float pd=texture2D(uNoise,vWP.xz*.0165+.61).r+(texture2D(uNoise,vWP.xz*.16+.2).r-.5)*.035-.05*smoothstep(.5,.72,nf)-.06*(1.-smoothstep(.97,.995,sl)); // water level: a ragged, definite shore
-          gPud=smoothstep(.604,.614,pd); float damp=smoothstep(.572,.604,pd)*(1.-gPud); diffuseColor.rgb*=1.-.42*damp-.66*gPud; }`)
+          gPud=smoothstep(.604,.614,pd)${bowl ? '*(1.-uK*smoothstep(1.2,1.,vQ.z))' : ''}; float damp=smoothstep(.572,.604,pd)*(1.-gPud); diffuseColor.rgb*=1.-.42*damp-.66*gPud; ${bowl ? 'diffuseColor.rgb=bake(diffuseColor.rgb);' : ''} }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.93-.22*gW.y,.045,gPud);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular*=mix(vec3(1.),vec3(1.25,.30,.28),uCrimson); // the water mirrors the sky as it is now')
       .replace('#include <normal_fragment_maps>', `
         ${cheap ? 'if(gPud<.95){ vec2 u=vMapUv; vec3 mapN=gW.y>.5?texture2D(uPn,u*.83).xyz*2.-1.:gW.x>.5?vec3(0.,0.,1.):texture2D(uGn,u*1.3).xyz*2.-1.; mapN.xy*=1.-gPud; normal=normalize(tbn*mapN); if(gW.x>.5) normal=normalize(nonPerturbedNormal+(viewMatrix*vec4(RN(normalMap,.12),0.)).xyz); }' : `{ vec2 u=vMapUv; vec3 mg=texture2D(uGn,u*1.7).xyz*2.-1.+vec3((texture2D(uGn,u.yx*.47+.3).xy*2.-1.)*.8,0.),mp=texture2D(uPn,u*.83).xyz*2.-1.; vec3 mapN=normalize(vec3(0.,0.,1.)*gW.x+mg*gW.z+mp*gW.y); mapN.xy*=1.-gPud; 
           vec2 rp=vec2(texture2D(uNoise,vWP.xz*.12+uTime*.013).a,texture2D(uNoise,vWP.zx*.12-uTime*.011).a)-.5; mapN.xy+=rp*.05*gPud; normal=normalize(tbn*mapN); if(gW.x>.01) normal=normalize(normal+(viewMatrix*vec4(RN(normalMap,.12)*.85+RN(normalMap,.031)*1.5,0.)).xyz*gW.x); }`}`);
+    if (bowl) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=lava();');
     if (cheap) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `if(gPud>.02){ vec3 rv=reflect(normalize(vWP-cameraPosition),normalize(vec3((texture2D(uNoise,vWP.xz*.1+uTime*.013).a-.5)*.05,1.,0.))); float sd=max(dot(rv,vec3(${SUN_DIR.toArray().map((x) => x.toFixed(4)).join(',')})),0.); totalEmissiveRadiance+=gPud*(vec3(.028,.027,.036)+vec3(1.,.6,.28)*(pow(sd,10.)*.16+pow(sd,260.)*2.6)); }`);
   };
-  m.customProgramCacheKey = () => 'ground' + cheap; return m;
+  m.customProgramCacheKey = () => 'ground' + cheap + !!bowl; return m;
 }
