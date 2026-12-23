@@ -6,7 +6,7 @@ import stoneHead from '../assets/colossus-head.glb?url';
 import { M, box, loft, shell, tube, blade, xf, erode, boxUV, clean, merge, creased, weld } from '../gfx/geo.js';
 import { mats, shared, SUN_DIR, sinkWorld, deadMaterial, NEAR_LENS } from '../gfx/materials.js';
 import { rng, lerp, smooth, TAU, fbm } from '../core/utils.js';
-import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt } from './terrain.js';
+import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt, groundMaterial } from './terrain.js';
 import { sanctuary } from './sanctuary.js';
 import { Colliders } from './colliders.js';
 import { Air } from './air.js';
@@ -248,6 +248,21 @@ export class World {
     root([[50, 14, -1], [44, 18, 2.2], [36, 16, 0.1], [29, 20, 1.6], [23, 17, -0.5]], 0.7); root([[14, 186, -1], [10, 181, 1.6], [7.5, 175, 0.2], [9, 167, 1.2], [13, 161, -0.6]], 0.6); root([[-16, 180, -1], [-11, 176, 1.8], [-8, 169, 0.3], [-10, 161, 1.2], [-15, 158, -0.6]], 0.6);
   }
 
+  // Earth thrown up where a blade went in: the ground's own surface and paint, lifted a hand high and dark at the steel.
+  mounds(list) {
+    const R = rng(57), N = this.cheap ? 7 : 10, rings = [[0.1, 0.8, 0.3], [0.38, 1, 0.62], [0.7, 0.42, 0.9], [1, -0.12, 1]], cells = new Map(), mat = groundMaterial(this.cheap); mat.vertexColors = true;
+    for (const m of list) { const k = `${Math.floor(m.elements[12] / 48)},${Math.floor(m.elements[14] / 48)}`; (cells.get(k) || cells.set(k, []).get(k)).push(m); }
+    for (const l of cells.values()) {
+      const p = [], u = [], c = [], id = []; for (const m of l) {
+        const x0 = m.elements[12], z0 = m.elements[14], r = R.range(0.3, 0.52), h = r * R.range(0.24, 0.34), a0 = R() * TAU, o = p.length / 3;
+        for (const [q, e, d] of rings) for (let i = 0; i < N; i++) { const a = a0 + (i / N) * TAU, w = r * q * (1 + 0.2 * Math.sin(a * 2 + a0 * 3) + 0.12 * Math.sin(a * 5)), x = x0 + Math.cos(a) * w, z = z0 + Math.sin(a) * w; p.push(x, this.terrain.base(x, z) + h * e * (e > 0 ? R.range(0.75, 1.1) : 1), z); u.push(x / 5, z / 5); c.push(d, d, d); }
+        for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < N; i++) { const a = o + j * N + i, b = o + j * N + (i + 1) % N; id.push(a, b, a + N, b, b + N, a + N); }
+        for (let i = 1; i < N - 1; i++) id.push(o, o + i + 1, o + i);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(id); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m);
+    }
+  }
   // ---------- battlefield ----------
   battlefield() {
     const R = rng(21), sword = merge([blade([[-0.3, 0.05, 0.012], [0.95, 0.045, 0.012], [1.0, 0.045, 0.012]]), xf(box(0.34, 0.05, 0.06), M(0, 1.02, 0)), xf(cyl(0.02, 0.022, 0.24, 6), M(0, 1.03, 0)), xf(new THREE.SphereGeometry(0.04, 8, 6), M(0, 1.29, 0))]);
@@ -257,7 +272,7 @@ export class World {
     const L = { sword: [], spear: [], shield: [], helm: [], corpse: [] };
     for (let i = 0; i < 200 + 230 * this.density; i++) { const far = R() < 0.25; const x = far ? R.range(-38, 38) : R() * R() * 50 * (R() < 0.5 ? -1 : 1), z = far ? R.range(-95, 0) : R.range(-2, 88); const da = Math.hypot(x - ARENA.x, z - ARENA.z); if (da < 30) continue; const y = this.terrain.base(x, z), k = R(); if (y < -3 || inCrypt(x, z)) continue;
       if (k < 0.4) L.sword.push(M(x, y - 0.1, z, R.range(-0.45, 0.45), R() * 6, R.range(-0.45, 0.45), R.range(1, 1.45))); else if (k < 0.62) L.spear.push(R() < 0.6 ? M(x, y - 0.3, z, R.range(-0.4, 0.4), R() * 6, R.range(-0.4, 0.4), 1.15) : M(x, y + 0.05, z, Math.PI / 2, R() * 6, 0, 1.15)); else if (k < 0.75) L.shield.push(M(x, y + 0.1, z, -R.range(1.1, 1.6), R() * 6, 0, 1.1).multiply(M(0, 0, -0.9))); else if (k < 0.82) L.helm.push(M(x, y, z, R(), R() * 6, R())); else L.corpse.push(M(x, y - 0.03, z, 0, R() * 6, 0, 1.1)); }
-    this.inst(sword, mats.iron, L.sword, { cast: true }); this.inst(spear, mats.spear, L.spear); this.inst(boxUV(shield, 1), mats.iron, L.shield, { cast: false }); this.inst(helm, mats.iron, L.helm, { cast: false }); this.dead = L.corpse;
+    this.inst(sword, mats.iron, L.sword, { cast: true }); this.inst(spear, mats.spear, L.spear); this.inst(boxUV(shield, 1), mats.iron, L.shield, { cast: false }); this.inst(helm, mats.iron, L.helm, { cast: false }); this.dead = L.corpse; this.mounds([...L.sword, ...L.spear.filter((m) => m.elements[5] > 0.5)]);
     // torn war banners
     const poles = [], bg = new THREE.PlaneGeometry(1.5, 3.6, 8, 14); bg.translate(0.75, -1.8, 0); const bl = [];
     for (const [x, z, ry, s] of [[8, 74, 0.3, 1.3], [-9, 58, 2.5, 1.4], [12, 36, 0.8, 1.2], [-13, 14, 0.2, 1.5], [15, 10, 2.8, 1.4], [-30, 46, 1, 1.2], [28, 52, 0, 1.3], [-10, -4, 0.2, 1.8], [10, -4, 2.9, 1.8], [-14, 84, 0.5, 1.3], [40, 40, 1.2, 1.2], [-7, 160, 0.4, 1.3], [8, 164, 2.6, 1.3]]) { const y = this.terrain.height(x, z), m = M(x, y - 0.4, z, 0.06, ry, 0.09, s); poles.push(m); bl.push(m.clone().multiply(M(0.03, 5, 0))); }
