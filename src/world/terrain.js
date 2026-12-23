@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fbm, smooth, lerp, clamp } from '../core/utils.js';
-import { T, injectWorld, SUN_DIR } from '../gfx/materials.js';
+import { T, injectWorld, shared, SUN_DIR } from '../gfx/materials.js';
 
 export const ARENA = { x: 0, z: -58, r: 40 };
 export const CRYPT = { x: -62, z: -3, hx: 11, hz: 14, y: -1.8 }; // sunken hall behind the temple, reached by a ramp from the south
@@ -67,8 +67,8 @@ function groundMaterial(cheap) {
   const m = cheap ? new THREE.MeshLambertMaterial({ map: T.rock.map, normalMap: T.rock.normalMap }) : new THREE.MeshStandardMaterial({ ...T.rock, normalScale: new THREE.Vector2(1, 1) });
   const src = { uGm: T.ground.map, uGn: T.ground.normalMap, uPm: T.paving.map, uPn: T.paving.normalMap };
   m.onBeforeCompile = (s) => {
-    injectWorld(s); for (const k in src) s.uniforms[k] = { value: src[k] };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise,uGm,uGn,uPm,uPn; uniform float uTime; vec3 gW; float gPud;')
+    injectWorld(s); s.uniforms.uCrimson = shared.uCrimson; for (const k in src) s.uniforms[k] = { value: src[k] };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise,uGm,uGn,uPm,uPn; uniform float uTime,uCrimson; vec3 gW; float gPud;')
       .replace('#include <map_fragment>', `
         { float sl=normalize(vWN).y; float nz=texture2D(uNoise,vWP.xz*.021).r, nf=texture2D(uNoise,vWP.xz*.11).r;
           float da=length(vWP.xz-vec2(${ARENA.x}.,${ARENA.z}.));
@@ -78,11 +78,12 @@ function groundMaterial(cheap) {
           vec2 u=vMapUv; vec3 r1=texture2D(map,rk>.01?vec2(vWP.x+vWP.z,vWP.y)*.13:u).rgb, g1=${cheap ? 'texture2D(uGm,u*1.3).rgb' : 'mix(texture2D(uGm,u*1.7).rgb,texture2D(uGm,u*.43).rgb,.45)'}, p1=texture2D(uPm,u*.83).rgb;
           diffuseColor.rgb*=r1*gW.x+p1*gW.y+g1*gW.z*vec3(1.02,.96,.92);
           diffuseColor.rgb*=.5+1.05*nz; ${cheap ? '' : 'float ch=smoothstep(.55,.75,texture2D(uNoise,vWP.xz*.034+.3).g); diffuseColor.rgb*=1.-.45*ch*gW.z;'}
-          gPud=smoothstep(.555,.60,texture2D(uNoise,vWP.xz*.0165+.61).r)*smoothstep(.97,.995,sl)*(1.-smoothstep(.5,.72,nf));
-          diffuseColor.rgb*=1.-.8*gPud; }`)
+          float pd=texture2D(uNoise,vWP.xz*.0165+.61).r+(texture2D(uNoise,vWP.xz*.16+.2).r-.5)*.035-.05*smoothstep(.5,.72,nf)-.06*(1.-smoothstep(.97,.995,sl)); // water level: a ragged, definite shore
+          gPud=smoothstep(.604,.614,pd); float damp=smoothstep(.572,.604,pd)*(1.-gPud); diffuseColor.rgb*=1.-.42*damp-.66*gPud; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.93-.22*gW.y,.045,gPud);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular*=mix(vec3(1.),vec3(1.25,.30,.28),uCrimson); // the water mirrors the sky as it is now')
       .replace('#include <normal_fragment_maps>', `
-        ${cheap ? 'if(gPud<.95){ vec2 u=vMapUv; vec3 mapN=gW.y>.5?texture2D(uPn,u*.83).xyz*2.-1.:gW.x>.5?texture2D(normalMap,u).xyz*2.-1.:texture2D(uGn,u*1.3).xyz*2.-1.; mapN.xy*=1.-gPud; normal=normalize(tbn*mapN); }' : `{ vec2 u=vMapUv; vec3 mr=texture2D(normalMap,u).xyz*2.-1.,mg=texture2D(uGn,u*1.7).xyz*2.-1.,mp=texture2D(uPn,u*.83).xyz*2.-1.; vec3 mapN=normalize(mr*gW.x+mg*gW.z+mp*gW.y); mapN.xy*=1.-gPud; 
+        ${cheap ? 'if(gPud<.95){ vec2 u=vMapUv; vec3 mapN=gW.y>.5?texture2D(uPn,u*.83).xyz*2.-1.:gW.x>.5?texture2D(normalMap,u).xyz*2.-1.:texture2D(uGn,u*1.3).xyz*2.-1.; mapN.xy*=1.-gPud; normal=normalize(tbn*mapN); }' : `{ vec2 u=vMapUv; vec3 mr=texture2D(normalMap,u).xyz*2.-1.,mg=texture2D(uGn,u*1.7).xyz*2.-1.+vec3((texture2D(uGn,u.yx*.47+.3).xy*2.-1.)*.8,0.),mp=texture2D(uPn,u*.83).xyz*2.-1.; vec3 mapN=normalize(mr*gW.x+mg*gW.z+mp*gW.y); mapN.xy*=1.-gPud; 
           vec2 rp=vec2(texture2D(uNoise,vWP.xz*.12+uTime*.013).a,texture2D(uNoise,vWP.zx*.12-uTime*.011).a)-.5; mapN.xy+=rp*.05*gPud; normal=normalize(tbn*mapN); }`}`);
     if (cheap) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `if(gPud>.02){ vec3 rv=reflect(normalize(vWP-cameraPosition),normalize(vec3((texture2D(uNoise,vWP.xz*.1+uTime*.013).a-.5)*.05,1.,0.))); float sd=max(dot(rv,vec3(${SUN_DIR.toArray().map((x) => x.toFixed(4)).join(',')})),0.); totalEmissiveRadiance+=gPud*(vec3(.028,.027,.036)+vec3(1.,.6,.28)*(pow(sd,10.)*.16+pow(sd,260.)*2.6)); }`);
   };

@@ -7,7 +7,7 @@ import { crescent, CRESCENT } from './slash.js';
 import { GASH, SHAFT } from './eclipse.js';
 import { Debris } from './debris.js';
 import { SMOKE, CUT, Strikes } from './strike.js';
-import { RAMP, FLAME, BALL, PYRE, CROWN, LANCE, MARK, ORB } from './godfire.js';
+import { RAMP, FLAME, BALL, PYRE, CROWN, WALL, LANCE, MARK, ORB } from './godfire.js';
 
 const V3 = THREE.Vector3, V = new V3(), W = new V3();
 const HOT = [1, 0.6, 0.3], VOID = [0.016, 0.009, 0.013];
@@ -55,7 +55,7 @@ const SH = { // [geometry, count, vertex, fragment, extra]
   flash: [() => new THREE.PlaneGeometry(2, 2), 10, 'BILL', 'float r=length(p); float a=atan(p.y,p.x)+uSeed*6.; float s=pow(abs(cos(a*2.)),26.)+.6*pow(abs(cos(a*3.+1.)),40.); float c=exp(-r*(9.+k*14.))*2.4+s*exp(-r*(3.6+k*8.))*.9; gl_FragColor=vec4(mix(uC,vec3(1.),exp(-r*13.))*c*(1.-k)*(1.-k)*uP*smoothstep(1.,.7,r),1.);'],
   orb: [() => new THREE.PlaneGeometry(2, 2), 14, 'BILL', ORB, PRE],
   cres: [() => crescent(), 5, null, CRESCENT, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }],
-  wall: [() => new THREE.CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0), 1, 'vO=(modelMatrix*vec4(position,1.)).xyz;', 'float d=length(vO.xz-uPl.xz); float near=smoothstep(13.,2.,d); float n=N(vec2(atan(vO.z+58.,vO.x)*3.,vUv.y*.5-uTime*.05))*N(vec2(atan(vO.z+58.,vO.x)*7.,vUv.y-uTime*.11)); float a=pow(max(1.-vUv.y,0.),1.7)*smoothstep(.12,.5,n)*(.10+near*.7)*(.12+.88*smoothstep(3.,16.,distance(vO,cameraPosition))); gl_FragColor=vec4(uC*a*uP,1.);'],
+  wall: [() => new THREE.CylinderGeometry(1, 1, 1, 96, 1, true).translate(0, 0.5, 0), 1, 'vO=(modelMatrix*vec4(position,1.)).xyz;', WALL, PRE],
 };
 
 export class VFX {
@@ -66,7 +66,7 @@ export class VFX {
     // spectral greatswords for the ultimate
     const parts = []; buildGodslayerSword((l, g, m) => parts.push(m ? xf(g, m) : g)); this.swordMat = new THREE.ShaderMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTime: shared.uTime, uA: U(1), uC: U(new V3(1, 0.1, 0.02)) }, vertexShader: 'varying vec3 vN,vV; varying float vY; attribute float fade; varying float vF; void main(){ vF=fade; vY=position.y; vec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.); vN=normalize(normalMatrix*mat3(instanceMatrix)*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }', fragmentShader: 'varying vec3 vN,vV; varying float vY,vF; uniform float uTime,uA; uniform vec3 uC; void main(){ float f=1.-abs(dot(vN,vV)); float s=.6+.4*sin(vY*14.-uTime*9.); float ap=smoothstep(vF*2.6-.9,vF*2.6-1.2,vY+.4); float on=uA*ap*step(.001,vF); if(on<.01) discard; float e=max(f,0.); gl_FragColor=vec4((vec3(.03,.006,.006)+uC*pow(e,2.)*(.5+s*.7)+vec3(1.,.62,.26)*pow(e,6.)*2.6)*on,on*.9); } // black iron with a burning edge' });
     this.maxSw = q.swords; this.sw = new THREE.InstancedMesh(merge(parts), this.swordMat, this.maxSw); this.sw.frustumCulled = false; this.sw.renderOrder = 10; this.swF = new THREE.InstancedBufferAttribute(new Float32Array(this.maxSw), 1); this.sw.geometry.setAttribute('fade', this.swF); this.sw.visible = false; scene.add(this.sw);
-    this.lights = []; for (let i = 0; i < q.lights; i++) { const l = new THREE.PointLight(0xffffff, 0, 30, 1.8); scene.add(l); this.lights.push({ l, t: 1, life: 0.001, p: 0 }); } this.fireLight = new THREE.PointLight(0xff7a30, 0, 26, 1.7); scene.add(this.fireLight);
+    this.lights = []; for (let i = 0; i < q.lights; i++) { const l = new THREE.PointLight(0xffffff, 0, 30, 1.8); scene.add(l); this.lights.push({ l, t: 1, life: 0.001, p: 0 }); } this.fireLight = new THREE.PointLight(0xff9a4c, 0, 26, 1.7); scene.add(this.fireLight);
   }
   fx(name, pos, { size = 1, sy, sz, life = 0.6, color = [1, 0.5, 0.2], power = 1, grow = null, rot = 0, up = null } = {}) {
     const pool = this.pools[name]; const e = pool.find((o) => !o.mesh.visible) || pool.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b)); e.mesh.visible = true; e.t = 0; e.life = life; e.size = size; e.sy = sy ?? size; e.sz = sz ?? size; e.grow = grow; e.up = up; e.dead = false; e.mesh.position.copy(pos); e.mesh.rotation.set(0, rot, 0); e.u.uC.value.set(...color); e.u.uP.value = power; e.u.uSeed.value = Math.random(); e.u.k.value = 0; this.place(e, 0); if (!this.live.includes(e)) this.live.push(e); return e;
@@ -77,7 +77,7 @@ export class VFX {
   update(dt, cam) {
     for (let i = this.live.length - 1; i >= 0; i--) { const e = this.live[i]; e.t += dt; const k = e.t / e.life; if (k >= 1) { this.kill(e); continue; } e.u.k.value = k; this.place(e, k); e.up?.(e, k, dt); }
     for (const s of this.lights) { s.t += dt; const k = clamp(1 - s.t / s.life); s.l.intensity = s.p * k * k; }
-    let best = null, bd = 1e9; for (const f of this.world.fires) { const d = f.pos.distanceToSquared(shared.uPlayer.value); if (d < bd) { bd = d; best = f; } } if (best) { const t = shared.uTime.value; if (this.fl !== best) { this.flk = 0; this.fl = best; } this.flk = Math.min(1, (this.flk || 0) + dt * 2); this.fireLight.position.copy(best.pos).y += 0.7 * best.s; this.fireLight.intensity = 42 * best.s * this.flk * (0.8 + 0.14 * Math.sin(t * 11) + 0.1 * Math.sin(t * 23.7)); }
+    let best = null, bd = 1e9; for (const f of this.world.fires) { const d = f.pos.distanceToSquared(shared.uPlayer.value); if (d < bd) { bd = d; best = f; } } if (best) { const t = shared.uTime.value; if (this.fl !== best) { this.flk = 0; this.fl = best; } this.flk = Math.min(1, (this.flk || 0) + dt * 2); this.fireLight.position.copy(best.pos).y += 0.7 * best.s; this.fireLight.intensity = 36 * best.s * this.flk * (0.8 + 0.14 * Math.sin(t * 11) + 0.1 * Math.sin(t * 23.7)); }
     this.strikes.update(dt); this.debris.update(dt); this.add.flush(); this.smoke.flush();
   }
   // stones knocked loose: see debris.js

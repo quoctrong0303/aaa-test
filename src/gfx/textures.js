@@ -29,7 +29,9 @@ const SURF = {
     vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.07,.068,.075),vec3(.25,.235,.22),clamp(s.y-.1,0.,1.)); return c*(.5+.5*s.w)*(.6+.55*s.x); }`],
   ground: [1.7, `
     vec4 S(vec2 u){ float n=pf(u,6.,7); vec3 v=vor(u,18.); vec3 v2=vor(u+.37,40.); float peb=smoothstep(.42,.1,v.x)*step(.55,v.z); float p2=smoothstep(.4,.1,v2.x)*step(.5,v2.z);
-      float h=n*.7+peb*.35+p2*.13; return vec4(h,n*.7+peb*.35*v.z+p2*.12,.97-peb*.25,peb); }
+      float lie=smoothstep(.46,.66,pf(u+.21,5.,3)); peb*=lie*step(.7,v.z); p2*=.25+.75*lie; // stones gather in drifts, bare sand between
+      float rip=.5+.5*sin(6.2832*(u.y*13.+u.x*5.+(pf(u+.6,3.,4)-.5)*5.)); rip=pow(rip,1.6)*(1.-lie)*smoothstep(.35,.6,pf(u+.8,4.,3));
+      float h=n*.62+peb*.20+p2*.05+rip*.075+pf(u,60.,2)*.05; return vec4(h,n*.75+peb*.30*v.z+p2*.08+rip*.05,.97-peb*.2,peb); }
     vec3 col(vec4 s,vec2 u){ return mix(vec3(.05,.045,.043),vec3(.21,.19,.175),clamp(s.y-.12,0.,1.)); }`],
   paving: [1.5, `
     vec4 S(vec2 u){ vec2 w=u+(vec2(pf(u,5.,3),pf(u+.3,5.,3))-.5)*.02; vec2 q=w*vec2(5.,5.); float r=mod(floor(q.y),5.); q.x+=h21(vec2(r,3.))*.8; vec2 id=vec2(mod(floor(q.x),5.),r); vec2 f=fract(q); float hh=h21(id+1.5);

@@ -252,7 +252,7 @@ export class World {
     this.inst(bg, clothMaterial(), bl);
   }
   scatter() {
-    const R = rng(44), rocks = [0, 1, 2].map((i) => boxUV(erode(new THREE.IcosahedronGeometry(1, 1), 0.38, 1.3, i * 13), 0.5)), L = [[], [], []];
+    const R = rng(44), rocks = [0, 1, 2].map((i) => boxUV(this.cheap ? erode(new THREE.IcosahedronGeometry(1, 1), 0.38, 1.3, i * 13) : creased(erode(erode(new THREE.IcosahedronGeometry(1, 3), 0.46, 1.5, i * 13), 0.07, 5.3, i * 5), 1.0), 0.5)), L = [[], [], []];
     for (let i = 0; i < 350 + 450 * this.density; i++) { const x = R.range(-120, 120), z = R.range(-100, 215), y = this.terrain.base(x, z); if (y < -30 || inCrypt(x, z)) continue; const da = Math.hypot(x - ARENA.x, z - ARENA.z); let s = Math.pow(R(), 4) * 2.4 + 0.1; if (da < 41 || Math.abs(x) < 6) s = Math.min(s, 0.16); L[i % 3].push(M(x, y + s * 0.15, z, R() * 6, R() * 6, R() * 6, s, s * R.range(0.55, 1), s)); if (s > 0.8) this.col.circle(x, z, s * 0.85, y + s * 0.8); }
     rocks.forEach((g, i) => this.inst(g, mats.rock, L[i]));
     const blk = boxUV(erode(new THREE.BoxGeometry(1, 0.7, 0.8, 3, 2, 3), 0.07, 2.2), 0.6), B = []; for (let i = 0; i < 420; i++) { const c = R.pick([[0, -8], [-27, 84], [26, 86], [22, 2], [-24, 4], [60, 30], [44, 6], [-56, 58], [-38, -20], [40, -38], [-41, -70], [38, -84], [0, 87]]); const a = R() * 6, d = R() * R() * 11 + 2; const x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d; if (Math.abs(x) < 4 || (Math.abs(x + 56) < 14 && Math.abs(z - 42) < 17)) continue; const s = R.range(0.2, 1.05); B.push(M(x, this.terrain.height(x, z) + s * 0.2, z, R.range(-0.5, 0.5), R() * 6, R.range(-0.5, 0.5), s)); } this.inst(blk, mats.brick, B);
