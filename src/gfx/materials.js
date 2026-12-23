@@ -23,7 +23,7 @@ export function installFog() {
     float f=1.-exp(-od*od*.6-od*.35); float s=max(dot(v,${sd}),0.);
     vec3 fc=fogColor*(.55+.5*smoothstep(-.1,.5,v.y))+fogColor*vec3(1.9,1.25,.85)*(pow(s,5.)*.9+pow(s,40.)*1.3);
     // far off, the air takes the colour of the sky behind it, or the spires cut the glow into hard shards
-    float far=smoothstep(140.,430.,d); if(far>0.){ float sr=s>0.?sqrt(max(1.-s*s,0.)):1.; vec3 glow=min(fogColor*vec3(17.,10.9,4.4),vec3(1.)); fc=mix(fc,fogColor*vec3(1.5,1.3,1.15)+glow*(.30*exp(-sr*3.4)+.13*exp(-sr*1.3)),far*.72); }
+    float far=smoothstep(140.,430.,d); if(far>0.){ float sr=s>0.?sqrt(max(1.-s*s,0.)):1.-dot(v,${sd}); vec3 glow=min(fogColor*vec3(17.,10.9,4.4),vec3(1.)); fc=mix(fc,fogColor*vec3(1.5,1.3,1.15)+glow*(.30*exp(-sr*3.4)+.13*exp(-sr*1.3)),far*.72); }
     // the citadel: its front planes stand clear of the haze, and lit haze gathers low before the gate, behind whoever holds the court
     float cit=(1.-smoothstep(-126.,-112.,vFogW.z))*smoothstep(-215.,-190.,vFogW.z)*(1.-smoothstep(85.,105.,abs(vFogW.x)));
     if(cit>0.){ f*=1.-cit*(.16+.30*smoothstep(-135.5,-129.5,vFogW.z)); float cx=vFogW.x/24.; fc+=cit*fogColor*vec3(2.6,1.35,.62)*exp(-max(vFogW.y,0.)*.075)*(.35+.9*exp(-cx*cx)); }
@@ -88,6 +88,8 @@ function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false
   return mat;
 }
 
+/** The dead of the battlefield (fallen.glb), dusted with the same ash as the ground they lie on. */
+export const deadMaterial = ({ map, normalMap }) => weather(lowCost ? new THREE.MeshLambertMaterial({ map, color: 0xffffff, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), { ash: 0.85 });
 let lowCost = false;
 export function initMaterials(renderer, texSize, cheap = false) {
   lowCost = cheap;

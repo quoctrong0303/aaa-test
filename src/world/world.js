@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import fallen from '../assets/fallen.glb?url';
 import { M, box, loft, shell, tube, blade, xf, erode, boxUV, clean, merge, creased, weld } from '../gfx/geo.js';
-import { mats, shared, SUN_DIR, sinkWorld } from '../gfx/materials.js';
+import { mats, shared, SUN_DIR, sinkWorld, deadMaterial } from '../gfx/materials.js';
 import { rng, lerp, smooth, TAU, fbm } from '../core/utils.js';
 import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt } from './terrain.js';
 import { sanctuary } from './sanctuary.js';
@@ -247,16 +249,20 @@ export class World {
     const spear = merge([cyl(0.022, 0.018, 2.6, 6), xf(blade([[0, 0.02, 0.012], [0.12, 0.06, 0.014], [0.42, 0.002, 0.002]]), M(0, 2.58, 0))]);
     const shield = merge([shell([{ y: -0.5, rx: 0.06, rz: 0.9 }, { y: -0.2, rx: 0.36, rz: 0.95 }, { y: 0.3, rx: 0.42, rz: 0.95 }, { y: 0.45, rx: 0.4, rz: 0.95 }], 0.1, Math.PI - 0.1, 12, 0.03), xf(new THREE.SphereGeometry(0.1, 10, 6), M(0, 0.1, 0.95))]);
     const helm = loft([{ y: 0, rx: 0.13, rz: 0.15 }, { y: 0.14, rx: 0.14, rz: 0.17 }, { y: 0.26, rx: 0.1, rz: 0.12 }, { y: 0.31, rx: 0.01, rz: 0.01 }], 12, { sub: 2 });
-    const corpse = merge([xf(loft([{ y: 0, rx: 0.17, rz: 0.12 }, { y: 0.25, rx: 0.21, rz: 0.15 }, { y: 0.5, rx: 0.2, rz: 0.13 }, { y: 0.56, rx: 0.08, rz: 0.07 }], 12), M(0, 0.1, 0, 1.4)), xf(helm, M(0.03, 0.08, 0.62, 1.2, 0.4)), tube([[0.2, 0.15, 0.45, 0.06], [0.45, 0.06, 0.3, 0.05], [0.6, 0.05, 0.55, 0.035]], 6, 3), tube([[-0.2, 0.15, 0.45, 0.06], [-0.42, 0.06, 0.6, 0.05], [-0.35, 0.05, 0.85, 0.035]], 6, 3), tube([[0.09, 0.12, 0, 0.085], [0.2, 0.18, -0.38, 0.07], [0.12, 0.05, -0.8, 0.05]], 6, 3), tube([[-0.09, 0.12, 0, 0.085], [-0.13, 0.07, -0.42, 0.07], [-0.28, 0.05, -0.85, 0.05]], 6, 3)]);
     const L = { sword: [], spear: [], shield: [], helm: [], corpse: [] };
     for (let i = 0; i < 200 + 230 * this.density; i++) { const far = R() < 0.25; const x = far ? R.range(-38, 38) : R() * R() * 50 * (R() < 0.5 ? -1 : 1), z = far ? R.range(-95, 0) : R.range(-2, 88); const da = Math.hypot(x - ARENA.x, z - ARENA.z); if (da < 30) continue; const y = this.terrain.base(x, z), k = R(); if (y < -3 || inCrypt(x, z)) continue;
       if (k < 0.4) L.sword.push(M(x, y - 0.1, z, R.range(-0.45, 0.45), R() * 6, R.range(-0.45, 0.45), R.range(1, 1.45))); else if (k < 0.62) L.spear.push(R() < 0.6 ? M(x, y - 0.3, z, R.range(-0.4, 0.4), R() * 6, R.range(-0.4, 0.4), 1.15) : M(x, y + 0.05, z, Math.PI / 2, R() * 6, 0, 1.15)); else if (k < 0.75) L.shield.push(M(x, y + 0.1, z, -R.range(1.1, 1.6), R() * 6, 0, 1.1).multiply(M(0, 0, -0.9))); else if (k < 0.82) L.helm.push(M(x, y, z, R(), R() * 6, R())); else L.corpse.push(M(x, y - 0.03, z, 0, R() * 6, 0, 1.1)); }
-    this.inst(sword, mats.iron, L.sword, { cast: true }); this.inst(spear, mats.iron, L.spear); this.inst(boxUV(shield, 1), mats.iron, L.shield, { cast: false }); this.inst(helm, mats.iron, L.helm, { cast: false }); this.inst(boxUV(corpse, 1), mats.iron, L.corpse, { cast: false });
+    this.inst(sword, mats.iron, L.sword, { cast: true }); this.inst(spear, mats.iron, L.spear); this.inst(boxUV(shield, 1), mats.iron, L.shield, { cast: false }); this.inst(helm, mats.iron, L.helm, { cast: false }); this.dead = L.corpse;
     // torn war banners
     const poles = [], bg = new THREE.PlaneGeometry(1.5, 3.6, 8, 14); bg.translate(0.75, -1.8, 0); const bl = [];
     for (const [x, z, ry, s] of [[8, 74, 0.3, 1.3], [-9, 58, 2.5, 1.4], [12, 36, 0.8, 1.2], [-13, 14, 0.2, 1.5], [15, 10, 2.8, 1.4], [-30, 46, 1, 1.2], [28, 52, 0, 1.3], [-10, -4, 0.2, 1.8], [10, -4, 2.9, 1.8], [-14, 84, 0.5, 1.3], [40, 40, 1.2, 1.2], [-7, 160, 0.4, 1.3], [8, 164, 2.6, 1.3]]) { const y = this.terrain.height(x, z), m = M(x, y - 0.4, z, 0.06, ry, 0.09, s); poles.push(m); bl.push(m.clone().multiply(M(0.03, 5, 0))); }
     this.inst(merge([cyl(0.05, 0.035, 5.6, 7), xf(cyl(0.03, 0.03, 1.7, 5), M(-0.1, 5.02, 0, 0, 0, -Math.PI / 2)), xf(new THREE.ConeGeometry(0.09, 0.5, 4), M(0, 5.8, 0))]), mats.iron, poles);
     this.inst(bg, clothMaterial(), bl);
+  }
+  /** Lays out the dead once their model is here (tools/character/blender/fallen.py): two poses, half sunk in the ash. */
+  async fallen() {
+    const g = await new GLTFLoader().loadAsync(fallen), poses = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) poses.push(o); }); const mat = deadMaterial(poses[0].material);
+    poses.forEach((o, k) => this.inst(o.geometry.clone().applyMatrix4(o.matrixWorld), mat, this.dead.filter((_, i) => i % poses.length === k), { cast: false })); this.dead = null;
   }
   scatter() {
     const R = rng(44), rocks = [0, 1, 2].map((i) => boxUV(this.cheap ? erode(new THREE.IcosahedronGeometry(1, 1), 0.38, 1.3, i * 13) : creased(erode(erode(new THREE.IcosahedronGeometry(1, 3), 0.46, 1.5, i * 13), 0.07, 5.3, i * 5), 1.0), 0.5)), L = [[], [], []];

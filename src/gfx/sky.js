@@ -12,7 +12,7 @@ export class Sky {
       float N(vec2 p){ return texture2D(uNoise,p).r; }
       void main(){
         vec3 d=normalize(vD); vec3 sx=normalize(cross(vec3(0,1,0),uSun)),sy=cross(uSun,sx);
-        float cs=dot(d,uSun); vec2 q=vec2(dot(d,sx),dot(d,sy)); float r=length(q); if(cs<0.) r=2.; float a=atan(q.y,q.x);
+        float cs=dot(d,uSun); vec2 q=vec2(dot(d,sx),dot(d,sy)); float r=length(q); if(cs<0.) r=1.-cs; /* no step here, or the glow is cut off along a straight line across the sky */ float a=atan(q.y,q.x);
         const float R=.135; float x=r/R;
         vec3 warm=mix(vec3(1.,.60,.28),vec3(1.,.075,.05),uCrimson), hot=mix(vec3(1.,.90,.74),vec3(1.,.30,.22),uCrimson);
         float h=clamp(d.y,0.,1.);
