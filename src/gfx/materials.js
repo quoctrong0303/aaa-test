@@ -80,15 +80,17 @@ export function injectWorld(s) {
 // Breaks up tiling, lays ash on top faces and grime in low areas.
 // bond: every row of the texture's tile starts somewhere else, or one tile stacked up a tall wall reads as vertical ribs.
 const shifted = (chunk) => THREE.ShaderChunk[chunk].replace(/texture2D\( (\w+), (v\w+Uv) \)/g, 'textureGrad($1,$2+vec2(gRow,0.),dFdx($2),dFdy($2))');
-function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false, reach = 1, see = 0, tall = 0 } = {}) { // tall: a pole; its nearest point counts, not its foot
+function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false, reach = 1, see = 0, tall = 0, grain = false } = {}) { // tall: a pole; its nearest point counts, not its foot
   // see: long merged things (roots, ribs) open a wide window round the knight
   // reach: how far the thing extends from its origin at scale 1
   // laid: also used for inlays in the floor, which break with it
   mat.onBeforeCompile = (s) => {
     injectWorld(s); s.uniforms.uFire = shared.uFire; s.uniforms.uSee = shared.uSee; s.uniforms.uKnight = shared.uPlayer; // three tells only the vertex shader that a mesh is instanced
+    if (grain) s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_INSTANCING\n { float gs=max(1.,length(instanceMatrix[0].xyz)); vMapUv*=gs;\n#ifdef USE_NORMALMAP\n vNormalMapUv*=gs;\n#endif\n#ifdef USE_ROUGHNESSMAP\n vRoughnessMapUv*=gs;\n#endif\n }\n#endif'); // big stones carry more of the pattern, not a stretched one
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 io=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float ir=length(instanceMatrix[0].xyz)*' + reach.toFixed(2) + '; ' + (tall ? 'vec3 ax=mat3(instanceMatrix)[1]*' + tall.toFixed(2) + '; io+=ax*clamp(dot(cameraPosition-io,ax)/dot(ax,ax),0.,1.); ' : '') + 'vLoose=smoothstep(2.6,1.8,distance(io,cameraPosition)-ir)*step(cameraPosition.y-1.2,io.y+ir);\n#else\n vLoose=0.;\n#endif');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform vec3 uKnight; uniform float uFire,uTime,uSee; float gAsh; float gWet; float gRow; float gFar; varying float vLoose;' + (laid ? CRATER : ''))
       .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${NEAR_LENS}\n${see ? seeKnight(see) : ''}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
+${grain ? ` { float g1=texture2D(map,vMapUv*2.7+.31).g, g2=texture2D(map,vMapUv.yx*.61+.17).g; diffuseColor.rgb*=vec3(.93,1.,.97)*(.45+.65*smoothstep(.07,.24,g1)+.55*smoothstep(.08,.22,g2)); } // a finer and a coarser grain over the baked one, or a big facet reads as folded paper` : ''}
 ${laid ? `       if(vWN.y>.95&&abs(vWP.y-.05)<.02){ vec4 a=texture2D(uNoise,vWP.xz*.21), b=texture2D(uNoise,vWP.xz*.83+.3); float wear=a.r*.62+b.g*.38; if(wear>.53) discard; diffuseColor.rgb*=mix(.62,.26,smoothstep(.38,.53,wear)); } // the inlay of the court: trodden thin, chipped, gone in places` : ''}
 ${bond ? `       gFar=smoothstep(24.,75.,distance(vWP,cameraPosition)); if(gFar>0.){ vec3 mean=textureLod(map,vMapUv,6.).rgb; vec2 u2=vMapUv*.27; u2.x+=fract(sin(floor(u2.y)*12.9898)*43758.5453); vec3 big=textureGrad(map,u2,dFdx(vMapUv)*.27,dFdy(vMapUv)*.27).rgb;
          float soot=texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*.45)*.0085+.2).r, damp=texture2D(uNoise,vec2((vWP.x+vWP.z)*.030,vWP.y*.0045)).g;
@@ -104,7 +106,7 @@ ${bond ? `       gFar=smoothstep(24.,75.,distance(vWP,cameraPosition)); if(gFar>
       .replace('#include <roughnessmap_fragment>', (bond ? shifted('roughnessmap_fragment') : '#include <roughnessmap_fragment>') + '\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
       .replace('#include <normal_fragment_maps>', (bond ? shifted('normal_fragment_maps') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gFar*.65));' : '#include <normal_fragment_maps>') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
-  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}_${tall}${mat.type}`;
+  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}_${tall}${grain}${mat.type}`;
   return mat;
 }
 
@@ -125,7 +127,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   T = bakeTextures(renderer, texSize);
   shared.uNoise.value = T.noise;
   mats.brick = weather(std('brick'), { ash: 0.6, bond: true });
-  mats.rock = weather(std('rock'), { ash: 0.8, reach: 1.4 });
+  mats.rock = weather(std('rock', {}, 1.7), { ash: 0.8, reach: 1.4, grain: true });
   mats.block = weather(std('rock', { color: 0xece6dd }, 1.1), { ash: 0.62, reach: 0.7 }); // single dressed stones, toned to the brick
   mats.statue = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55 });
   mats.paving = weather(std('paving'), { ash: 0.45, wet: 0.8 });
