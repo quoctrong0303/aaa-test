@@ -60,6 +60,8 @@ export const BARKS = {
   crypt: ['S', 'Quiet now. Listen. They are still on the same verse.'],
   choir: ['S', 'It is quiet. Seven years, and it is finally quiet.'],
   ember: ['S', 'It knows you. Look, it is leaning toward the arch.'],
+  wyrm: ['S', 'It smells the ember! When its throat burns, get out from in front of it.'],
+  wyrmdown: ['S', 'It has not eaten daylight in seven years. Neither have we. Come, the arch.'],
   low: ['S', 'You are bleeding badly. Drink an ember!'],
   p2: ['A', 'She was counting the steps. I could not let her reach the last one.'],
   p3: ['A', 'One more turn. Only one more.'],

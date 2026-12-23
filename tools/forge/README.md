@@ -87,7 +87,7 @@ When no generator is available, or the horns and wings must be exact, a creature
 |---|---|---|---|---|---|
 | Pyrehound | large monster | TRELLIS, 3 views | 67.9, 68.7, 69.2, 74.6, 73.2, 75.0, 72.9 | all 18 rules pass | not approved (pass mark 80); in the game only with `?beasts=on` |
 | Sera | humanoid | Blender script | 69.1, 73.8, 74.7, 73.0 | all 14 rules pass | not approved by the critic; the improved model replaces the older one in the game |
-| Veyrath | dragon boss | Blender script | 74.1, 72.0, 75.2, 76.1 | all 18 rules pass; wings, jaw and legs looked at in ten poses | not approved (pass mark 80); not in the game |
+| Veyrath | dragon boss | Blender script | 74.1, 72.0, 75.2, 76.1 | all 18 rules pass; wings, jaw and legs looked at in ten poses | not approved (pass mark 80); in the game as a trial boss (`src/actors/wyrm.js`) |
 
 What the numbers say: the first corrections gained about 6 points each, then the scores moved within about 2 points either way. The critic also began to contradict itself (the same collar was "mustard" and then "olive"), so further rounds on the same mesh measure noise. The next real gain needs a better mesh (`tripo` or `trellis2`), and for Sera modelled hair and boots.
 

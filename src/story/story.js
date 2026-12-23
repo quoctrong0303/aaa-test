@@ -12,7 +12,7 @@ export class Story {
     addEventListener('keydown', (e) => { if (!this.talk || G.state !== 'talk' || e.repeat) return; if (['Space', 'Enter', 'KeyG', 'KeyE'].includes(e.code)) { e.preventDefault(); this.advance(); } else if (/^(Digit|Numpad)[12]$/.test(e.code)) this.choose(+e.code.slice(-1) - 1); else if (['ArrowUp', 'KeyW', 'ArrowDown', 'KeyS'].includes(e.code)) { e.preventDefault(); G.ui.talkMove(['ArrowUp', 'KeyW'].includes(e.code) ? -1 : 1); } });
     G.canvas.addEventListener('mousedown', () => { if (this.talk && G.state === 'talk' && !this.talk.ask) this.advance(); });
   }
-  clear() { this.stage = 0; this.letGo = null; this.G.world?.places.dance.fade(0); this.cp = 'start'; this.found = new Set(); this.said = new Set(); this.choice = {}; this.quiet = 0; this.motes = 0; this.last = null; }
+  clear() { this.stage = 0; this.letGo = null; this.G.world?.places.dance.fade(0); this.cp = 'start'; this.found = new Set(); this.said = new Set(); this.choice = {}; this.quiet = 0; this.met = false; this.motes = 0; this.last = null; }
   // ---------- save ----------
   save() { try { localStorage.setItem(KEY, JSON.stringify({ stage: this.stage, cp: this.cp, found: [...this.found], said: [...this.said], choice: this.choice, time: this.G.runT || 0 })); } catch { /* storage blocked */ } }
   static peek() { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && Number.isInteger(s.stage) && s.stage >= 0 && s.stage < GOALS.length && (CPS[s.cp] || s.cp === 'boss') ? s : null; } catch { return null; } }
@@ -30,15 +30,19 @@ export class Story {
   spawn() { return CPS[this.cp] || CPS.arch; }
   goal() { return this.active ? GOALS[this.stage] : null; }
   choir() { return this.G.husks.filter((h) => h.choir); }
-  refresh(quietly) { const g = this.goal(); if (!g) { this.G.ui.quest(null); return; } let t = g.t; if (this.stage === 3) { const c = this.choir(); t += ` (${c.filter((h) => !h.alive).length} of ${c.length})`; } this.G.ui.quest(TITLE, t, quietly); if (!quietly) this.G.audio.play('quest'); }
+  refresh(quietly) { const g = this.goal(); if (!g) { this.G.ui.quest(null); return; } let t = g.t; if (this.stage === 3) { const c = this.choir(); t += ` (${c.filter((h) => !h.alive).length} of ${c.length})`; } if (this.stage === 5 && this.G.wyrm?.engaged) t = 'Bring down Veyrath, the Unlit Wyrm'; this.G.ui.quest(TITLE, t, quietly); if (!quietly) this.G.audio.play('quest'); }
   set(n) { if (n <= this.stage) return; this.stage = n; this.refresh(); this.save(); }
   sealed() { return this.active && this.stage < 6; }
   bark(id, delay = 0) { if (this.said.has(id)) return; this.said.add(id); const [w, t] = BARKS[id]; setTimeout(() => { if (this.active && this.G.state === 'play') this.G.ui.say(NAMES[w], t); }, delay); }
+  /** The ember draws Veyrath down on the way back to the arch. After a defeat it is already waiting there. */
+  wyrmDue(p) { const G = this.G, W = G.wyrm; if (!W || this.stage !== 5 || W.state !== 'away' || !W.alive || this.said.has('felled') || inCrypt(p.x, p.z, 3)) return; if (this.met) { W.settle(); for (const h of G.husks) if (h !== W && Math.hypot(h.pos.x - W.pos.x, h.pos.z - W.pos.z) < 26) h.vanish(); return; } if (p.z < 27 && Math.hypot(p.x - W.home[0], p.z - W.home[1]) < 34) { this.met = true; G.wyrmArrives(); } }
+  wyrmDown() { this.said.add('felled'); this.save(); this.refresh(true); this.bark('wyrmdown', 4200); }
   onKill(h) { if (!this.active) return; if (h.choir) { if (this.stage === 2) this.set(3); if (this.stage === 3) { if (this.choir().every((x) => !x.alive)) { this.set(4); this.G.ui.note('THE CHOIR FALLS SILENT', 'gold'); this.bark('choir', 1400); } else this.refresh(true); } } }
   // ---------- per frame ----------
   update(dt) {
     const G = this.G, P = G.player, t = G.time; this.updateEmber(dt, t); this.release(dt); if (this.active) this.updateEchoes(dt, t); if (this.talk) this.updateTalk(dt); if (!this.active || G.state !== 'play' || G.gate) { if (G.gate) G.ui.quest(null); if (!this.talk) G.ui.prompt(''); G.ui.marker(null); return; }
     const p = P.pos, near = (x, z, r) => Math.hypot(p.x - x, p.z - z) < r, hunted = G.husks.some((h) => h.alive && h.state === 'fight' && h.pos.distanceTo(p) < 22); this.quiet = hunted ? 0 : this.quiet + dt;
+    this.wyrmDue(p); if (G.state !== 'play') return;
     // the fire that seals the court
     if (this.sealed()) { const dx = p.x - ARENA.x, dz = p.z - ARENA.z, r = Math.hypot(dx, dz), m = ARENA.r + 1.6; if (r < m) { p.x = ARENA.x + (dx / r) * m; p.z = ARENA.z + (dz / r) * m; if ((this.warn = (this.warn || 0) - dt) <= 0) { this.warn = 4; G.ui.note(this.stage === 5 ? 'SERA HAS THE LANTERN. SPEAK WITH HER' : 'ONLY TRUE DAYLIGHT OPENS THIS FIRE', 'dim'); } } }
     // places

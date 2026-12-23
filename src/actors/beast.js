@@ -14,7 +14,7 @@ export async function loadBeasts(want) { if (want !== 'on') return null; const g
 export const hasBeast = () => !!hound;
 
 /** Plays the creature's clips behind the small interface that enemies expect of a rig. */
-class ClipRig {
+export class ClipRig {
   constructor({ scene, clips, info }) {
     this.group = new THREE.Group(); this.info = info; this.u = characterMaterial({ glow: 0xff6a20, edge: 0xff6a20 }).userData.u; this.u.uGlowP.value = 1; this.group.add(scene); this.b = {};
     scene.traverse((o) => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.material = combatMaterial(o.material, this.u); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
@@ -24,7 +24,7 @@ class ClipRig {
   boneWorld(n, o) { return this.b[n].getWorldPosition(o); }
 }
 export class Beast extends Husk {
-  constructor(G, x, z, yaw) { super(G, x, z, yaw, { rig: new ClipRig(hound), name: 'pyrehound', hp: 1900 }); this.radius = 0.75; this.tall = 2.75; this.a = new V3(); this.c = new V3(); }
+  constructor(G, x, z, yaw, K) { super(G, x, z, yaw, K || { rig: new ClipRig(hound), name: 'pyrehound', hp: 1900 }); this.radius = 0.75; this.tall = 2.75; this.a = new V3(); this.c = new V3(); }
   reset() { super.reset(); this.cried = false; this.act = null; this.rig.mixer.stopAllAction(); this.rig.now = null; this.rig.play('idle', 0); }
   wake() { if (this.state !== 'idle' || !this.alive) return; super.wake(); if (!this.cried) { this.cried = true; this.start('howl'); } }
   start(n) { const clip = n === 'down' ? (this.alive ? 'hit' : 'death') : n, i = this.rig.info.clips[clip]; this.rig.play(clip, 0.1); this.act = { n: clip, t: 0, hit: false, i, c: { len: i.length, hit: i.hit } }; }
