@@ -57,6 +57,8 @@ The knight, his sword and all his textures are made by our own scripts in Blende
 
 `blender -b --factory-startup -P tools/character/blender/eclipse_knight.py -- --out <dir>`, then copy `<dir>/character.glb` to `src/assets/knight.glb`. `?hero=classic` shows the earlier code-built hero.
 
+Azrael comes from the same script with `--who azrael` (his shapes and palette are in `azrael_armor.py`); copy the result to `src/assets/azrael.glb`. `?boss=classic` shows the earlier code-built boss.
+
 Captured motion is optional. Save Mixamo clips as FBX, named after the move they replace (`light1.fbx`, `execute.fbx`, `run.fbx`, `idle.fbx`...), then run:
 
 `blender -b --factory-startup -P tools/character/blender/mocap.py -- --src <folder> --out src/assets/moves.json`

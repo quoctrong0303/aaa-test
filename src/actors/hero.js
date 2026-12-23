@@ -4,20 +4,27 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { shared } from '../gfx/materials.js';
 import knight from '../assets/knight.glb?url';
+import azrael from '../assets/azrael.glb?url';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, FINGER = /^(thumb|index|middle|ring|pinky)(\d)([LR])$/;
 const RIG = ['hips', 'spine', 'chest', 'neck', 'head', ...['R', 'L'].flatMap((s) => ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot'].map((n) => n + s))];
 const basis = (y, z) => { const a = y.clone().normalize(), c = z.clone().addScaledVector(a, -z.dot(a)).normalize(); return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(a, c), a, c)); };
 
-export let hero = null;
+export let hero = null, idol = null;
 /** Without an id: the game's own hero (tools/character/blender/eclipse_knight.py). With one: public/characters/<id>/character.glb. Resolves to null when it cannot be used, so the built-in hero remains. */
 export async function loadHero(id) {
   if (id === 'classic' || !/^[\w-]{0,80}$/.test(id || '')) return null;
-  const g = await new GLTFLoader().loadAsync(id ? `./characters/${id}/character.glb` : knight), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); });
+  return (hero = { id, cape: !id, ...(await loadModel(id ? `./characters/${id}/character.glb` : knight)) });
+}
+/** The last boss (eclipse_knight.py --who azrael); `classic` keeps the stand-in built from primitives. */
+export async function loadIdol(id) { if (id === 'classic') return null; const m = await loadModel(azrael); m.dims.grip = -0.3; return (idol = { cape: true, idol: true, ...m }); }
+
+async function loadModel(url) {
+  const g = await new GLTFLoader().loadAsync(url), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); });
   const missing = RIG.filter((n) => !J[n]); if (missing.length) throw new Error(`The model lacks the bones ${missing.join(', ')}`);
   const y = (a, b) => J[b].y - J[a].y, d = (a, b) => J[a].distanceTo(J[b]);
   const dims = { hipH: J.hips.y, spine: y('hips', 'spine'), chest: y('spine', 'chest'), neck: y('chest', 'neck'), head: y('neck', 'head'), shW: J.upperL.x, shY: y('chest', 'upperL'), upper: d('upperL', 'foreL'), fore: d('foreL', 'handL'), hipW: J.thighL.x, thigh: d('thighL', 'shinL'), shin: d('shinL', 'footL'), ankle: J.footL.y };
-  return (hero = { id, J, dims, meshes, cape: !id });
+  return { J, dims, meshes };
 }
 
 /** Swaps the rig's stand-in mesh for the hero, keeping the Godslayer sword that `rig` was built with. */
@@ -41,18 +48,18 @@ export function dressRig(rig, H = hero) {
     }
     let idx = Array.from(m.geometry.index.array); if (drop.some(Boolean)) { const o = []; for (let i = 0; i < idx.length; i += 3) if (!drop[idx[i]] && !drop[idx[i + 1]] && !drop[idx[i + 2]]) o.push(idx[i], idx[i + 1], idx[i + 2]); idx = o; } if (!idx.length) continue; // its own weapon stays in the studio
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); if (A.uv) g.setAttribute('uv', A.uv); if (A.color) g.setAttribute('color', A.color); g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); g.setIndex(idx);
-    const mesh = new THREE.SkinnedMesh(g, combatMaterial(m.material, rig.u)); mesh.name = 'hero-' + m.material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; rig.mesh.parent.add(mesh); mesh.bind(rig.mesh.skeleton, new THREE.Matrix4()); out.push(mesh);
+    const mesh = new THREE.SkinnedMesh(g, combatMaterial(m.material, rig.u, H.idol)); mesh.name = 'hero-' + m.material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; rig.mesh.parent.add(mesh); mesh.bind(rig.mesh.skeleton, new THREE.Matrix4()); out.push(mesh);
   }
   if (H.cape) rig.mesh.visible = false; // the game's own knight brings his sword along
   return out;
 }
 
 // The generated PBR material plus the game's hit flash, dissolve and rim light.
-function combatMaterial(src, u) {
+function combatMaterial(src, u, idol) {
   const m = src.clone(); m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u, { uNoise: shared.uNoise }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest=position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uFlashC,uEdge,uRim; uniform float uFlash,uDis; uniform sampler2D uNoise;')
+    Object.assign(s.uniforms, u, { uNoise: shared.uNoise, uTime: shared.uTime }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uFlashC,uEdge,uRim; uniform float uFlash,uDis,uGlowP,uTime; uniform sampler2D uNoise;')
       .replace('#include <map_fragment>', '#include <map_fragment>\n float disN=1.; if(uDis>0.){ disN=texture2D(uNoise,vec2(vRest.x+vRest.z*.7,vRest.y)*.9).r*.8+texture2D(uNoise,vRest.xy*3.).a*.2; if(disN<uDis) discard; }')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(.09,.10,.13)*(.6+.4*normal.y)+uRim*fr*.55+uFlashC*uFlash*(.25+fr); if(uDis>0.) totalEmissiveRadiance+=uEdge*9.*smoothstep(.07,0.,disN-uDis);');
-  }; m.customProgramCacheKey = () => 'hero' + src.name; return m;
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n ' + (idol ? 'totalEmissiveRadiance*=uGlowP*(.22+.06*sin(uTime*2.6+vRest.y*5.));' : '') + 'float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.); totalEmissiveRadiance+=diffuseColor.rgb*' + (idol ? 'vec3(.13,.11,.10)' : 'vec3(.09,.10,.13)') + '*(.6+.4*normal.y)+uRim*fr*.55+uFlashC*uFlash*(.25+fr); if(uDis>0.) totalEmissiveRadiance+=uEdge*9.*smoothstep(.07,0.,disN-uDis);');
+  }; m.customProgramCacheKey = () => (idol ? 'idol' : 'hero') + src.name; return m;
 }

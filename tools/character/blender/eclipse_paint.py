@@ -4,7 +4,7 @@ Each texel knows its place on the body, its plate's edge distance and its occlus
 engraving, scratches, bright worn edges and glowing cracks follow the armour instead of tiling.
 """
 import numpy as np
-from eclipse_armor import CLOTH, CRIMSON, GLOW, HORN, LEATHER, MAIL, STEEL
+from eclipse_armor import CHAR, CLOTH, CRIMSON, GLOW, HORN, LEATHER, MAIL, STEEL
 from sdf import F, fbm, length, par, rot, smoothstep as ss, v, vnoise
 
 
@@ -65,16 +65,25 @@ def cells(p, seed=0):
 WOUNDS = (((0.055, -0.150, 1.335), 0.145, 1.0), ((0.255, -0.02, 1.455), 0.120, 0.75), ((0.44, 0.0, 1.12), 0.085, 0.65), ((0.075, 0.13, 1.34), 0.10, 0.6), ((0.098, -0.075, 0.32), 0.10, 0.6), ((0.070, -0.075, 1.70), 0.060, 0.5))
 
 
+# the knight's palette; another character's armour module brings its own LOOK
+LOOK = {
+    'plate': (0.120, 0.122, 0.140), 'worn': (0.52, 0.50, 0.49), 'dirt': (0.040, 0.026, 0.020), 'rough': 0.40, 'grime': 1.0,
+    'cloth': (0.026, 0.023, 0.028), 'crimson': (0.150, 0.010, 0.014), 'horn': (0.062, 0.052, 0.054), 'horn_metal': 0.0, 'trim': None,
+    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS,
+}
+
+
 def wound(p):
     g = np.zeros(len(p), F)
-    for c, r, s in WOUNDS:
+    for c, r, s in LOOK['wounds']:
         g = np.maximum(g, s * np.clip(1.15 - length(p - v(*c)) / r, 0, 1))
     x, y = np.abs(p[:, 0] - 10.0), p[:, 1]                          # the sword bleeds along its fuller
-    vein = np.clip(1.05 - x / 0.040, 0, 1) * ss(0.20, 0.32, y) * ss(1.46, 1.05, y) * (0.80 + 0.25 * np.sin(y * 13))
+    half, a, b, c, d = LOOK['vein']
+    vein = np.clip(1.05 - x / half, 0, 1) * ss(a, b, y) * ss(c, d, y) * (0.80 + 0.25 * np.sin(y * 13))
     return np.where(p[:, 0] > 5, vein, g).astype(F)
 
 
-def paint(p, n, kind, edge, orn, ao):
+def paint(p, n, kind, edge, orn, ao, barb):
     """Texel attributes -> (albedo, roughness, metalness, height in metres, emission 0..1)."""
     N = len(p)
     big, mid, fine = par(lambda q: fbm(q * 9, 3, 2), p), par(lambda q: fbm(q * 38, 3, 7), p), par(lambda q: vnoise(q * 420, 3), p)
@@ -99,23 +108,42 @@ def paint(p, n, kind, edge, orn, ao):
     nick = ss(0.45, 0.75, par(lambda x: vnoise(x * 110, 12), q)) * ss(0.010, 0.001, e)
     H = 0.0011 * rim - 0.0009 * line + 0.0005 * scroll - 0.00042 * scr + 0.00022 * ham + 0.0007 * mid[m] - 0.0010 * nick
     worn = np.clip(ss(0.0050, 0.0008, e) * (0.65 + 0.7 * mid[m]) + 0.55 * rim * ss(-0.1, 0.5, mid[m]) + 0.75 * scr + 0.35 * scroll, 0, 1)
-    d = np.clip(dirt[m] + 0.8 * line * 0.7 + 0.35 * band * (1 - scroll / np.maximum(band, 1e-3)), 0, 1)
-    c = np.array([0.120, 0.122, 0.140], F) * (1 + 0.35 * big[m] + 0.25 * mid[m])[:, None]
-    c = c * (1 - worn[:, None]) + np.array([0.52, 0.50, 0.49], F) * worn[:, None]
-    c = c * (1 - 0.75 * d[:, None]) + np.array([0.040, 0.026, 0.020], F) * 0.75 * d[:, None]
+    d = np.clip(dirt[m] + 0.8 * line * 0.7 + 0.35 * band * (1 - scroll / np.maximum(band, 1e-3)), 0, 1) * min(LOOK['grime'], 1)
+    d = np.clip(d * LOOK['grime'], 0, 1)
+    tint = np.array(LOOK['plate'], F)[None]
+    if LOOK['blade']:
+        tint = np.where(((q[:, 0] > 5) & (q[:, 1] > 0.3))[:, None], np.array(LOOK['blade'], F), tint)
+    c = tint * (1 + 0.35 * big[m] + 0.25 * mid[m])[:, None]
+    c = c * (1 - worn[:, None]) + np.array(LOOK['worn'], F) * worn[:, None]
+    c = c * (1 - 0.75 * d[:, None]) + np.array(LOOK['dirt'], F) * 0.75 * d[:, None]
     alb[m], h[m] = c, H
-    ro[m] = np.clip(0.40 + 0.10 * mid[m] + 0.05 * fine[m] - 0.13 * worn + 0.38 * d, 0.2, 0.95)
+    ro[m] = np.clip(LOOK['rough'] + 0.10 * mid[m] + 0.05 * fine[m] - 0.13 * worn + 0.38 * d, 0.2, 0.95)
     me[m] = 1 - 0.65 * d
+    if LOOK['burn']:                                                # gilding scorched off around the wounds
+        far = np.zeros(len(q), F)
+        for c0, r0, s0 in LOOK['wounds']:
+            far = np.maximum(far, s0 * np.clip(1.4 - length(q - v(*c0)) / (r0 * 1.25), 0, 1))
+        s = ss(0.42, 0.86, far + 0.42 * big[m] + 0.30 * mid[m]) * (q[:, 0] < 5) * (1 - 0.75 * worn)
+        alb[m] = alb[m] * (1 - s[:, None]) + np.array([0.017, 0.014, 0.014], F) * s[:, None]
+        ro[m] = ro[m] + (0.72 - ro[m]) * s
+        me[m] *= 1 - 0.5 * s
+    m = kind == CHAR                                                # cinder: plates of slag over embers
+    cb, tone = cells((p[m] + 0.006 * np.stack([vnoise(p[m] * 60, i) for i in (30, 31, 32)], 1)) * 46, 12)
+    gap = ss(0.16, 0.0, cb)
+    alb[m] = np.array([0.026, 0.021, 0.020], F) * (0.6 + 0.8 * tone + 0.5 * mid[m] - 0.6 * gap)[:, None]
+    ro[m], h[m] = 0.70 - 0.15 * tone, 0.0012 * (tone - gap) + 0.0006 * mid[m]
 
     # ---- cracks: black burnt lips with light inside
-    g = wound(p) * np.isin(kind, (STEEL,))
+    g = wound(p) * np.isin(kind, (STEEL, CHAR))
+    g = np.where(kind == CHAR, np.maximum(g * 0.8, 0.10 + 0.34 * ss(0.15, 0.5, big)), g)
     s = np.nonzero(g > 0.02)[0]
     if len(s):
         q = p[s] + 0.010 * np.stack([vnoise(p[s] * 45, i) for i in (90, 91, 92)], 1) + 0.0035 * np.stack([vnoise(p[s] * 150, i) for i in (93, 94, 95)], 1)
-        b1, _ = cells(q * 17, 3)
-        b2, _ = cells(q * 41, 4)
+        c1, c2, cw = LOOK['cracks']
+        b1, _ = cells(q * c1, 3)
+        b2, _ = cells(q * c2, 4)
         gg = g[s]
-        w1, w2 = 0.075 * gg ** 0.8, 0.085 * np.clip(gg - 0.42, 0, 1)
+        w1, w2 = 0.075 * cw * gg ** 0.8, 0.085 * cw * np.clip(gg - 0.42, 0, 1)
         k = np.maximum(ss(1.0, 0.45, b1 / np.maximum(w1, 1e-4)), 0.8 * ss(1.0, 0.4, b2 / np.maximum(w2, 1e-4)))
         lip = np.maximum(ss(3.4, 1.0, b1 / np.maximum(w1, 1e-4)), ss(3.0, 1.0, b2 / np.maximum(w2, 1e-4)))
         em[s] = k * ss(0.02, 0.25, gg)
@@ -139,7 +167,7 @@ def paint(p, n, kind, edge, orn, ao):
     wear = ss(0.15, 0.6, mid[m] + 0.4 * big[m])
     alb[m] = np.array([0.050, 0.034, 0.026], F) * (0.75 + 0.35 * tone + 0.9 * wear - 0.45 * cr)[:, None] + 0.10 * stitch[:, None]
     ro[m], h[m] = 0.62 + 0.14 * cr - 0.12 * wear, -0.0003 * cr + 0.0004 * mid[m] + 0.0005 * stitch
-    for K, base in ((CLOTH, (0.026, 0.023, 0.028)), (CRIMSON, (0.150, 0.010, 0.014))):
+    for K, base in ((CLOTH, LOOK['cloth']), (CRIMSON, LOOK['crimson'])):
         m = kind == K
         q = p[m]
         a = np.arctan2(q[:, 0], -q[:, 1]) * 0.18
@@ -150,11 +178,28 @@ def paint(p, n, kind, edge, orn, ao):
         cc = np.array(base, F) * (1 + 0.35 * thread + 0.55 * big[m] + 0.15 * weave)[:, None] * (1 - 0.45 * fray)[:, None]
         alb[m] = cc * (1 - 0.6 * mud[:, None]) + np.array([0.030, 0.022, 0.017], F) * 0.6 * mud[:, None]
         ro[m], h[m] = 0.93, 0.00016 * weave + 0.0006 * thread + 0.0010 * mid[m]
+        if K == CRIMSON and LOOK['trim']:                           # gold thread along the edge, with a row of small suns
+            e = edge[m]
+            gold = ss(0.003, 0.004, e) * ss(0.020, 0.019, e) + ss(0.0255, 0.0265, e) * ss(0.0325, 0.0315, e)
+            gold = np.clip(gold, 0, 1) * ss(0.35, -0.25, mid[m] + 0.5 * big[m])
+            alb[m] = alb[m] * (1 - gold[:, None]) + np.array(LOOK['trim'], F) * gold[:, None]
+            ro[m], me[m] = 0.93 - 0.45 * gold, 0.9 * gold
+            h[m] += 0.0006 * gold
     m = kind == HORN
     q = p[m]
     r = np.sin((q @ v(0.35, 0.62, 0.70)) * 520 + 3 * mid[m])
-    alb[m] = np.array([0.062, 0.052, 0.054], F) * (1 + 0.45 * r + 0.5 * mid[m])[:, None]
+    alb[m] = np.array(LOOK['horn'], F) * (1 + 0.45 * r + 0.5 * mid[m])[:, None]
     ro[m], h[m] = 0.44 - 0.10 * r, 0.0006 * r + 0.0008 * mid[m]
+    if LOOK['horn_metal']:                                          # old bronze instead: plain, dark, bright at the edge
+        w = ss(0.0045, 0.0008, edge[m]) * (0.6 + 0.6 * mid[m])
+        alb[m] = np.array(LOOK['horn'], F) * (1 + 0.5 * mid[m] + 0.4 * big[m])[:, None] * (1 - 0.6 * dirt[m])[:, None] + np.array(LOOK['worn'], F) * 0.5 * np.clip(w, 0, 1)[:, None]
+        ro[m], h[m], me[m] = np.clip(0.50 + 0.15 * mid[m] + 0.25 * dirt[m], 0.2, 1), 0.0007 * mid[m], LOOK['horn_metal'] * (1 - 0.5 * dirt[m])
+    f = np.nonzero(barb > 0)[0]                                     # barbs along a feather blade
+    if len(f):
+        s = np.sin(barb[f] * 2 * np.pi / 0.0125) * ss(0.002, 0.005, edge[f])
+        h[f] += 0.0009 * s
+        alb[f] *= (1 + 0.24 * s)[:, None]
+        ro[f] -= 0.08 * s
     m = kind == GLOW
     em[m], alb[m] = 1, 0.02
     shade = (0.25 + 0.75 * ao)[:, None]
@@ -190,13 +235,22 @@ def maps(uv, tri, parts, off, n):
     p, nn, ao = at(P).astype(F), at(N).astype(F), at(A).astype(F)
     who = np.searchsorted(off, tri[K, 0], side='right') - 1
     kind, orn, edge = np.array([q.kind for q in parts])[who], np.array([q.orn for q in parts], F)[who], np.full(len(p), 0.05, F)
+    barb = np.zeros(len(p), F)
     for i, q in enumerate(parts):
+        if hasattr(q, 'edge'):                                      # blades carry their own edge distance per vertex
+            s = who == i
+            E = np.zeros(len(P), F)
+            E[off[i]:off[i] + len(q.p)] = q.edge
+            edge[s] = np.einsum('ij,ij->i', B[s], E[tri[K[s]]])
+            E[off[i]:off[i] + len(q.p)] = q.barb
+            barb[s] = np.einsum('ij,ij->i', B[s], E[tri[K[s]]]) + 1e-5
+            continue
         if q.mask is None:
             continue
         s = who == i
         if s.any():
             edge[s] = np.clip(-par(q.mask, p[s] * (v(-1, 1, 1) if q.flip else 1)), 0, 0.2)
-    alb, ro, me, h, em = paint(p, nn, kind, edge, orn, ao)
+    alb, ro, me, h, em = paint(p, nn, kind, edge, orn, ao, barb)
     have = np.zeros(n * n, bool)
     have[T] = True
 
@@ -212,5 +266,5 @@ def maps(uv, tri, parts, off, n):
     dx, dy = (np.roll(H, -1, 1) - np.roll(H, 1, 1)).ravel()[T] / (2 * mpt), (np.roll(H, -1, 0) - np.roll(H, 1, 0)).ravel()[T] / (2 * mpt)
     k = np.stack([-dx, -dy, np.ones_like(dx)], 1).clip(-1.6, 1.6)
     k /= length(k)[:, None]
-    hot = em[:, None] * np.array([1.0, 0.055, 0.045], F) + np.clip(em - 0.75, 0, 1)[:, None] * np.array([0, 0.75, 0.45], F)
+    hot = em[:, None] * np.array(LOOK['hot'], F) + np.clip(em - 0.75, 0, 1)[:, None] * np.array(LOOK['core'], F)
     return {'color': img(srgb(alb)), 'orm': img(np.stack([0.35 + 0.65 * ao, ro, me], 1), 1.0), 'normal': img(k * 0.5 + 0.5, 0.5), 'glow': img(srgb(hot))}, float(np.median(mpt)), float(have.mean())

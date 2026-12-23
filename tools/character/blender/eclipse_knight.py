@@ -1,4 +1,4 @@
-"""Builds the game's hero.
+"""Builds the game's hero, or with --who azrael its last boss.
 
     blender -b --factory-startup -P eclipse_knight.py -- --out <dir> [--tex 2048] [--shots <dir>] [--only helm]
 
@@ -87,7 +87,8 @@ def shots(folder, ob, only):
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c'))
     sc.collection.objects.link(cam)
     sc.camera = cam
-    views = {'front': (0, 4.1, 1.0, 50), 'three': (-38, 4.1, 1.0, 50), 'back': (180, 4.1, 1.0, 50), 'bust': (-28, 1.75, top * 0.83, 55), 'left': (35, 1.75, top * 0.80, 55)}
+    m, D = top * 0.50, 4.1 * min(top / 1.94, 1.06)
+    views = {'front': (0, D, m, 50), 'three': (-38, D, m, 50), 'back': (180, D, m, 50), 'bust': (-28, 1.75, top * 0.83, 55), 'left': (35, 1.75, top * 0.80, 55), 'face': (-18, 0.95, top * 0.78, 60), 'chest': (25, 1.3, top * 0.62, 55)}
     for k, (a, d, z, f) in views.items():
         if only and k not in only:
             continue
@@ -106,11 +107,17 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--tex', type=int, default=2048)
     ap.add_argument('--shots')
+    ap.add_argument('--who', default='knight', choices=('knight', 'azrael'))
     ap.add_argument('--views', default='')
     ap.add_argument('--blend', action='store_true')
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
-    import eclipse_armor
     import eclipse_paint
+    if a.who == 'azrael':
+        import azrael_armor as armor
+        eclipse_paint.LOOK.update(armor.LOOK)
+    else:
+        import eclipse_armor as armor
+    SPEC = getattr(armor, 'SPEC', globals()['SPEC'])
     import proportions
     import rigging
     from anatomy import Plan
@@ -120,7 +127,7 @@ def main():
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     P = Plan(SPEC)
-    parts = eclipse_armor.build(P, SPEC)
+    parts = armor.build(P, SPEC)
     count = {}
     for q in parts:
         q.f = tris_of(q.f)
@@ -150,10 +157,11 @@ def main():
     me.polygons.foreach_set('use_smooth', np.ones(len(t), bool))
     n = np.where((~np.isfinite(n).all(1) | (length(n) < 0.5))[:, None], v(0, 0, 1), n).astype(np.float32)
     me.normals_split_custom_set_from_vertices(n.tolist())
-    ob = bpy.data.objects.new('knight', me)
+    ob = bpy.data.objects.new(a.who, me)
     bpy.context.scene.collection.objects.link(ob)
     me.uv_layers.new(name='UVMap')
-    um = raw_mesh(p, t[:own])                                     # unwrap a stand-in that has no hidden strips
+    res = np.concatenate([np.full(len(q.p), getattr(armor, 'RES', {}).get(q.tag, 1.0), np.float32) for q in parts])
+    um = raw_mesh(p * res[:, None], t[:own])                                     # unwrap a stand-in that has no hidden strips
     uo = bpy.data.objects.new('unwrap', um)
     bpy.context.scene.collection.objects.link(uo)
     um.uv_layers.new(name='UVMap')

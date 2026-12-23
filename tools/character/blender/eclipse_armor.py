@@ -11,7 +11,7 @@ import rigging
 from meshkit import Part, boundary_loops, decimate, ellipse, smooth_closed, spline, tris_of, tube
 from sdf import F, box, capsule, chain, compact, ellipsoid, gradient, length, occlusion, project, sculpt, smax, smin, smoothstep as ss, v, vnoise
 
-STEEL, MAIL, LEATHER, CLOTH, CRIMSON, HORN, GLOW = range(7)
+STEEL, MAIL, LEATHER, CLOTH, CRIMSON, HORN, GLOW, CHAR = range(8)
 
 
 DETAIL = 0.36                                                     # share of the authored triangle budget
