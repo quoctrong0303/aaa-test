@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, lerp, Ease, wrapPi, vnoise, smooth } from './utils.js';
+import { shared } from '../gfx/materials.js';
 const V3 = THREE.Vector3;
 export class GameCamera {
   constructor(G) { this.G = G; this.cam = new THREE.PerspectiveCamera(56, 1, 0.12, 1300); this.yaw = Math.PI; this.pitch = 0.18; this.dist = 5; this.pivot = new V3(); this.look = new V3(); this.trauma = 0; this.fov = 56; this.fovK = 0; this.kt = 0; this.sp = null; this.shots = null; this.t = 0; this.v = new V3(); this.lp = new V3(); this.cur = 5; this.lockK = 0; this.zoom = 0; this.zoomV = 0; this.push = new V3(); this.pushV = new V3(); }
@@ -31,7 +32,7 @@ export class GameCamera {
       if (this.sp) { const s = this.sp; s.t += dt; const k = clamp(s.t / s.d); s.f(k, this.v, this.lp2 || (this.lp2 = new V3())); const w = smooth(0, 0.1, k) * (1 - smooth(0.88, 1, k)); if (w > 0.98 || true) { c.position.lerp(this.v, w); this.look.lerp(this.lp2, w); } const gy = G.world.height(c.position.x, c.position.z) + 0.3; if (c.position.y < gy) c.position.y = gy; fov = lerp(fov, s.fov, w); dof = (s.dof || 0) * w; focus = c.position.distanceTo(P.pos); if (k >= 1) this.sp = null; }
       this.kt -= rdt; if (this.kt > 0) fov += this.fovK; this.fov = damp(this.fov, fov, 8, rdt);
     }
-    this.springs(rdt); const act = this.shots ? 0 : set.shake; c.fov = this.fov + clamp(this.zoom, -7, 3) * act; c.lookAt(this.look); c.position.addScaledVector(this.push, act); const tr = this.trauma * this.trauma * set.shake, n = (o) => (vnoise(this.t * 22 + o, o * 3.1) - 0.5) * 2; if (tr > 0.0005) { c.rotateX(n(1) * tr * 0.045); c.rotateY(n(40) * tr * 0.045); c.rotateZ(n(80) * tr * 0.05); c.position.x += n(120) * tr * 0.1; c.position.y += n(160) * tr * 0.1; }
+    shared.uSee.value = damp(shared.uSee.value, G.state === 'play' && !this.shots && !this.sp ? 1 : 0, 9, rdt); this.springs(rdt); const act = this.shots ? 0 : set.shake; c.fov = this.fov + clamp(this.zoom, -7, 3) * act; c.lookAt(this.look); c.position.addScaledVector(this.push, act); const tr = this.trauma * this.trauma * set.shake, n = (o) => (vnoise(this.t * 22 + o, o * 3.1) - 0.5) * 2; if (tr > 0.0005) { c.rotateX(n(1) * tr * 0.045); c.rotateY(n(40) * tr * 0.045); c.rotateZ(n(80) * tr * 0.05); c.position.x += n(120) * tr * 0.1; c.position.y += n(160) * tr * 0.1; }
     c.updateProjectionMatrix(); c.updateMatrixWorld(); F.dof = damp(F.dof, dof, 8, rdt); F.focus = focus;
   }
 }

@@ -5,7 +5,7 @@ export const RAMP = /* glsl */`vec3 FR(float h){ h=clamp(h,0.,1.); vec3 c=mix(ve
 // An upright tongue of fire that turns to face the camera. Its foot stands on the ground.
 export const FLAME = /* glsl */`float y=vUv.y, n=N(vec2(p.x*.32+uSeed,y*.50-uTime*.75)), n2=N(vec2(p.x*.85+uSeed*2.3,y*1.25-uTime*1.5));
   float up=1.-pow(1.-clamp(k*7.,0.,1.),3.), x=p.x+(n2-.5)*.9*y+(n-.5)*.35, w=mix(.80,.16,y)*(.45+1.05*n);
-  float body=smoothstep(1.,.15,abs(x)/w), top=smoothstep(1.,.30,y/up+(n2-.5)*.75), foot=smoothstep(0.,.05,y);
+  float body=smoothstep(1.,.15,abs(x)/w), top=smoothstep(1.,.30,y/up+(n2-.5)*.75), foot=smoothstep(0.,.11,y-.15*p.x*p.x-(n-.4)*.12); // a rounded, ragged bed: the card must not show a straight lower edge
   float heat=body*top*(1.15-.65*y)*(.35+1.05*n2)-k*.75; float f=smoothstep(.02,.22,heat), soot=body*top*smoothstep(1.,.35,k)*.55;
   gl_FragColor=vec4(FR(heat)*f*uP*foot,max(f*.55,soot*(1.-f))*foot*smoothstep(1.,.8,abs(p.x)));`;
 

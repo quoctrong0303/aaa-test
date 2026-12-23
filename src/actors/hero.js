@@ -2,7 +2,7 @@
 // load, from its A-pose to the rig's bind pose, so every existing move, hitbox and effect applies.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { shared } from '../gfx/materials.js';
+import { shared, SEE_KNIGHT } from '../gfx/materials.js';
 import knight from '../assets/knight.glb?url';
 import azrael from '../assets/azrael.glb?url';
 import sera from '../assets/sera.glb?url';
@@ -80,9 +80,9 @@ const swayDepth = (u) => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCo
 // The generated PBR material plus the game's hit flash, dissolve and rim light.
 export function combatMaterial(src, u, glow) {
   const idol = glow === true || glow === 'idol', m = src.clone(); m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u, { uNoise: shared.uNoise, uTime: shared.uTime }); if (u.uSway) swayGLSL(s, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest=position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (u.uSway ? 'varying float vSway; ' : '') + 'varying vec3 vRest; uniform vec3 uFlashC,uEdge,uRim; uniform float uFlash,uDis,uGlowP,uTime; uniform sampler2D uNoise;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n float disN=1.; if(uDis>0.){ disN=texture2D(uNoise,vec2(vRest.x+vRest.z*.7,vRest.y)*.9).r*.8+texture2D(uNoise,vRest.xy*3.).a*.2; if(disN<uDis) discard; }')
+    Object.assign(s.uniforms, u, { uNoise: shared.uNoise, uTime: shared.uTime, uSee: u.uSelf || shared.uSee, uKnight: shared.uPlayer }); if (u.uSway) swayGLSL(s, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (u.uSway ? 'varying float vSway; ' : '') + 'varying vec3 vRest; uniform vec3 uKnight; uniform float uSee; uniform vec3 uFlashC,uEdge,uRim; uniform float uFlash,uDis,uGlowP,uTime; uniform sampler2D uNoise;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n ' + SEE_KNIGHT + ' float disN=1.; if(uDis>0.){ disN=texture2D(uNoise,vec2(vRest.x+vRest.z*.7,vRest.y)*.9).r*.8+texture2D(uNoise,vRest.xy*3.).a*.2; if(disN<uDis) discard; }')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n ' + (idol ? 'totalEmissiveRadiance*=uGlowP*(.22+.06*sin(uTime*2.6+vRest.y*5.));' : glow ? 'totalEmissiveRadiance*=uGlowP*(.40+.07*sin(uTime*3.1+vRest.y*7.)+.05*sin(uTime*7.7+vRest.x*11.));' : '') + 'float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.)' + (u.uSway ? '*(1.-.9*smoothstep(0.,.25,vSway))' : '') + '; totalEmissiveRadiance+=diffuseColor.rgb*' + (idol ? 'vec3(.13,.11,.10)' : 'vec3(.09,.10,.13)') + '*(.6+.4*normal.y)+uRim*fr*.55+uFlashC*uFlash*(.07+fr*' + (glow && !idol ? '.7' : '1.3') + '); if(uDis>0.) totalEmissiveRadiance+=uEdge*9.*smoothstep(.07,0.,disN-uDis);');
   }; m.customProgramCacheKey = () => (idol ? 'idol' : glow || 'hero') + src.name; return m;
 }
