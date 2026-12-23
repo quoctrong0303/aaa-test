@@ -1,4 +1,5 @@
 // Story places: the lantern camp, the ash dancers and the crypt beneath the Beheaded God.
+import { hewn } from './masonry.js';
 import * as THREE from 'three';
 import { M, box, loft, shell, tube, merge, xf, erode, boxUV } from '../gfx/geo.js';
 import { mats } from '../gfx/materials.js';
@@ -40,7 +41,7 @@ export function sanctuary(W, { archRing, pointed, cyl }) {
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const z = z0 + 3 + i * 5.6, b = (s > 0 && i === 2) || (s < 0 && i === 3); W.column(cx + s * 7, fy, z, 0.5, b ? 2.6 : 5.2, b, 'crypt'); W.col.circle(cx + s * 7, z, 0.75, fy + (b ? 2.6 : 8)); if (i < 4 && !b && !(s > 0 && i === 1) && !(s < 0 && i === 2)) A('brick', erode(box(1, 0.8, 5.5, 0.08), 0.04, 1, i), M(cx + s * 7, fy + 6.5, z + 2.8)); }
   for (const s of [-1, 1]) W.col.box(cx + s * (hx + T / 2), cz, T / 2, hz + T, 0, 12); W.col.box(cx, z0 - T / 2, hx + T, T / 2, 0, 12); for (const s of [-1, 1]) { const w = (hx + T - dw) / 2; W.col.box(cx + s * (dw + w), z1 + T / 2, w, T / 2, 0, 12); }
   // rubble under the torn vault
-  for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, x = cx + s * R.range(5.2, 9.8), z = R.range(gap[0] - 0.5, gap[1] + 0.5), k = R.range(0.35, 1.0); A('rock', erode(box(k * 1.3, k * 0.8, k), 0.07, 2, i), M(x, fy + k * 0.3, z, R.range(-0.5, 0.5), R() * 6, R.range(-0.5, 0.5))); if (k > 0.75) W.col.circle(x, z, k * 0.6, fy + k * 0.9); }
+  for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, x = cx + s * R.range(5.2, 9.8), z = R.range(gap[0] - 0.5, gap[1] + 0.5), k = R.range(0.35, 1.0); A('rock', W.cheap ? erode(box(k * 1.3, k * 0.8, k), 0.07, 2, i) : hewn(i).scale(k * 1.3, k * 0.8, k), M(x, fy + k * 0.3, z, R.range(-0.5, 0.5), R() * 6, R.range(-0.5, 0.5))); if (k > 0.75) W.col.circle(x, z, k * 0.6, fy + k * 0.9); }
   // ---------- the ember's dais
   const ez = z0 + 4.4; for (let i = 0; i < 2; i++) { A('paving', loft([{ y: 0, rx: 3.2 - i * 0.8, rz: 3.2 - i * 0.8, hard: 1 }, { y: 0.3, rx: 3.1 - i * 0.8, rz: 3.1 - i * 0.8, hard: 1 }], 28, { sub: 1, flat: true }), M(cx, fy + i * 0.3, ez)); const r = (3.1 - i * 0.8) * 0.8; W.terrain.platforms.push({ x: cx, z: ez, hx: r, hz: r, y: fy + 0.3 + i * 0.3 }); }
   A('statue', loft([{ y: 0, rx: 0.5, rz: 0.5 }, { y: 0.14, rx: 0.48, rz: 0.48 }, { y: 0.26, rx: 0.26, rz: 0.26 }, { y: 0.8, rx: 0.2, rz: 0.2 }, { y: 0.98, rx: 0.4, rz: 0.4 }, { y: 1.06, rx: 0.42, rz: 0.42 }], 20, { sub: 2 }), M(cx, fy + 0.58, ez)); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; A('iron', tube([[Math.cos(a) * 0.36, 1.0, Math.sin(a) * 0.36, 0.035], [Math.cos(a) * 0.46, 1.25, Math.sin(a) * 0.46, 0.03], [Math.cos(a) * 0.3, 1.5, Math.sin(a) * 0.3, 0.006]], 5, 3), M(cx, fy + 0.58, ez)); } W.col.circle(cx, ez, 0.45, fy + 1.7);

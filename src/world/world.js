@@ -6,6 +6,7 @@ import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt } from './terrain.js';
 import { sanctuary } from './sanctuary.js';
 import { Colliders } from './colliders.js';
 import { Air } from './air.js';
+import { Masonry, collapse, hewn } from './masonry.js';
 
 const cyl = (r0, r1, h, seg = 14, sub = 1) => loft([{ y: 0, rx: r0, rz: r0 }, { y: h, rx: r1, rz: r1 }], seg, { sub });
 
@@ -13,7 +14,7 @@ export class World {
   constructor(scene, density = 1, cheap = false) {
     this.scene = scene; this.density = density; this.cheap = cheap; this.group = new THREE.Group(); scene.add(this.group);
     this.batches = new Map(); this.terrain = new Terrain(cheap); this.group.add(...this.terrain.meshes);
-    this.col = new Colliders(this.terrain); this.fires = []; this.r = rng(77); this.updaters = [];
+    this.col = new Colliders(this.terrain); this.fires = []; this.r = rng(77); this.updaters = []; this.masonry = new Masonry(this);
   }
   height(x, z) { return this.terrain.height(x, z); }
   // Underside of the crypt's vault, so the camera stays indoors.
@@ -43,7 +44,7 @@ export class World {
     await step('Laying the bridge of pilgrims', () => { this.bridge(); this.arena(); });
     await step('Breaking the temples', () => { this.temple(); this.statues(); this.gateRuins(); this.places = sanctuary(this, { archRing, pointed, cyl }); });
     await step('Growing dead forests', () => { this.trees(); this.battlefield(); });
-    await step('Scattering bone and ash', () => { this.scatter(); this.flush(); this.air = new Air(this); });
+    await step('Scattering bone and ash', () => { this.scatter(); this.masonry.flush(); this.flush(); this.air = new Air(this); });
   }
 
   // ---------- castle ----------
@@ -128,8 +129,10 @@ export class World {
     for (const z of [BRIDGE.z0 - 3, BRIDGE.z1 + 2.5]) for (const s of [-1, 1]) this.brazier(s * 6.6, this.terrain.height(s * 6.6, z), z, 1);
   }
   archway(x, z, h, hw, zone, rot = 0) {
-    const s = new THREE.Shape(); s.moveTo(-hw - 2.4, -3); s.lineTo(-hw - 2.4, h - 2); s.lineTo(-hw, h); s.lineTo(0, h + 3.6); s.lineTo(hw, h); s.lineTo(hw + 2.4, h - 2); s.lineTo(hw + 2.4, -3); s.lineTo(hw, -3); arcPoints(hw, h * 0.52, h - 1.2).forEach(([a, b]) => s.lineTo(a, b)); s.lineTo(-hw, -3);
-    this.add('brick', new THREE.ExtrudeGeometry(s, { depth: 2, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 1 }), M(x, 0, z - 1, 0, rot), 0.25, zone);
+    const m = M(x, 0, z, 0, rot), R = rng(Math.abs(z * 7) | 0), e = Math.round((hw + 2.4) * 2) / 2, gone = [R.range(-0.7, -0.35) * hw, R.range(0.3, 0.75) * hw];
+    const top = (u) => { const a = Math.abs(u), v = a > hw ? h - 2 + (e - a) / (e - hw) * 2 : h + 3.6 * (1 - a / hw); return v - Math.max(0, 1 - Math.min(...gone.map((g) => Math.abs(u - g))) / 1.3) * Math.min(1.8, v - h + 0.4); };
+    this.masonry.wall(m, { x0: -e, x1: e, y0: -3, top, depth: 2.2, zone, inner: [[hw, -3], ...arcPoints(hw, h * 0.52, h - 1.2), [-hw, -3]], tooth: 0.5, torn: false });
+    for (const k of [-1, 1]) this.masonry.quoins(m, k * e, 0, h - 2.5, 2.2, k);
     this.add('statue', archRing(hw, h - 1.2, 0.3, 2.6, h * 0.52), M(x, 0, z), 0.4, zone);
     for (const k of [-1, 1]) { this.add('brick', new THREE.ConeGeometry(0.9, 3.6, 4), M(x + k * (hw + 1.2), h + 0.2, z, 0, Math.PI / 4), 0.3, zone); this.col.box(x + k * (hw + 1.2), z, 1.3, 1.3, 0, h); }
   }
@@ -197,7 +200,11 @@ export class World {
   gateRuins() {
     const R = rng(31), A = (m, g, t, uv, z = 'mid') => this.add(m, g, t, uv, z);
     // broken house and wall fragments lining the approach
-    const frag = (x, z, ry, w, h, seed) => { const s = new THREE.Shape(), rr = rng(seed); s.moveTo(-w / 2, -2.5); const top = []; for (let k = 0; k <= 7; k++) top.push([-w / 2 + (k / 7) * w, h * (0.45 + 0.55 * rr())]); top.forEach(([a, b], k) => { s.lineTo(a, b); if (k < 7) s.lineTo(a + w / 7 * 0.55, b); }); s.lineTo(w / 2, -2.5); if (w > 7) for (const c of [-w / 4, w / 4]) { const p = new THREE.Path(); p.moveTo(c - 1.1, 1.1); p.lineTo(c + 1.1, 1.1); p.lineTo(c + 1.1, h * 0.28); p.lineTo(c, h * 0.42); p.lineTo(c - 1.1, h * 0.28); p.lineTo(c - 1.1, 1.1); s.holes.push(p); } A('brick', new THREE.ExtrudeGeometry(s, { depth: 1.1, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.07, bevelSegments: 1 }), M(x, this.terrain.base(x, z), z, 0, ry).multiply(M(0, 0, -0.55))); this.col.box(x, z, w / 2, 0.7, ry, this.terrain.base(x, z) + h); };
+    const frag = (x, z, ry, w, h, seed) => {
+      const y = this.terrain.base(x, z), t = collapse(rng(seed), w, h), wins = w > 7 ? [-w / 4, w / 4].map((c) => [Math.round(c * 2) / 2, 1, 1, Math.max(2, Math.round(h * 0.56) / 2), h * 0.42]) : [];
+      const top = (u) => { let v = t(u); for (const [c, q, , , p] of wins) if (Math.abs(u - c) < q + 0.8) v = Math.max(v, p + 0.7); return v; }; // a window keeps its head
+      this.masonry.wall(M(x, y, z, 0, ry), { x0: -w / 2, x1: w / 2, y0: -2.5, top, depth: 1.1, zone: 'mid', windows: wins }); this.col.box(x, z, w / 2, 0.7, ry, y + h);
+    };
     [[-27, 84, 0.3, 14, 10], [-34, 74, 1.7, 10, 8], [26, 86, -0.2, 12, 9], [60, 30, 1.4, 14, 11], [22, 2, 0.5, 11, 9], [-24, 4, -0.4, 12, 10], [-36, 10, 1.2, 9, 7], [44, 6, -0.7, 10, 8], [-20, 168, 0.6, 12, 9], [24, 172, -0.7, 13, 11], [-60, 74, 0.2, 13, 9], [64, 84, 2.3, 12, 8]].forEach((a, i) => frag(...a, i + 3));
     // rib-cage of a dead divine beast arching over the road
     for (let i = 0; i < 8; i++) { const z = 62 - i * 5.2, k = 1 - Math.abs(i - 3) * 0.09; for (const s of [-1, 1]) { if (i === 5 && s > 0) continue; const x = s * 9.5 * k, y = this.terrain.base(x, z) - 1.5; const br = (i === 2 && s < 0) || (i === 6 && s > 0); const pts = [[x, y, z, 0.75], [s * 13 * k, y + 5 * k, z - 0.6, 0.66], [s * 11.6 * k, y + 11 * k, z - 1.4, 0.5]]; if (!br) pts.push([s * 6.5 * k, y + 14.8 * k, z - 2, 0.34], [s * 2 * k, y + 15.2 * k, z - 2.3, 0.1]); A('bone', tube(pts, 9, 6, 0.04), null, 0.3); this.col.circle(x + s * 0.7, z, 1.0, y + 12); } }
@@ -255,7 +262,7 @@ export class World {
     const R = rng(44), rocks = [0, 1, 2].map((i) => boxUV(this.cheap ? erode(new THREE.IcosahedronGeometry(1, 1), 0.38, 1.3, i * 13) : creased(erode(erode(new THREE.IcosahedronGeometry(1, 3), 0.46, 1.5, i * 13), 0.07, 5.3, i * 5), 1.0), 0.5)), L = [[], [], []];
     for (let i = 0; i < 350 + 450 * this.density; i++) { const x = R.range(-120, 120), z = R.range(-100, 215), y = this.terrain.base(x, z); if (y < -30 || inCrypt(x, z)) continue; const da = Math.hypot(x - ARENA.x, z - ARENA.z); let s = Math.pow(R(), 4) * 2.4 + 0.1; if (da < 41 || Math.abs(x) < 6) s = Math.min(s, 0.16); L[i % 3].push(M(x, y + s * 0.15, z, R() * 6, R() * 6, R() * 6, s, s * R.range(0.55, 1), s)); if (s > 0.8) this.col.circle(x, z, s * 0.85, y + s * 0.8); }
     rocks.forEach((g, i) => this.inst(g, mats.rock, L[i]));
-    const blk = boxUV(erode(new THREE.BoxGeometry(1, 0.7, 0.8, 3, 2, 3), 0.09, 2.2), 0.4), B = []; for (let i = 0; i < 420; i++) { const c = R.pick([[0, -8], [-27, 84], [26, 86], [22, 2], [-24, 4], [60, 30], [44, 6], [-56, 58], [-38, -20], [40, -38], [-41, -70], [38, -84], [0, 87]]); const a = R() * 6, d = R() * R() * 11 + 2; const x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d; if (Math.abs(x) < 4 || (Math.abs(x + 56) < 14 && Math.abs(z - 42) < 17)) continue; const s = R.range(0.2, 1.05); B.push(M(x, this.terrain.height(x, z) + s * 0.2, z, R.range(-0.5, 0.5), R() * 6, R.range(-0.5, 0.5), s)); } this.inst(blk, mats.rock, B);
+    const blk = this.cheap ? boxUV(erode(new THREE.BoxGeometry(1, 0.7, 0.8, 3, 2, 3), 0.09, 2.2), 0.4) : boxUV(hewn(5).scale(1.05, 0.62, 0.74), 0.4), B = []; for (let i = 0; i < 420; i++) { const c = R.pick([[0, -8], [-27, 84], [26, 86], [22, 2], [-24, 4], [60, 30], [44, 6], [-56, 58], [-38, -20], [40, -38], [-41, -70], [38, -84], [0, 87]]); const a = R() * 6, d = R() * R() * 11 + 2; const x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d; if (Math.abs(x) < 4 || (Math.abs(x + 56) < 14 && Math.abs(z - 42) < 17)) continue; const s = R.range(0.2, 1.05); B.push(M(x, this.terrain.height(x, z) + s * 0.2, z, R.range(-0.5, 0.5), R() * 6, R.range(-0.5, 0.5), s)); } this.inst(blk, mats.block, B);
     // brittle grass, bent by the wind
     const blades = []; for (let i = 0; i < 7; i++) { const a = R() * 6, h = R.range(0.35, 0.85), w = 0.022, bx = Math.cos(a) * 0.16 * R(), bz = Math.sin(a) * 0.16 * R(), lx = Math.cos(a) * h * 0.4, lz = Math.sin(a) * h * 0.4; const g = new THREE.BufferGeometry(); const px = -Math.sin(a) * w, pz = Math.cos(a) * w; g.setAttribute('position', new THREE.Float32BufferAttribute([bx - px, 0, bz - pz, bx + px, 0, bz + pz, bx + lx * 0.35, h * 0.6, bz + lz * 0.35, bx + px, 0, bz + pz, bx + lx * 0.35 + px * 0.7, h * 0.6, bz + lz * 0.35 + pz * 0.7, bx + lx * 0.35, h * 0.6, bz + lz * 0.35, bx + lx * 0.35, h * 0.6, bz + lz * 0.35, bx + lx * 0.35 + px * 0.7, h * 0.6, bz + lz * 0.35 + pz * 0.7, bx + lx, h, bz + lz], 3)); g.computeVertexNormals(); blades.push(g); }
     const cells = [[]]; for (let i = 0; i < 26000 * this.density; i++) { const x = R.range(-85, 85), z = R.range(-100, 205); const den = fbm(x * 0.06, z * 0.06, 3); if (den < 0.44 + R() * 0.12) continue; const y = this.terrain.base(x, z); if (y < -2 || y > 9 || inCrypt(x, z, 1.7)) continue; const da = Math.hypot(x, z - ARENA.z); if (da < 43 || (Math.abs(x) < 3.4 + R() * 3) || z < -106 || (Math.abs(x + 56) < 14 && Math.abs(z - 42) < 17)) continue; cells[0].push(M(x, y - 0.03, z, 0, R() * 6, 0, R.range(0.7, 1.6))); }

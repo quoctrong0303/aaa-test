@@ -55,7 +55,7 @@ function weather(mat, { ash = 0.7, wet = 0, sway = 0 } = {}) {
          gAsh=smoothstep(.45,.9,vWN.y+(n1.a-.5)*.7)*${ash.toFixed(2)}*smoothstep(.3,.6,n1.g*.5+n2.a*.6);
          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.19,.185)*(.6+.6*n2.a),gAsh);
          gWet=${wet.toFixed(2)}*smoothstep(.52,.66,n1.r); diffuseColor.rgb*=1.-.55*gWet; }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.12,gWet);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
   mat.customProgramCacheKey = () => `w${ash}${wet}${mat.type}`;
@@ -70,6 +70,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   shared.uNoise.value = T.noise;
   mats.brick = weather(std('brick'), { ash: 0.6 });
   mats.rock = weather(std('rock'), { ash: 0.8 });
+  mats.block = weather(std('rock', { color: 0xece6dd }, 1.1), { ash: 0.62 }); // single dressed stones, toned to the brick
   mats.statue = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55 });
   mats.paving = weather(std('paving'), { ash: 0.45, wet: 0.8 });
   mats.bark = weather(std('bark', {}, 1.2), { ash: 0.25 });

@@ -17,12 +17,14 @@ vec3 vor(vec2 u,float per){ vec2 x=u*per,i=floor(x),f=fract(x); float d1=9.,d2=9
 
 // Each surface defines S(uv) -> vec4(height, tint, rough, unused) and col(s,uv).
 const SURF = {
-  brick: [1.6, `
-    vec4 S(vec2 u){ vec2 w=u+ (vec2(pf(u,4.,3),pf(u+.5,4.,3))-.5)*.012; float r=floor(w.y*8.); vec2 q=vec2(w.x*4.+.5*mod(r,2.)+.13*sin(r*2.4),w.y*8.); vec2 id=vec2(mod(floor(q.x),4.),mod(r,8.)); vec2 f=fract(q);
-      float hh=h21(id+.5); vec2 e=min(f,1.-f)*vec2(1.,.5); float ed=min(e.x,e.y); float b=smoothstep(.0,.055,ed+ (pf(u,16.,3)-.5)*.05);
-      float n=pf(u,8.,6); float ck=smoothstep(.0,.035,vor(u,6.).y-vor(u,6.).x);
-      float h=b*(.55+hh*.25)+n*.32-(1.-ck)*.10*step(.55,hh); return vec4(h,hh*.6+n*.7,.95-b*.12-n*.15,b); }
-    vec3 col(vec4 s,vec2 u){ vec3 c=mix(vec3(.085,.083,.09),vec3(.235,.22,.205),clamp(s.y-.15,0.,1.)); c*=.45+.55*s.w; return c; }`],
+  brick: [2.0, `
+    vec4 S(vec2 u){ vec2 w=u+(vec2(pf(u,5.,4),pf(u+.5,5.,4))-.5)*.014; float r=mod(floor(w.y*8.),8.),h0=h21(vec2(r,4.7)); // courses of one height, stones of any length
+      vec2 q=vec2(w.x*4.+h0*3.+.5*mod(r,2.)+.17*sin(6.2832*(w.x*2.+h0)),w.y*8.); float c=mod(floor(q.x),4.); vec2 f=fract(q); float wide=1.; if(h21(vec2(c,r)+3.1)>.80){ float k=step(.46,f.x); f.x=k>.5?(f.x-.46)/.54:f.x/.46; c+=k*9.; wide=.5; }
+      float a=h21(vec2(c,r)+.5),b2=h21(vec2(c,r)+9.3); vec2 e=min(f,1.-f)*vec2(wide,.5); float rr=.05+.07*b2; float ed=min(min(e.x,e.y),rr-length(max(rr-e,0.))); // worn corners
+      float n=pf(u,8.,6),g=pf(u+.27,16.,4); float chip=smoothstep(.50,.68,pf(u+.13,11.,4))*smoothstep(.17,.02,min(e.x,e.y)); float b=smoothstep(.0,.045,ed+(g-.5)*.075)*(1.-.75*chip);
+      float ck=1.-smoothstep(.965,.995,1.-abs(2.*pn(w*7.+3.,7.)-1.))*step(.80,a)*smoothstep(.47,.60,pf(u+.61,12.,3))*.8; float sunk=step(.93,b2); // a few stones have crumbled back into the wall
+      float h=b*(.50+.26*a+(f.x-.5)*(b2-.5)*.22+(f.y-.5)*(a-.5)*.14)*(1.-.55*sunk)+n*.34+g*.08-(1.-ck)*.13; return vec4(h,a*.62+n*.62-.10*sunk-.12*chip,.95-b*.10-n*.13,b*ck); }
+    vec3 col(vec4 s,vec2 u){ float soot=smoothstep(.40,.66,pf(u+.7,3.,5)); vec3 c=mix(vec3(.068,.066,.073),vec3(.248,.230,.210),clamp((s.y-.30)*1.25,0.,1.)); c*=mix(vec3(1.05,1.,.94),vec3(.93,.98,1.06),pf(u+.33,4.,3)); return c*1.16*(.42+.58*s.w)*(1.-.34*soot); }`],
   rock: [2.9, `
     vec4 S(vec2 u){ vec2 w=u+(vec2(pf(u,3.,4),pf(u+.43,3.,4))-.5)*.16; float r=ridge(w,3.,6),n=pf(u,8.,6);
       float bed=pa(vec2(w.x*2.+.3,w.y*14.),vec2(2.,14.))*.6+pa(vec2(w.x*4.,w.y*34.),vec2(4.,34.))*.4; // bedding, laid down in courses
