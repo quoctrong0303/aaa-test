@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import fallen from '../assets/fallen.glb?url';
 import stoneHand from '../assets/colossus-hand.glb?url';
+import stoneHead from '../assets/colossus-head.glb?url';
 import { M, box, loft, shell, tube, blade, xf, erode, boxUV, clean, merge, creased, weld } from '../gfx/geo.js';
 import { mats, shared, SUN_DIR, sinkWorld, deadMaterial, NEAR_LENS } from '../gfx/materials.js';
 import { rng, lerp, smooth, TAU, fbm } from '../core/utils.js';
@@ -195,8 +196,7 @@ export class World {
     for (const a of [0.12, 0.72, 2.42, 3.02, 3.72, 5.7]) { const x = cx + Math.cos(a) * 57, z = cz + Math.sin(a) * 57, y = this.terrain.base(x, z) + 2; this.god(x, y, z, 2.05, 'arena', i % 3, Math.atan2(cx - x, cz - z)); this.col.box(x, z, 5.8, 5.4, Math.atan2(cx - x, cz - z)); i++; }
     // fallen colossus: severed head and hand on the battlefield
     const hx = 46, hz = 58, hy = this.terrain.base(hx, hz);
-    const head = merge([loft([{ y: -2.2, rx: 1.5, rz: 1.6 }, { y: 0, rx: 2.3, rz: 2.7, f: (a) => 1 + 0.10 * Math.exp(-((a - Math.PI / 2) ** 2) * 14) }, { y: 1.4, rx: 2.5, rz: 2.8, f: (a) => 1 - 0.09 * (Math.exp(-((a - 1.05) ** 2) * 30) + Math.exp(-((a - 2.09) ** 2) * 30)) + 0.05 * Math.exp(-((a - Math.PI / 2) ** 2) * 40) }, { y: 2.8, rx: 2.4, rz: 2.6 }, { y: 4.2, rx: 1.2, rz: 1.5 }, { y: 4.6, rx: 0.2, rz: 0.2 }], 48, { sub: 6 }), ...[...Array(9)].map((_, k) => { const a = lerp(-0.4, Math.PI + 0.4, k / 8); return xf(new THREE.ConeGeometry(0.4, k % 2 ? 2.4 : 3.6, 5), M(Math.cos(a) * 2.6, 3.4, Math.sin(a) * 2.6, Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35)); })]);
-    this.add('statue', erode(head, 0.06, 1.1), M(hx, hy + 1.6, hz, -0.5, -2.0, 0.55, 1.7), 0.18, 'east'); this.col.circle(hx, hz, 4.6, hy + 7);
+    this.head = M(hx, hy + 3.3, hz, -0.42, -1.15, 0.38, 10.5); /* both are carved in Blender and come with the dead: see fallen() */ this.col.circle(hx, hz, 4.6, hy + 7);
     const px = 34, pz = 30, py = this.terrain.base(px, pz); this.hand = M(px, py + 0.5, pz, 0.1, -0.75, 0.14, 1.2); /* the hand itself comes with the dead: see fallen() */ this.col.circle(px, pz, 2.7, py + 9);
   }
   gateRuins() {
@@ -266,8 +266,8 @@ export class World {
   }
   /** Lays out the dead once their model is here (tools/character/blender/fallen.py): two poses, half sunk in the ash. */
   async fallen() {
-    const [g, h] = await Promise.all([fallen, stoneHand].map((u) => new GLTFLoader().loadAsync(u))), poses = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) poses.push(o); }); const mat = deadMaterial(poses[0].material);
-    h.scene.traverse((o) => { if (o.isMesh) this.inst(boxUV(o.geometry, 0.3), mats.statue, [this.hand]); }); // the colossus' hand (tools/character/blender/colossus_hand.py)
+    const [g, ...stones] = await Promise.all([fallen, stoneHand, stoneHead].map((u) => new GLTFLoader().loadAsync(u))), poses = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) poses.push(o); }); const mat = deadMaterial(poses[0].material);
+    stones.forEach((h, i) => h.scene.traverse((o) => { if (o.isMesh) this.inst(boxUV(o.geometry, i ? 3 : 0.3), i ? mats.relic : mats.statue, [i ? this.head : this.hand]); })); // the colossus (tools/character/blender/colossus_hand.py, colossus_head.py)
     poses.forEach((o, k) => this.inst(o.geometry.clone().applyMatrix4(o.matrixWorld), mat, this.dead.filter((_, i) => i % poses.length === k), { cast: false })); this.dead = null;
   }
   scatter() {

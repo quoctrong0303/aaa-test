@@ -41,7 +41,7 @@ export const mats = {};
 // A sieve of pixels for whatever stands between the lens and the knight. IGN: an even grain that the eye reads as glass.
 const IGN = 'float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));';
 /** For giants: opens a window round the knight in any part of them that is nearer to the camera than he is. v: the fragment in view space. */
-const seeKnight = (r) => `if(uSee>0.){ vec3 kn=(viewMatrix*vec4(uKnight+vec3(0.,1.,0.),1.)).xyz, fr=-vViewPosition; float kt=dot(fr,kn)/dot(kn,kn); ${r > 1 ? 'float nl=smoothstep(3.6,2.3,length(fr))*uSee; ' + IGN + ' if(nl*1.1>ign) discard; ' : ''}if(kt<.86){ vec3 off=fr-kn*kt; off.y*=.62; float gone=smoothstep(${(1.05 * r).toFixed(2)}*kt,${(0.72 * r).toFixed(2)}*kt,length(off))*smoothstep(.86,.74,kt)*uSee; ${r > 1 ? '' : IGN} if(gone*1.05>ign) discard; } }`;
+const seeKnight = (r) => `if(uSee>0.){ vec3 kn=(viewMatrix*vec4(uKnight+vec3(0.,1.,0.),1.)).xyz, fr=-vViewPosition; float kt=dot(fr,kn)/dot(kn,kn); ${r > 1 ? 'float nl=smoothstep(3.2,2.8,length(fr))*uSee; ' + IGN + ' if(nl*1.1>ign) discard; ' : ''}if(kt<.86){ vec3 off=fr-kn*kt; off.y*=.62; float gone=smoothstep(${(1.05 * r).toFixed(2)}*kt,${((r > 1 ? 0.98 : 0.72) * r).toFixed(2)}*kt,length(off)${r > 1 ? '*(1.+1.1*(texture2D(uNoise,vWP.xz*.11+vWP.y*.17).r-.5)+.35*(texture2D(uNoise,vWP.xy*.43+vWP.z*.31).a-.5))' : ''})*smoothstep(.86,.74,kt)*uSee; ${r > 1 ? '' : IGN} if(gone*1.05>ign) discard; } }`;
 export const SEE_KNIGHT = seeKnight(1);
 /** Men of the knight's size go out whole, by uVeil (camera.js): half a person is worse than none. */
 export const VEIL = `if(uVeil>0.){ ${IGN} if(uVeil*1.1>ign) discard; }`;
@@ -130,6 +130,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   mats.rock = weather(std('rock', {}, 1.7), { ash: 0.8, reach: 1.4, grain: true });
   mats.block = weather(std('rock', { color: 0xece6dd }, 1.1), { ash: 0.62, reach: 0.7 }); // single dressed stones, toned to the brick
   mats.statue = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55 });
+  mats.relic = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55, reach: 0.42 }); // the great head: one unit tall, so its reach is a share of its scale
   mats.paving = weather(std('paving'), { ash: 0.45, wet: 0.8 });
   mats.bark = weather(std('bark', {}, 1.2), { ash: 0.25, reach: 0.4, see: 2.6 });
   mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4, see: 1.8 });
