@@ -69,7 +69,7 @@ WOUNDS = (((0.055, -0.150, 1.335), 0.145, 1.0), ((0.255, -0.02, 1.455), 0.120, 0
 LOOK = {
     'plate': (0.120, 0.122, 0.140), 'worn': (0.52, 0.50, 0.49), 'dirt': (0.040, 0.026, 0.020), 'rough': 0.40, 'grime': 1.0,
     'cloth': (0.026, 0.023, 0.028), 'crimson': (0.150, 0.010, 0.014), 'horn': (0.062, 0.052, 0.054), 'horn_metal': 0.0, 'trim': None,
-    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS,
+    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS, 'leather': (0.050, 0.034, 0.026), 'scars': (), 'horn_ring': 0.45, 'scratch': 1.0, 'thread': 1.0, 'grain': 1.0,
 }
 
 
@@ -104,6 +104,7 @@ def paint(p, n, kind, edge, orn, ao, barb):
         k = q @ rot(ax, an)
         r = 1 - np.abs(par(lambda x, i=i: vnoise(x * v(170, 7, 7), 60 + i), k)) * 16
         scr = np.maximum(scr, np.clip(r, 0, 1) * ss(0.30, 0.55, par(lambda x, i=i: vnoise(x * 19, 80 + i), q)))
+    scr *= LOOK['scratch']
     ham = par(lambda x: vnoise(x * 75, 11), q)
     nick = ss(0.45, 0.75, par(lambda x: vnoise(x * 110, 12), q)) * ss(0.010, 0.001, e)
     H = 0.0011 * rim - 0.0009 * line + 0.0005 * scroll - 0.00042 * scr + 0.00022 * ham + 0.0007 * mid[m] - 0.0010 * nick
@@ -152,6 +153,27 @@ def paint(p, n, kind, edge, orn, ao, barb):
         me[s] *= 1 - 0.7 * lip
         h[s] -= 0.0022 * k + 0.0004 * lip
 
+    # ---- one great wound drawn by hand: strokes on the front of the breastplate
+    if LOOK['scars']:
+        s = np.nonzero((kind == STEEL) & (p[:, 1] < -0.05) & (np.abs(p[:, 0]) < 0.16) & (p[:, 2] > 1.12) & (p[:, 2] < 1.42))[0]
+        q = p[s][:, [0, 2]] + 0.0042 * np.stack([vnoise(p[s] * 70, i) for i in (96, 97)], 1) + 0.0016 * np.stack([vnoise(p[s] * 230, i) for i in (98, 99)], 1)
+        k = np.full(len(s), -9.0, F)
+        for *pts, wd in LOOK['scars']:
+            run, total = 0.0, sum(np.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+            for a, b in zip(pts, pts[1:]):
+                a, b = np.array(a, F), np.array(b, F)
+                L = float(np.hypot(*(b - a)))
+                t = np.clip(((q - a) @ (b - a)) / L ** 2, 0, 1)
+                width = wd * (1 - 0.93 * (run + t * L) / total)     # each stroke thins out to nothing
+                k = np.maximum(k, 1 - length(q - a - t[:, None] * (b - a)) / np.maximum(width, 5e-4))
+                run += L
+        hot, lip = ss(0.0, 0.55, k), ss(-1.1, 0.0, k)
+        em[s] = np.maximum(em[s], 0.70 * hot)
+        alb[s] *= (1 - 0.85 * lip)[:, None]
+        ro[s] = ro[s] + (0.85 - ro[s]) * lip
+        me[s] *= 1 - 0.7 * lip
+        h[s] += 0.0012 * ss(-1.6, -0.6, k) * (1 - lip) - 0.0026 * hot - 0.0005 * lip
+
     # ---- mail, leather, cloth, horn
     m = kind == MAIL
     q = p[m]
@@ -165,7 +187,7 @@ def paint(p, n, kind, edge, orn, ao, barb):
     cr = ss(0.12, 0.0, cb)
     stitch = np.exp(-((edge[m] - 0.006) / 0.0008) ** 2) * (np.sin(p[m] @ v(700, 700, 700)) > 0)
     wear = ss(0.15, 0.6, mid[m] + 0.4 * big[m])
-    alb[m] = np.array([0.050, 0.034, 0.026], F) * (0.75 + 0.35 * tone + 0.9 * wear - 0.45 * cr)[:, None] + 0.10 * stitch[:, None]
+    alb[m] = np.array(LOOK['leather'], F) * (0.75 + LOOK['grain'] * (0.35 * tone + 0.9 * wear - 0.45 * cr) + 0.35 * (1 - LOOK['grain']))[:, None] + 0.10 * stitch[:, None]
     ro[m], h[m] = 0.62 + 0.14 * cr - 0.12 * wear, -0.0003 * cr + 0.0004 * mid[m] + 0.0005 * stitch
     for K, base in ((CLOTH, LOOK['cloth']), (CRIMSON, LOOK['crimson'])):
         m = kind == K
@@ -173,6 +195,7 @@ def paint(p, n, kind, edge, orn, ao, barb):
         a = np.arctan2(q[:, 0], -q[:, 1]) * 0.18
         weave = np.sin(a * 2600) * np.sin(q[:, 2] * 2600)
         thread = par(lambda x: vnoise(np.stack([x[:, 0] * 300, x[:, 0] * 0, x[:, 1] * 9], 1), 15), np.stack([a, q[:, 2]], 1))
+        thread *= LOOK['thread']
         fray = ss(0.030, 0.0, edge[m])
         mud = ss(0.75, 0.42, q[:, 2] + 0.10 * big[m])
         cc = np.array(base, F) * (1 + 0.35 * thread + 0.55 * big[m] + 0.15 * weave)[:, None] * (1 - 0.45 * fray)[:, None]
@@ -188,8 +211,8 @@ def paint(p, n, kind, edge, orn, ao, barb):
     m = kind == HORN
     q = p[m]
     r = np.sin((q @ v(0.35, 0.62, 0.70)) * 520 + 3 * mid[m])
-    alb[m] = np.array(LOOK['horn'], F) * (1 + 0.45 * r + 0.5 * mid[m])[:, None]
-    ro[m], h[m] = 0.44 - 0.10 * r, 0.0006 * r + 0.0008 * mid[m]
+    alb[m] = np.array(LOOK['horn'], F) * (1 + LOOK['horn_ring'] * r + 0.5 * mid[m])[:, None]
+    ro[m], h[m] = 0.44 - 0.10 * r, 0.0006 * r * LOOK['horn_ring'] / 0.45 + 0.0008 * mid[m]
     if LOOK['horn_metal']:                                          # old bronze instead: plain, dark, bright at the edge
         w = ss(0.0045, 0.0008, edge[m]) * (0.6 + 0.6 * mid[m])
         alb[m] = np.array(LOOK['horn'], F) * (1 + 0.5 * mid[m] + 0.4 * big[m])[:, None] * (1 - 0.6 * dirt[m])[:, None] + np.array(LOOK['worn'], F) * 0.5 * np.clip(w, 0, 1)[:, None]

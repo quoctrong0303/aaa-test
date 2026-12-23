@@ -55,7 +55,7 @@ To run the chapter bot, open the game with `npm run dev`, then in the console: `
 
 The knight, his sword and all his textures are made by our own scripts in Blender. To rebuild him:
 
-`blender -b --factory-startup -P tools/character/blender/eclipse_knight.py -- --out <dir>`, then copy `<dir>/character.glb` to `src/assets/knight.glb`. `?hero=classic` shows the earlier code-built hero.
+`blender -b --factory-startup -P tools/character/blender/eclipse_knight.py -- --out <dir>`, then copy `<dir>/character.glb` to `src/assets/knight.glb`. `?hero=classic` shows the earlier code-built hero. His shapes and palette are in `knight_armor.py`, modelled after an approved concept sheet; `eclipse_armor.py` holds what both characters share.
 
 Azrael comes from the same script with `--who azrael` (his shapes and palette are in `azrael_armor.py`); copy the result to `src/assets/azrael.glb`. `?boss=classic` shows the earlier code-built boss.
 

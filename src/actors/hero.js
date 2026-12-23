@@ -31,24 +31,24 @@ async function loadModel(url) {
 export function dressRig(rig, H = hero) {
   const { J, meshes } = H, names = Object.keys(rig.b), at = {}, turn = {}; rig.group.updateMatrixWorld(true); for (const n of names) at[n] = rig.b[n].getWorldPosition(new V3()).sub(rig.group.position); const I = new Q4();
   for (const s of ['R', 'L']) {
-    const k = s === 'L' ? 1 : -1, arm = J['hand' + s].clone().sub(J['upper' + s]).normalize(), fwd = new V3(0, 0, 1), from = basis(arm, fwd); turn['upper' + s] = turn['fore' + s] = basis(new V3(0, -1, 0), fwd).multiply(from.clone().invert());
+    const k = s === 'L' ? 1 : -1, arm = J['hand' + s].clone().sub(J['upper' + s]).normalize(), fwd = new V3(0, 0, 1), flex = new V3(0, 0, -1), from = basis(arm, fwd); turn['upper' + s] = turn['fore' + s] = basis(new V3(0, -1, 0), flex).multiply(from.clone().invert());
+    // the rig folds its elbows towards -Z, so that is where the front of the arm has to face
     // right fist: thumb side along the blade (+Y), knuckles towards the cutting edge (+X); left hand hangs free
-    const grip = basis(new V3(1, 0, 0), new V3(0, 1, 0)).multiply(from.clone().invert()), free = basis(new V3(0, -1, 0), fwd).multiply(from.clone().invert()); turn['hand' + s] = s === 'R' ? grip : free; if (s === 'L') rig.gripL = grip.clone().multiply(free.clone().invert());
+    const grip = basis(new V3(1, 0, 0), new V3(0, 1, 0)).multiply(from.clone().invert()), free = basis(new V3(0, -1, 0), flex).multiply(from.clone().invert()); turn['hand' + s] = s === 'R' ? grip : free; if (s === 'L') rig.gripL = grip.clone().multiply(free.clone().invert());
     const curl = s === 'R' ? 1 : 0.62; for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) { let q = turn['hand' + s], pr = 'hand' + s; for (let i = 1; i <= 3; i++) { const n = f + i + s; if (!J[n]) break; const ax = f === 'thumb' ? arm.clone().multiplyScalar(0.9).add(new V3(0, 0, -0.35)).normalize() : new V3(0, 0, -k), an = curl * (f === 'thumb' ? [0.12, 0.55, 0.65] : [1.3, 1.62, 1.05])[i - 1]; q = q.clone().multiply(new Q4().setFromAxisAngle(ax, an)); turn[n] = q; at[n] = J[n].clone().sub(J[pr]).applyQuaternion(turn[pr]).add(at[pr]); pr = n; } }
   }
   const to = (n) => (names.includes(n) ? n : H.cape && n === 'weaponR' ? 'handR' : FINGER.test(n) ? 'hand' + n.at(-1) : /^cape/.test(n) ? (n === 'cape3' ? 'hips' : 'chest') : /^hair/.test(n) ? (n === 'hair2' ? 'chest' : 'head') : null);
-  const out = [], mw = new THREE.Matrix4(), one = new V3(1, 1, 1), p = new V3(), v = new V3(), m3 = new THREE.Matrix3();
+  const out = [], one = new V3(1, 1, 1), p = new V3(), base = rig.mesh.skeleton;
   for (const m of meshes) {
-    const bones = m.skeleton.bones; if (bones.every((b) => !m.geometry.attributes.skinIndex || false)) continue; const g = new THREE.BufferGeometry(), A = m.geometry.attributes, n = A.position.count; mw.copy(m.bindMatrix);
-    const mats = bones.map((b) => { const w = to(b.name); if (!w) return null; const src = turn[b.name] || at[b.name] ? b.name : w, r = turn[src] || turn[w] || I, o = at[src] || at[w], j = J[src] || J[w]; const M = new THREE.Matrix4().compose(o, r, one).multiply(new THREE.Matrix4().makeTranslation(-j.x, -j.y, -j.z)); return M; }), id = bones.map((b) => names.indexOf(to(b.name)));
-    const rest = new THREE.Matrix4().multiplyMatrices(m.matrixWorld, new THREE.Matrix4()); const P = new Float32Array(n * 3), N = new Float32Array(n * 3), SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4), drop = new Uint8Array(n); const world = bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, m.skeleton.boneInverses[i]).multiply(m.bindMatrix)); void rest;
-    for (let i = 0; i < n; i++) {
-      p.set(0, 0, 0); v.set(0, 0, 0); let sum = 0; for (let k = 0; k < 4; k++) { const w = A.skinWeight.getComponent(i, k), b = A.skinIndex.getComponent(i, k); if (!w) continue; if (!mats[b]) { drop[i] = 1; continue; } const a = new V3().fromBufferAttribute(A.position, i).applyMatrix4(world[b]).applyMatrix4(mats[b]); p.addScaledVector(a, w); m3.setFromMatrix4(mats[b]); v.addScaledVector(new V3().fromBufferAttribute(A.normal, i).transformDirection(world[b]).applyMatrix3(m3), w); SI[i * 4 + k] = id[b]; SW[i * 4 + k] = w; sum += w; }
-      p.divideScalar(sum || 1); v.normalize(); P.set([p.x, p.y, p.z], i * 3); N.set([v.x, v.y, v.z], i * 3); for (let k = 0; k < 4; k++) SW[i * 4 + k] /= sum || 1;
-    }
+    const src = m.skeleton.bones, A = m.geometry.attributes, n = A.position.count; if (!A.skinIndex) continue;
+    // Each vertex is skinned once, straight from the pose it was modelled in: every bone of the model follows its rig bone through its own bind matrix.
+    const mats = src.map((b) => { const w = to(b.name); if (!w) return null; const k = turn[b.name] || at[b.name] ? b.name : w, r = turn[k] || turn[w] || I, o = at[k] || at[w], j = J[k] || J[w]; return new THREE.Matrix4().compose(o, r, one).multiply(new THREE.Matrix4().makeTranslation(-j.x, -j.y, -j.z)); });
+    const to_ = src.map((b, i) => (mats[i] ? names.indexOf(to(b.name)) : 0)), skeleton = new THREE.Skeleton(to_.map((k) => base.bones[k]), to_.map((k, i) => (mats[i] ? base.boneInverses[k].clone().multiply(mats[i]) : new THREE.Matrix4())));
+    const g = m.geometry.clone(), drop = new Uint8Array(n), P = new Float32Array(n * 3), N = new Float32Array(n * 3), rest = new THREE.Matrix4().multiplyMatrices(src[0].matrixWorld, m.skeleton.boneInverses[0]).multiply(m.bindMatrix); g.morphAttributes = {};
+    for (let i = 0; i < n; i++) { p.fromBufferAttribute(A.position, i).applyMatrix4(rest).toArray(P, i * 3); p.fromBufferAttribute(A.normal, i).transformDirection(rest).toArray(N, i * 3); for (let k = 0; k < 4; k++) if (A.skinWeight.getComponent(i, k) && !mats[A.skinIndex.getComponent(i, k)]) drop[i] = 1; }
     let idx = Array.from(m.geometry.index.array); if (drop.some(Boolean)) { const o = []; for (let i = 0; i < idx.length; i += 3) if (!drop[idx[i]] && !drop[idx[i + 1]] && !drop[idx[i + 2]]) o.push(idx[i], idx[i + 1], idx[i + 2]); idx = o; } if (!idx.length) continue; // its own weapon stays in the studio
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); if (A.uv) g.setAttribute('uv', A.uv); if (A.color) g.setAttribute('color', A.color); g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); g.setIndex(idx);
-    const mesh = new THREE.SkinnedMesh(g, combatMaterial(m.material, rig.u, H.idol)); mesh.name = 'hero-' + m.material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; rig.mesh.parent.add(mesh); mesh.bind(rig.mesh.skeleton, new THREE.Matrix4()); out.push(mesh);
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.deleteAttribute('tangent'); g.setIndex(idx);
+    const mesh = new THREE.SkinnedMesh(g, combatMaterial(m.material, rig.u, H.idol)); mesh.name = 'hero-' + m.material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); out.push(mesh);
   }
   if (H.cape) rig.mesh.visible = false; // the game's own knight brings his sword along
   return out;

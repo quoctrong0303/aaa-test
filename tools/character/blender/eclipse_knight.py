@@ -14,12 +14,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-SPEC = {
-    'seed': 7, 'body': {'sex': 'male', 'height': 1.94, 'muscle': 0.95, 'age': 'adult'},
-    'proportions': {'head': 0.90, 'neck': 0.92, 'shoulders': 1.14, 'chest': 1.12, 'waist': 0.88, 'hips': 0.98, 'torso_length': 0.98, 'arm_length': 1.05, 'arm_girth': 1.10, 'hands': 1.10, 'leg_length': 1.10, 'leg_girth': 1.05, 'feet': 1.02},
-    'face': {'eye_open': 1, 'eye_tilt': 0.05, 'mouth': 1, 'lips': 1, 'ears': 'human', 'skin': 'cf9a7e', 'eyes': 'cc2222'}, 'hair': {'style': 'none', 'color': '000000'},
-    'outfit': {'kind': 'armor', 'armor': True, 'main': '1a181c', 'accent': '6d1220', 'metal': '4a4852', 'trim': '4a4852', 'leather': '3a2820', 'glow': 'ff2020', 'cape': True}, 'weapon': {'kind': 'none'},
-}
 T0 = time.time()
 say = lambda *a: print(f'@@ {time.time() - T0:6.1f}s', *a, flush=True)
 
@@ -114,10 +108,10 @@ def main():
     import eclipse_paint
     if a.who == 'azrael':
         import azrael_armor as armor
-        eclipse_paint.LOOK.update(armor.LOOK)
     else:
-        import eclipse_armor as armor
-    SPEC = getattr(armor, 'SPEC', globals()['SPEC'])
+        import knight_armor as armor
+    eclipse_paint.LOOK.update(armor.LOOK)
+    SPEC = armor.SPEC
     import proportions
     import rigging
     from anatomy import Plan
@@ -160,7 +154,7 @@ def main():
     ob = bpy.data.objects.new(a.who, me)
     bpy.context.scene.collection.objects.link(ob)
     me.uv_layers.new(name='UVMap')
-    res = np.concatenate([np.full(len(q.p), getattr(armor, 'RES', {}).get(q.tag, 1.0), np.float32) for q in parts])
+    res = np.concatenate([np.full(len(q.p), armor.RES.get(q.tag, 1.0), np.float32) for q in parts])
     um = raw_mesh(p * res[:, None], t[:own])                                     # unwrap a stand-in that has no hidden strips
     uo = bpy.data.objects.new('unwrap', um)
     bpy.context.scene.collection.objects.link(uo)
