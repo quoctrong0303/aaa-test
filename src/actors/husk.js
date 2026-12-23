@@ -17,7 +17,7 @@ export class Husk {
   capsules() { return [[this.pos.x, this.pos.y + 0.3, this.pos.z, this.pos.x, this.pos.y + 1.55, this.pos.z, 0.42]]; }
   start(n) { this.rig.blend(0.1); this.act = { n, c: this.clips[n], t: 0, hit: false }; }
   onHit(h) {
-    this.hp -= h.dmg; this.barT = 4; this.state = 'fight'; this.rig.u.uFlash.value = 1.2; this.rig.u.uFlashC.value.setRGB(1.4, 0.5, 0.2); const d = h.dir || new V3(); this.kb.set(d.x, 0, d.z).normalize().multiplyScalar(h.heavy ? 9 : 4.5); this.poise += h.poise;
+    this.hp -= h.dmg; this.barT = 4; this.state = 'fight'; this.rig.u.uFlash.value = 0.8; this.rig.u.uFlashC.value.setRGB(1.4, 0.5, 0.2); const d = h.dir || new V3(); this.kb.set(d.x, 0, d.z).normalize().multiplyScalar(h.heavy ? 9 : 4.5); this.poise += h.poise;
     if (this.hp <= 0) { this.alive = false; this.act = null; this.start('down'); this.G.audio.play('husk', 1.2, 0.7); this.kb.multiplyScalar(1.4); this.G.onHuskDeath(this); return; } if (this.act?.n === 'down' && this.act.t < 1) return; if (h.heavy || this.poise > 70) { this.poise = 0; this.start('down'); this.vy = 2; } else if (!(this.act?.c.hit && this.act.t > this.act.c.hit[0] - 0.12)) this.start('hit');
   }
   update(dt) {

@@ -48,7 +48,8 @@ export class Strikes {
   due(j, rate, dt) { j.owed += rate * this.v.k * dt; const n = Math.floor(j.owed); j.owed -= n; return n; }
   // One lick of flame: a hot bead that climbs, shrinks and cools. cold: the choir's blue fire.
   lick(p, size = 0.14, rise = 1.6, cold = null, life = 0.45) { this.v.add.emit(p, B.set(rand(-0.25, 0.25), rand(0.3, 1) * rise * 0.5, rand(-0.25, 0.25)), life * rand(0.6, 1.3), size * rand(0.6, 1.3), -0.75, 0.8, rise, cold || HOT, cold ? 1.8 : 2, 0.05, 0.12, cold ? 0 : 1); }
-  cut(p, along, big = 1, color = [1, 0.12, 0.05]) { const e = this.v.fx('cut', p, { size: 0.95 * big, sy: 0.42 * big, life: 0.2 + 0.07 * big, color, power: 1.25 }); e.mesh.quaternion.setFromUnitVectors(A.set(1, 0, 0), B.copy(along).normalize()); return e; }
+  // No longer than the body it is cut into: the blade's own arc must stay the one great line.
+  cut(p, along, big = 1, color = [1, 0.12, 0.05]) { const e = this.v.fx('cut', p, { size: 0.52 * big, sy: 0.3 * big, life: 0.2 + 0.07 * big, color, power: 1 }); e.mesh.quaternion.setFromUnitVectors(A.set(1, 0, 0), B.copy(along).normalize()); return e; }
   // The wound goes on burning, fixed to the body it was cut into.
   wound(e, p, life = 0.9, cold = null) {
     const c = Math.cos(e.yaw), s = Math.sin(e.yaw), dx = p.x - e.pos.x, dz = p.z - e.pos.z, y = p.y - e.pos.y, lx = dx * c - dz * s, lz = dx * s + dz * c; if (this.jobs.filter((j) => j.of === e).length > 2) return;

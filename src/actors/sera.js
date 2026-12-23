@@ -24,6 +24,7 @@ export class Sera {
   update(dt) {
     if (!this.on) return; const G = this.G, P = G.player; let sx = 0, sz = 0, top = 0, face = null; const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, d = Math.hypot(dx, dz), talk = G.state === 'talk';
     let foe = null, fd = 11; for (const h of G.husks) if (h.alive && h.state === 'fight') { const q = h.pos.distanceTo(this.pos); if (q < fd) { fd = q; foe = h; } }
+    this.flame.k = this.mode === 'follow' && !talk ? 0.3 : 1; // on the road she walks behind the lens: her lantern must not paint a pool nobody can explain, nor outshine the braziers
     if (this.mode === 'follow' && !talk) {
       const near = foe ? 9 : 3.4; if (d > 26 || this.stuck > 2.2) this.hop(); else if (foe && fd < 7 && d > 2) { sx = this.pos.x - foe.pos.x; sz = this.pos.z - foe.pos.z; top = 4.2; } else if (d > near || (this.speed > 0.8 && d > near - 0.9)) { sx = dx; sz = dz; top = clamp((d - near + 1.2) * 2.2, 1.4, 7.6); } else if (d < 1.1) { sx = -dx; sz = -dz; top = 1.6; }
     }
