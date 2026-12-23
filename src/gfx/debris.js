@@ -17,7 +17,8 @@ function broken(g, amt) {
 // Only the freshly broken faces glow, and they go dark in about a second. It is for show: nothing collides with it.
 export class Debris {
   constructor(scene, world, cap, cheap) {
-    this.world = world; this.cap = cap; this.s = []; const glow = (s) => {
+    this.world = world; this.cap = cap; this.s = []; this.hear = null; this.split = null; // hear(place, half width, speed) on every knock, split(place, half width) when slabs are prised up
+    const glow = (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float heat; varying float vHeat; varying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeat=heat; vLP=position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHeat; varying vec3 vLP;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { float h=clamp(abs(vHeat),0.,1.)*smoothstep(.10,-.22,vLP.y)*(.35+1.3*texture2D(map,vLP.xz*.35+vLP.y*.5).r); vec3 e=mix(vec3(.55,.03,.004),vec3(1.5,.42,.05),smoothstep(.25,.8,h))*h*h*2.2; totalEmissiveRadiance+=vHeat<0.?e.bgr:e; }`);
@@ -36,6 +37,7 @@ export class Debris {
   }
   // Flagstones prised up round a crater of radius r, leaning outward.
   heave(p, r, n, { size = 0.7, heat = 1 } = {}) {
+    this.split?.(p, size);
     for (let i = 0; i < n; i++) { const a = ((i + rand(0.15, 0.85)) / n) * TAU, d = r * rand(0.85, 1.15), e = this.add(this.make(0, size * rand(0.6, 1.2))); e.x.set(p.x + Math.sin(a) * d, 0, p.z + Math.cos(a) * d); e.gy = this.world.height(e.x.x, e.x.z); e.tilt = rand(0.45, 0.95); e.a = a; e.yaw = rand(TAU); e.wait = rand(0, 0.07); e.up = 1; e.heat = heat; }
   }
   update(dt) {
@@ -53,9 +55,10 @@ export class Debris {
   }
   reach(e, H) { let r = 0; for (let n = 0; n < 3; n++) { S.set(n === 0 ? 1 : 0, n === 1 ? 1 : 0, n === 2 ? 1 : 0).applyQuaternion(e.q); r += (S.y * H[n] * e.sc.getComponent(n)) ** 2; } return Math.sqrt(r); } // how far the stone reaches below its middle
   fly(e, dt, H, W) {
-    e.v.y -= G * dt; P.copy(e.x).addScaledVector(e.v, dt); if (W.col.solidAt(P.x, Math.max(P.y, W.height(P.x, P.z) + 0.16), P.z, 0.05)) { e.v.x *= -0.35; e.v.z *= -0.35; P.x = e.x.x; P.z = e.x.z; } e.x.copy(P);
+    e.v.y -= G * dt; P.copy(e.x).addScaledVector(e.v, dt); if (W.col.solidAt(P.x, Math.max(P.y, W.height(P.x, P.z) + 0.16), P.z, 0.05)) { this.knock(e, Math.hypot(e.v.x, e.v.z)); e.v.x *= -0.35; e.v.z *= -0.35; P.x = e.x.x; P.z = e.x.z; } e.x.copy(P);
     const w = e.w.length(); if (w > 1e-3) e.q.premultiply(R.setFromAxisAngle(A.copy(e.w).divideScalar(w), w * dt)); const g = W.height(e.x.x, e.x.z), low = g + this.reach(e, H) * 0.9; if (e.x.y > low) return;
-    e.x.y = low; if (e.v.y < -0.9) { e.v.y *= -0.32; e.v.x *= 0.6; e.v.z *= 0.6; e.w.multiplyScalar(0.55); } else { e.v.y = Math.max(0, e.v.y); const f = Math.exp(-7 * dt); e.v.x *= f; e.v.z *= f; e.w.multiplyScalar(f); if (e.v.lengthSq() < 0.12) { e.rest = 1e-6; e.gy = g; } }
+    e.x.y = low; if (e.v.y < -0.9) { this.knock(e, -e.v.y); e.v.y *= -0.32; e.v.x *= 0.6; e.v.z *= 0.6; e.w.multiplyScalar(0.55); } else { e.v.y = Math.max(0, e.v.y); const f = Math.exp(-7 * dt); e.v.x *= f; e.v.z *= f; e.w.multiplyScalar(f); if (e.v.lengthSq() < 0.12) { e.rest = 1e-6; e.gy = g; A.set(0, 1, 0).applyQuaternion(e.q); if (Math.abs(A.y) < 0.85) this.knock(e, 1.6); } } // the last tap: it tips over onto its flat side
   }
+  knock(e, v) { if (v > 0.9) this.hear?.(e.x, (e.sc.x + e.sc.y + e.sc.z) / 3, v); }
   clear() { this.s.length = 0; for (const k of this.kinds) { k.m.count = 0; k.m.visible = false; } }
 }
