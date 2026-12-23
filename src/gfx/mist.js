@@ -35,25 +35,33 @@ export class Mist {
     this.sim = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, vertexShader: 'out vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: SIM, uniforms: { t0: U(null), t1: U(null), uO: U(new V2()), uP: U(new V2(1e5, 0)), uCell: U(this.cell), dt: U(STEP), uN: U(0), uA: U(Array.from({ length: MAX }, () => new V4())), uB: U(Array.from({ length: MAX }, () => new V4())) } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.sim); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera();
     const g = new THREE.InstancedBufferGeometry(), p = new THREE.PlaneGeometry(1, 1, 56, 56).rotateX(-Math.PI / 2); g.index = p.index; g.setAttribute('position', p.attributes.position); g.setAttribute('h', new THREE.InstancedBufferAttribute(Float32Array.from({ length: layers }, (_, i) => (i + 0.5) / layers), 1)); g.instanceCount = layers; // lowest first
-    this.u = { t0: U(null), t1: U(null), uO: U(new V2()), uMap: U(this.ground(G.world)), uNoise: shared.uNoise, uTime: shared.uTime, uC: G.world.fogMat.uniforms.uC, uW: G.world.fogMat.uniforms.uW, uIn: G.world.fogMat.uniforms.uIn, uCrimson: shared.uCrimson };
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, defines: { LAYERS: layers.toFixed(1) },
+    this.u = { t0: U(null), t1: U(null), uO: U(new V2()), uMap: U(this.ground(G.world)), uNoise: shared.uNoise, uTime: shared.uTime, uC: G.world.fogMat.uniforms.uC, uW: G.world.fogMat.uniforms.uW, uIn: G.world.fogMat.uniforms.uIn, uCrimson: shared.uCrimson, tD: U(null), uPx: U(new V2()) };
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, defines: { LAYERS: layers.toFixed(1) },
       vertexShader: /* glsl */`attribute float h; uniform sampler2D t0,uMap; uniform vec2 uO; varying vec3 vW; varying float vH,vM; void main(){ vec2 x=uO+position.xz*${(SPAN - 1).toFixed(1)}; vec2 m=texture2D(uMap,(x-vec2(${MAP.x}.,${MAP.z}.))/vec2(${MAP.w}.,${MAP.h}.)).rg; float rho=texture2D(t0,(x-uO)/${SPAN.toFixed(1)}+.5).b;
         vH=h; vM=m.g*smoothstep(${(SPAN / 2 - 1).toFixed(1)},${(SPAN * 0.3).toFixed(1)},length(x-uO)); vW=vec3(x.x,m.r+.05+h*.72*(.35+.65*rho),x.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
-      fragmentShader: /* glsl */`uniform mat4 projectionMatrix; uniform sampler2D t0,t1,uNoise; uniform vec2 uO; uniform vec3 uC,uW; uniform float uTime,uIn,uCrimson; varying vec3 vW; varying float vH,vM; float N(vec2 p){ return texture2D(uNoise,p).r; }
-        void main(){ if(vM<.01) discard; vec2 u=(vW.xz-uO)/${SPAN.toFixed(1)}+.5; vec4 s=texture2D(t0,u); if(s.b<.04) discard; vec2 q=vW.xz+texture2D(t1,u).xy-vec2(.9,.3)*uW.x*.45;
+      fragmentShader: /* glsl */`uniform mat4 projectionMatrix; uniform sampler2D t0,t1,uNoise,tD; uniform vec2 uO,uPx; uniform vec3 uC,uW; uniform float uTime,uIn,uCrimson; varying vec3 vW; varying float vH,vM; float N(vec2 p){ return texture2D(uNoise,p).r; }
+        void main(){ if(vM<.01) discard;
+          // Each sheet stands for a slab of mist as deep as the gap to the next one, so it fades over that depth into whatever stands in it. (Testing the sheet itself would draw stripes, and scattering the test per pixel draws dots.)
+          vec3 V=vW-cameraPosition; float d=length(V); V/=d; float zm=-(viewMatrix*vec4(vW,1.)).z, zs=projectionMatrix[3][2]/(texture2D(tD,gl_FragCoord.xy*uPx).r*2.-1.+projectionMatrix[2][2]);
+          float slab=clamp(1.+(zs-zm)*d/zm/min(.72/LAYERS/max(abs(V.y),.12),d*.3),0.,1.); if(slab<=0.) discard;
+          vec2 u=(vW.xz-uO)/${SPAN.toFixed(1)}+.5; vec4 s=texture2D(t0,u); if(s.b<.04) discard; vec2 q=vW.xz+texture2D(t1,u).xy-vec2(.9,.3)*uW.x*.45;
           float n0=N(q*.041)*.42; if(s.b*((n0+.50)*4.6-1.88)<vH*.80) discard; // nothing the finer noise could add would show here
           float n=n0+N(q*.105+vec2(vH*.05,uTime*.006))*.34+N(q*.27-vec2(uTime*.011,vH*.09))*.24;
-          float thick=s.b*(n*4.6-1.88); float a=smoothstep(0.,1.05,thick-vH*.80); // wisps with clear floor between them: feet and shadows must stay in sight if(a<.01) discard;
-          vec3 V=vW-cameraPosition; float d=length(V); V/=d; float open=mix(1.,.85,smoothstep(${ARENA.r + 6}.,${ARENA.r - 4}.,length(vW.xz-vec2(${ARENA.x.toFixed(1)},${ARENA.z.toFixed(1)})))); // thinner over the duel
-          a*=vM*open*(1.-.62*uIn)*smoothstep(1.2,3.5,d)*min(.55+.22/max(abs(V.y),.12),1.5)*(1.15/LAYERS); a=min(a,.36);
+          float thick=s.b*(n*4.6-1.88); float a=smoothstep(0.,1.05,thick-vH*.80); if(a<.01) discard; // wisps with clear floor between them: feet and shadows must stay in sight
+          float open=mix(1.,.85,smoothstep(${ARENA.r + 6}.,${ARENA.r - 4}.,length(vW.xz-vec2(${ARENA.x.toFixed(1)},${ARENA.z.toFixed(1)})))); // thinner over the duel
+          a*=slab*vM*open*(1.-.62*uIn)*smoothstep(1.2,3.5,d)*min(.55+.22/max(abs(V.y),.12),1.5)*(1.15/LAYERS); a=min(a,.36);
           float lit=clamp(.5+(n-N((q+vec2(${(SUN_DIR.x * 1.6).toFixed(3)},${(SUN_DIR.z * 1.6).toFixed(3)}))*.105)*.34-n0-.12)*3.+vH*.45,0.,1.4); // brighter on top and towards the sun
           float sun=pow(max(dot(V,vec3(${SUN_DIR.toArray().map((v) => v.toFixed(4)).join()})),0.),4.)*(1.-uIn);
           vec3 c=uC*(.40+.85*lit)+uC*vec3(1.9,1.25,.85)*sun*(.2+.7*lit)+mix(vec3(1.1,.36,.08),vec3(1.1,.10,.05),uCrimson*.6)*s.a*(.35+.8*lit);
-          // each pixel sits at its own height inside its sheet, or the sheets would draw stripes on whatever stands in them
-          vec3 g=fract(vec3(floor(gl_FragCoord.xy).xyx)*.1031+vH*.37); g+=dot(g,g.yzx+33.33); float j=fract((g.x+g.y)*g.z); // plain noise: an ordered pattern shows as lines at this slant
-          vec4 k=projectionMatrix*viewMatrix*vec4(vW-V*min(j*.72/LAYERS/max(abs(V.y),.12),d*.3),1.); gl_FragDepth=clamp(k.z/k.w*.5+.5,0.,1.);
           gl_FragColor=vec4(c*a,a); }` }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; /* under the warnings painted on the floor: an attack must never hide in it */ G.scene.add(this.mesh); G.vfx.mist = this;
+    this.mesh.onBeforeRender = (r) => this.seeDepth(r); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; /* under the warnings painted on the floor: an attack must never hide in it */ G.scene.add(this.mesh); G.vfx.mist = this;
+  }
+  // The mist is drawn after everything solid: take the depth of the picture so far, which cannot be read while it is still being drawn into.
+  seeDepth(r) {
+    const main = r.getRenderTarget(); if (!main) return; const w = main.width, h = main.height;
+    if (!this.depth || this.depth.width !== w || this.depth.height !== h) { this.depth?.depthTexture.dispose(); this.depth?.dispose(); this.depth = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h, main.depthTexture.type) }); r.initRenderTarget(this.depth); this.u.tD.value = this.depth.depthTexture; this.u.uPx.value.set(1 / w, 1 / h); }
+    const gl = r.getContext(), m = r.properties.get(main), from = m.__webglMultisampledFramebuffer || m.__webglFramebuffer; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, r.properties.get(this.depth).__webglFramebuffer);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, from);
   }
   // The lie of the land, once: height, and 0 where it is too steep for mist to rest.
   ground(W) { const { x, z, w, h } = MAP, d = new Float32Array(w * h * 4); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const X = x + i + 0.5, Z = z + j + 0.5, k = (j * w + i) * 4; d[k] = W.height(X, Z); d[k + 1] = 1 - clamp((W.terrain.slope(X, Z) - 0.45) / 0.6); } const t = new THREE.DataTexture(Uint16Array.from(d, THREE.DataUtils.toHalfFloat), w, h, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
