@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import fallen from '../assets/fallen.glb?url';
 import { M, box, loft, shell, tube, blade, xf, erode, boxUV, clean, merge, creased, weld } from '../gfx/geo.js';
-import { mats, shared, SUN_DIR, sinkWorld, deadMaterial } from '../gfx/materials.js';
+import { mats, shared, SUN_DIR, sinkWorld, deadMaterial, NEAR_LENS } from '../gfx/materials.js';
 import { rng, lerp, smooth, TAU, fbm } from '../core/utils.js';
 import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt } from './terrain.js';
 import { sanctuary } from './sanctuary.js';
@@ -257,11 +257,11 @@ export class World {
     const L = { sword: [], spear: [], shield: [], helm: [], corpse: [] };
     for (let i = 0; i < 200 + 230 * this.density; i++) { const far = R() < 0.25; const x = far ? R.range(-38, 38) : R() * R() * 50 * (R() < 0.5 ? -1 : 1), z = far ? R.range(-95, 0) : R.range(-2, 88); const da = Math.hypot(x - ARENA.x, z - ARENA.z); if (da < 30) continue; const y = this.terrain.base(x, z), k = R(); if (y < -3 || inCrypt(x, z)) continue;
       if (k < 0.4) L.sword.push(M(x, y - 0.1, z, R.range(-0.45, 0.45), R() * 6, R.range(-0.45, 0.45), R.range(1, 1.45))); else if (k < 0.62) L.spear.push(R() < 0.6 ? M(x, y - 0.3, z, R.range(-0.4, 0.4), R() * 6, R.range(-0.4, 0.4), 1.15) : M(x, y + 0.05, z, Math.PI / 2, R() * 6, 0, 1.15)); else if (k < 0.75) L.shield.push(M(x, y + 0.1, z, -R.range(1.1, 1.6), R() * 6, 0, 1.1).multiply(M(0, 0, -0.9))); else if (k < 0.82) L.helm.push(M(x, y, z, R(), R() * 6, R())); else L.corpse.push(M(x, y - 0.03, z, 0, R() * 6, 0, 1.1)); }
-    this.inst(sword, mats.iron, L.sword, { cast: true }); this.inst(spear, mats.iron, L.spear); this.inst(boxUV(shield, 1), mats.iron, L.shield, { cast: false }); this.inst(helm, mats.iron, L.helm, { cast: false }); this.dead = L.corpse;
+    this.inst(sword, mats.iron, L.sword, { cast: true }); this.inst(spear, mats.spear, L.spear); this.inst(boxUV(shield, 1), mats.iron, L.shield, { cast: false }); this.inst(helm, mats.iron, L.helm, { cast: false }); this.dead = L.corpse;
     // torn war banners
     const poles = [], bg = new THREE.PlaneGeometry(1.5, 3.6, 8, 14); bg.translate(0.75, -1.8, 0); const bl = [];
     for (const [x, z, ry, s] of [[8, 74, 0.3, 1.3], [-9, 58, 2.5, 1.4], [12, 36, 0.8, 1.2], [-13, 14, 0.2, 1.5], [15, 10, 2.8, 1.4], [-30, 46, 1, 1.2], [28, 52, 0, 1.3], [-10, -4, 0.2, 1.8], [10, -4, 2.9, 1.8], [-14, 84, 0.5, 1.3], [40, 40, 1.2, 1.2], [-7, 160, 0.4, 1.3], [8, 164, 2.6, 1.3]]) { const y = this.terrain.height(x, z), m = M(x, y - 0.4, z, 0.06, ry, 0.09, s); poles.push(m); bl.push(m.clone().multiply(M(0.03, 5, 0))); }
-    this.inst(merge([cyl(0.05, 0.035, 5.6, 7), xf(cyl(0.03, 0.03, 1.7, 5), M(-0.1, 5.02, 0, 0, 0, -Math.PI / 2)), xf(new THREE.ConeGeometry(0.09, 0.5, 4), M(0, 5.8, 0))]), mats.iron, poles);
+    this.inst(merge([cyl(0.05, 0.035, 5.6, 7), xf(cyl(0.03, 0.03, 1.7, 5), M(-0.1, 5.02, 0, 0, 0, -Math.PI / 2)), xf(new THREE.ConeGeometry(0.09, 0.5, 4), M(0, 5.8, 0))]), mats.pole, poles);
     this.inst(bg, clothMaterial(), bl);
   }
   /** Lays out the dead once their model is here (tools/character/blender/fallen.py): two poses, half sunk in the ash. */
@@ -302,9 +302,12 @@ function drum(r, l, seed) { const fl = (a) => 1 - 0.07 * Math.pow(Math.abs(Math.
 
 function clothMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0x4a1012, roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.5 });
-  m.onBeforeCompile = (s) => { s.uniforms.uTime = shared.uTime; s.uniforms.uNoise = shared.uNoise;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec2 vU; varying float vI;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vU=uv; vI=instanceMatrix[3].x; float w=(1.-uv.y); float ph=uTime*2.4+instanceMatrix[3].z; transformed.z+=(sin(uv.x*4.+w*3.-ph)*.16+sin(w*7.-ph*1.4)*.09)*w*1.6; transformed.x+=sin(ph*.7+w*2.)*.07*w;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vU; varying float vI; uniform sampler2D uNoise;').replace('#include <map_fragment>', `float n=texture2D(uNoise,vU*vec2(.5,.9)+vI*.13).r; float n2=texture2D(uNoise,vU*2.+vI).a; float tear=smoothstep(.34,.0,vU.y)*.62+smoothstep(.06,0.,min(vU.x,1.-vU.x))*.3; diffuseColor.a=step(tear,n*.8+n2*.2); vec2 q=(vU-vec2(.5,.66))*vec2(1.,2.4); float r=length(q); float sun=smoothstep(.02,.0,abs(r-.24)-.018)+smoothstep(.02,0.,r-.13)+step(.27,r)*step(r,.40)*smoothstep(.10,.04,abs(fract(atan(q.y,q.x)*1.9099)-.5)*r*2.); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.19,.07),clamp(sun,0.,1.)*.85); diffuseColor.rgb*=.35+.9*n2;`); };
+  m.onBeforeCompile = (s) => { s.uniforms.uTime = shared.uTime; s.uniforms.uNoise = shared.uNoise; s.uniforms.uSee = shared.uSee; s.uniforms.uKnight = shared.uPlayer;
+    // a banner goes out whole when the lens is in it, or when it hangs between the lens and the knight
+    const LENS = `{ vec3 X=mat3(instanceMatrix)[0],Y=mat3(instanceMatrix)[1],N=normalize(mat3(instanceMatrix)[2]); vec3 c=(instanceMatrix*vec4(.75,-1.8,0.,1.)).xyz, d=cameraPosition-c; float xx=dot(X,X); vec2 q=vec2(dot(d,X),dot(d,Y))/xx; vec3 off=d-X*clamp(q.x,-.75,.75)-Y*clamp(q.y,-1.8,1.8); vLoose=smoothstep(2.2,1.4,length(off));
+      vec3 r=uKnight+vec3(0.,1.,0.)-cameraPosition; float dn=dot(r,N); if(abs(dn)>1e-3){ float t=-dot(d,N)/dn; if(t>0.&&t<.9){ vec3 h=d+r*t; vec2 e=abs(vec2(dot(h,X),dot(h,Y))/xx)-vec2(.75,1.8); vLoose=max(vLoose,smoothstep(.55,.15,max(e.x,e.y))); } } }`;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uKnight; varying float vLoose; varying vec2 vU; varying float vI;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + LENS + '\n vU=uv; vI=instanceMatrix[3].x; float w=(1.-uv.y); float ph=uTime*2.4+instanceMatrix[3].z; transformed.z+=(sin(uv.x*4.+w*3.-ph)*.16+sin(w*7.-ph*1.4)*.09)*w*1.6; transformed.x+=sin(ph*.7+w*2.)*.07*w;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vU; varying float vI; varying float vLoose; uniform float uSee; uniform sampler2D uNoise;').replace('#include <map_fragment>', `${NEAR_LENS} float n=texture2D(uNoise,vU*vec2(.5,.9)+vI*.13).r; float n2=texture2D(uNoise,vU*2.+vI).a; float tear=smoothstep(.34,.0,vU.y)*.62+smoothstep(.06,0.,min(vU.x,1.-vU.x))*.3; diffuseColor.a=step(tear,n*.8+n2*.2); vec2 q=(vU-vec2(.5,.66))*vec2(1.,2.4); float r=length(q); float sun=smoothstep(.02,.0,abs(r-.24)-.018)+smoothstep(.02,0.,r-.13)+step(.27,r)*step(r,.40)*smoothstep(.10,.04,abs(fract(atan(q.y,q.x)*1.9099)-.5)*r*2.); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.19,.07),clamp(sun,0.,1.)*.85); diffuseColor.rgb*=.35+.9*n2;`); };
   return m;
 }
 function grassMaterial() {
