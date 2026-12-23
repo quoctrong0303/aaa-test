@@ -5,12 +5,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { shared } from '../gfx/materials.js';
 import knight from '../assets/knight.glb?url';
 import azrael from '../assets/azrael.glb?url';
+import sera from '../assets/sera.glb?url';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, FINGER = /^(thumb|index|middle|ring|pinky)(\d)([LR])$/;
 const RIG = ['hips', 'spine', 'chest', 'neck', 'head', ...['R', 'L'].flatMap((s) => ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot'].map((n) => n + s))];
 const basis = (y, z) => { const a = y.clone().normalize(), c = z.clone().addScaledVector(a, -z.dot(a)).normalize(); return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(a, c), a, c)); };
 
-export let hero = null, idol = null;
+export let hero = null, idol = null, keeper = null;
 /** Without an id: the game's own hero (tools/character/blender/eclipse_knight.py). With one: public/characters/<id>/character.glb. Resolves to null when it cannot be used, so the built-in hero remains. */
 export async function loadHero(id) {
   if (id === 'classic' || !/^[\w-]{0,80}$/.test(id || '')) return null;
@@ -18,6 +19,8 @@ export async function loadHero(id) {
 }
 /** The last boss (eclipse_knight.py --who azrael); `classic` keeps the stand-in built from primitives. */
 export async function loadIdol(id) { if (id === 'classic') return null; const m = await loadModel(azrael); m.dims.grip = -0.3; return (idol = { cape: true, idol: true, ...m }); }
+/** The lantern-bearer (eclipse_knight.py --who sera). The game keeps her lantern; `classic` keeps the stand-in built from primitives. */
+export async function loadKeeper(id) { return id === 'classic' ? null : (keeper = await loadModel(sera)); }
 
 async function loadModel(url) {
   const g = await new GLTFLoader().loadAsync(url), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); });

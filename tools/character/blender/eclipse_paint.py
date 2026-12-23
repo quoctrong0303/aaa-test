@@ -4,7 +4,7 @@ Each texel knows its place on the body, its plate's edge distance and its occlus
 engraving, scratches, bright worn edges and glowing cracks follow the armour instead of tiling.
 """
 import numpy as np
-from eclipse_armor import CHAR, CLOTH, CRIMSON, GLOW, HORN, LEATHER, MAIL, STEEL
+from eclipse_armor import CHAR, CLOTH, CRIMSON, GLOW, HORN, LEATHER, MAIL, PORCELAIN, STEEL
 from sdf import F, fbm, length, par, rot, smoothstep as ss, v, vnoise
 
 
@@ -69,7 +69,7 @@ WOUNDS = (((0.055, -0.150, 1.335), 0.145, 1.0), ((0.255, -0.02, 1.455), 0.120, 0
 LOOK = {
     'plate': (0.120, 0.122, 0.140), 'worn': (0.52, 0.50, 0.49), 'dirt': (0.040, 0.026, 0.020), 'rough': 0.40, 'grime': 1.0,
     'cloth': (0.026, 0.023, 0.028), 'crimson': (0.150, 0.010, 0.014), 'horn': (0.062, 0.052, 0.054), 'horn_metal': 0.0, 'trim': None,
-    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS, 'leather': (0.050, 0.034, 0.026), 'scars': (), 'horn_ring': 0.45, 'scratch': 1.0, 'thread': 1.0, 'grain': 1.0, 'cloud': 1.0, 'form': 0.0, 'ink': 0.0, 'rust': 0.0, 'lamp': 1.0, 'mud': (0.030, 0.022, 0.017),
+    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS, 'leather': (0.050, 0.034, 0.026), 'scars': (), 'horn_ring': 0.45, 'scratch': 1.0, 'thread': 1.0, 'grain': 1.0, 'cloud': 1.0, 'form': 0.0, 'ink': 0.0, 'rust': 0.0, 'lamp': 1.0, 'mud': (0.030, 0.022, 0.017), 'mudline': (0.75, 0.42), 'hem': None, 'weave': 1.0, 'mudk': 0.6, 'strokes': (),
 }
 
 
@@ -199,9 +199,9 @@ def paint(p, n, kind, edge, orn, ao, barb):
         thread = par(lambda x: vnoise(np.stack([x[:, 0] * 300, x[:, 0] * 0, x[:, 1] * 9], 1), 15), np.stack([a, q[:, 2]], 1))
         thread *= LOOK['thread']
         fray = ss(0.030, 0.0, edge[m])
-        mud = ss(0.75, 0.42, q[:, 2] + 0.10 * big[m])
-        cc = np.array(base, F) * (1 + 0.35 * thread + 0.55 * big[m] + 0.15 * weave)[:, None] * (1 - 0.45 * fray)[:, None]
-        alb[m] = cc * (1 - 0.6 * mud[:, None]) + np.array(LOOK['mud'], F) * 0.6 * mud[:, None]
+        mud = ss(*LOOK['mudline'], q[:, 2] + 0.10 * big[m])
+        cc = np.array(base, F) * (1 + 0.35 * thread + 0.55 * big[m] + 0.15 * LOOK['weave'] * weave)[:, None] * (1 - 0.45 * fray)[:, None]
+        alb[m] = cc * (1 - LOOK['mudk'] * mud[:, None]) + np.array(LOOK['mud'], F) * LOOK['mudk'] * mud[:, None]
         ro[m], h[m] = 0.93, 0.00016 * weave + 0.0006 * thread + 0.0010 * mid[m]
         if K == CRIMSON and LOOK['trim']:                           # gold thread along the edge, with a row of small suns
             e = edge[m]
@@ -210,11 +210,41 @@ def paint(p, n, kind, edge, orn, ao, barb):
             alb[m] = alb[m] * (1 - gold[:, None]) + np.array(LOOK['trim'], F) * gold[:, None]
             ro[m], me[m] = 0.93 - 0.45 * gold, 0.9 * gold
             h[m] += 0.0006 * gold
+        if K == CLOTH and LOOK['hem']:                              # braid along the edge: a woven band (orn 1), or a thin cord
+            e, o = edge[m], orn[m]
+            a, b = np.where(o > 0.7, 0.0085, 0.0090), np.where(o > 0.7, 0.0225, 0.0135)
+            gold = ss(a, a + 0.0009, e) * ss(b, b - 0.0009, e) * (o > 0) * ((q[:, 2] < 1.485) | (q[:, 2] > 1.57))
+            knot = np.sin((q[:, 0] + q[:, 1]) * 420) * np.sin(q[:, 2] * 420 + (e - 0.0155) * 300)
+            gold = np.clip(gold * np.where(o > 0.7, np.where((e > a + 0.0030) & (e < b - 0.0030), 0.35 + 0.65 * (knot > 0), 1.0), 0.85) * (0.85 + 0.5 * mid[m]) * (1 - 0.7 * mud), 0, 1)
+            alb[m] = alb[m] * (1 - gold[:, None]) + np.array(LOOK['hem'], F) * gold[:, None]
+            ro[m], me[m] = 0.93 - 0.40 * gold, 0.75 * gold
+            h[m] += 0.0009 * gold
+    m = kind == PORCELAIN                                           # glazed, with cracks and gilding drawn by hand; orn: the dark behind the eyes
+    if m.any():
+        q = p[m]
+        c = np.array([0.64, 0.615, 0.57], F) * (1 + 0.05 * big[m] + 0.03 * mid[m])[:, None] * (1 - 0.30 * dirt[m])[:, None]
+        rr, mm, hh = np.full(len(q), 0.24, F), np.zeros(len(q), F), np.zeros(len(q), F)
+        xz = q[:, [0, 2]] + 0.0010 * np.stack([vnoise(q * 130, i) for i in (96, 97)], 1)
+        for pts, wd, col, metal in LOOK['strokes']:
+            d = np.full(len(q), 1.0, F)
+            for a, b in zip(pts, pts[1:]):
+                a, b = np.array(a, F), np.array(b, F)
+                t = np.clip(((xz - a) @ (b - a)) / max(float((b - a) @ (b - a)), 1e-9), 0, 1)
+                d = np.minimum(d, length(xz - a - t[:, None] * (b - a)))
+            k = ss(wd * 1.35, wd * 0.75, d) * (edge[m] > 0.0005)
+            c = c * (1 - k[:, None]) + np.array(col, F) * k[:, None]
+            rr, mm, hh = rr + (0.38 - rr) * k, np.maximum(mm * (1 - k), metal * k), hh + np.where(metal > 0, 0.0004, -0.0008) * k
+        lip = ss(1.25, 0.85, np.hypot(q[:, 0] / 0.0230, (q[:, 2] - 1.5945) / 0.0100)) * 0.55     # a breath of colour on the lips, a shadow round the eyes
+        eye = ss(2.1, 0.9, np.hypot((np.abs(q[:, 0]) - 0.0410) / 0.0255, (q[:, 2] - 1.6845) / 0.0125)) * 0.45
+        c = c * (1 - lip[:, None] * np.array([0.42, 0.62, 0.62], F)) * (1 - eye[:, None])
+        dark = orn[m] > 0.5
+        c[dark], rr[dark] = 0.006, 1.0
+        alb[m], ro[m], me[m], h[m] = c, rr, mm, hh
     m = kind == HORN
     q = p[m]
     r = np.sin((q @ v(0.35, 0.62, 0.70)) * 520 + 3 * mid[m])
-    alb[m] = np.array(LOOK['horn'], F) * (1 + LOOK['horn_ring'] * r + 0.5 * mid[m])[:, None]
-    ro[m], h[m] = 0.44 - 0.10 * r, 0.0006 * r * LOOK['horn_ring'] / 0.45 + 0.0008 * mid[m]
+    alb[m] = np.array(LOOK['horn'], F) * (1 + LOOK['horn_ring'] * r + 0.5 * mid[m] + (0 if LOOK['horn_ring'] else 0.32 * vnoise(q * v(330, 330, 9), 21)))[:, None]
+    ro[m], h[m] = (0.44 if LOOK['horn_ring'] else 0.62) - 0.10 * r, 0.0006 * r * LOOK['horn_ring'] / 0.45 + 0.0008 * mid[m]
     if LOOK['horn_metal']:                                          # old bronze instead: plain, dark, bright at the edge
         w = ss(0.0045, 0.0008, edge[m]) * (0.6 + 0.6 * mid[m])
         alb[m] = np.array(LOOK['horn'], F) * (1 + 0.5 * mid[m] + 0.4 * big[m])[:, None] * (1 - 0.6 * dirt[m])[:, None] + np.array(LOOK['worn'], F) * 0.5 * np.clip(w, 0, 1)[:, None]
