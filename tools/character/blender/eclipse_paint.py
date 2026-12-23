@@ -69,7 +69,7 @@ WOUNDS = (((0.055, -0.150, 1.335), 0.145, 1.0), ((0.255, -0.02, 1.455), 0.120, 0
 LOOK = {
     'plate': (0.120, 0.122, 0.140), 'worn': (0.52, 0.50, 0.49), 'dirt': (0.040, 0.026, 0.020), 'rough': 0.40, 'grime': 1.0,
     'cloth': (0.026, 0.023, 0.028), 'crimson': (0.150, 0.010, 0.014), 'horn': (0.062, 0.052, 0.054), 'horn_metal': 0.0, 'trim': None,
-    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS, 'leather': (0.050, 0.034, 0.026), 'scars': (), 'horn_ring': 0.45, 'scratch': 1.0, 'thread': 1.0, 'grain': 1.0,
+    'hot': (1.0, 0.055, 0.045), 'core': (0, 0.75, 0.45), 'cracks': (17, 41, 1.0), 'vein': (0.040, 0.20, 0.32, 1.46, 1.05), 'blade': None, 'burn': False, 'wounds': WOUNDS, 'leather': (0.050, 0.034, 0.026), 'scars': (), 'horn_ring': 0.45, 'scratch': 1.0, 'thread': 1.0, 'grain': 1.0, 'cloud': 1.0, 'form': 0.0, 'ink': 0.0, 'rust': 0.0, 'lamp': 1.0, 'mud': (0.030, 0.022, 0.017),
 }
 
 
@@ -88,7 +88,7 @@ def paint(p, n, kind, edge, orn, ao, barb):
     N = len(p)
     big, mid, fine = par(lambda q: fbm(q * 9, 3, 2), p), par(lambda q: fbm(q * 38, 3, 7), p), par(lambda q: vnoise(q * 420, 3), p)
     alb, ro, me, h, em = np.zeros((N, 3), F), np.full(N, 0.6, F), np.zeros(N, F), np.zeros(N, F), np.zeros(N, F)
-    dirt = np.clip(0.55 * ss(0.95, 0.55, ao) + 0.55 * ss(0.05, 0.6, mid * 0.6 + big * 0.6) - 0.05, 0, 1)
+    dirt = np.clip(0.55 * ss(0.95, 0.55, ao) + 0.55 * LOOK['cloud'] * ss(0.05, 0.6, mid * 0.6 + big * 0.6) - 0.05, 0, 1)
 
     # ---- plate
     m = kind == STEEL
@@ -114,7 +114,9 @@ def paint(p, n, kind, edge, orn, ao, barb):
     tint = np.array(LOOK['plate'], F)[None]
     if LOOK['blade']:
         tint = np.where(((q[:, 0] > 5) & (q[:, 1] > 0.3))[:, None], np.array(LOOK['blade'], F), tint)
-    c = tint * (1 + 0.35 * big[m] + 0.25 * mid[m])[:, None]
+    c = tint * (1 + LOOK['cloud'] * (0.35 * big[m] + 0.25 * mid[m]))[:, None]
+    if LOOK['rust']:
+        c = c * (1 + LOOK['rust'] * ss(-0.05, 0.40, big[m] + 0.5 * mid[m])[:, None] * np.array([0.10, -0.32, -0.55], F))
     c = c * (1 - worn[:, None]) + np.array(LOOK['worn'], F) * worn[:, None]
     c = c * (1 - 0.75 * d[:, None]) + np.array(LOOK['dirt'], F) * 0.75 * d[:, None]
     alb[m], h[m] = c, H
@@ -199,7 +201,7 @@ def paint(p, n, kind, edge, orn, ao, barb):
         fray = ss(0.030, 0.0, edge[m])
         mud = ss(0.75, 0.42, q[:, 2] + 0.10 * big[m])
         cc = np.array(base, F) * (1 + 0.35 * thread + 0.55 * big[m] + 0.15 * weave)[:, None] * (1 - 0.45 * fray)[:, None]
-        alb[m] = cc * (1 - 0.6 * mud[:, None]) + np.array([0.030, 0.022, 0.017], F) * 0.6 * mud[:, None]
+        alb[m] = cc * (1 - 0.6 * mud[:, None]) + np.array(LOOK['mud'], F) * 0.6 * mud[:, None]
         ro[m], h[m] = 0.93, 0.00016 * weave + 0.0006 * thread + 0.0010 * mid[m]
         if K == CRIMSON and LOOK['trim']:                           # gold thread along the edge, with a row of small suns
             e = edge[m]
@@ -224,8 +226,14 @@ def paint(p, n, kind, edge, orn, ao, barb):
         alb[f] *= (1 + 0.24 * s)[:, None]
         ro[f] -= 0.08 * s
     m = kind == GLOW
-    em[m], alb[m] = 1, 0.02
+    em[m], alb[m] = LOOK['lamp'], 0.02
     shade = (0.25 + 0.75 * ao)[:, None]
+    if LOOK['form'] or LOOK['ink']:                                 # brushwork of the concept sheet: planes picked out by a high light, a dark line under every lip
+        s = np.nonzero((p[:, 0] < 5) & (kind != GLOW))[0]
+        k = np.where(np.isin(kind[s], (CLOTH, CRIMSON)), n[s] @ v(-0.80, 0, 0.30), n[s] @ v(-0.34, 0, 0.94)) + 0.10 * mid[s]
+        form = np.interp(k, [-0.9, -0.35, 0.0, 0.35, 0.8], [0.42, 0.62, 1.04, 1.50, 1.75])
+        line = ss(0.0030, 0.0016, edge[s]) * np.isin(kind[s], (STEEL, CLOTH, CRIMSON, LEATHER))
+        shade[s, 0] *= (1 + LOOK['form'] * (form - 1)) * (1 - LOOK['ink'] * line)
     return np.clip(alb * shade, 0.004, 0.9), np.clip(ro, 0.05, 1), np.clip(me, 0, 1), h, em
 
 
