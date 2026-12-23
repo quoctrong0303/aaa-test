@@ -10,7 +10,7 @@ export class Post {
     this.r = renderer; this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera();
     this.waves = Array.from({ length: 4 }, () => ({ pos: new THREE.Vector3(), t: 9, life: 1, amp: 0, speed: 1 }));
     this.prevVP = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.inv = new THREE.Matrix4(); this.first = true;
-    this.fx = { dof: 0, focus: 8, radial: 0, chroma: 0, vignette: 0.32, sat: 1, tint: new THREE.Color(1, 1, 1), exposure: 1.2, flash: 0, flashC: new THREE.Color(1, 1, 1), fade: 0, hurt: 0, motion: 1, bars: 0, desat: 0 };
+    this.fx = { dof: 0, focus: 8, radial: 0, chroma: 0, vignette: 0.32, sat: 1, tint: new THREE.Color(1, 1, 1), exposure: 1.2, flash: 0, flashC: new THREE.Color(1, 1, 1), fade: 0, hurt: 0, motion: 1, bars: 0, desat: 0, imp: 0, neg: 0, lines: 0 }; this.clock = 0;
     this.opt = { ao: true, rays: true, motion: true, samples: 4 };
     this.down = mk(`uniform sampler2D t; uniform vec2 px; uniform float first; vec3 ok(vec3 c){ return any(isnan(c))||any(isinf(c))?vec3(0.):max(c,0.); } void main(){ vec3 a=texture2D(t,vUv+px*vec2(-1.,-1.)).rgb,b=texture2D(t,vUv+px*vec2(1.,-1.)).rgb,c=texture2D(t,vUv+px*vec2(-1.,1.)).rgb,d=texture2D(t,vUv+px).rgb,e=texture2D(t,vUv).rgb;
       if(first>.5){ a=ok(a); b=ok(b); c=ok(c); d=ok(d); e=ok(e); a/=1.+max(a.r,max(a.g,a.b)); b/=1.+max(b.r,max(b.g,b.b)); c/=1.+max(c.r,max(c.g,c.b)); d/=1.+max(d.r,max(d.g,d.b)); e/=1.+max(e.r,max(e.g,e.b)); vec3 s=(a+b+c+d)*.2+e*.2; s/=max(1.-max(s.r,max(s.g,s.b)),.02); gl_FragColor=vec4(min(s,vec3(30.)),1.); }
@@ -18,8 +18,10 @@ export class Post {
     this.bright = mk('uniform sampler2D t; void main(){ vec3 c=texture2D(t,vUv).rgb; float l=max(c.r,max(c.g,c.b)); float k=max(l-1.05,0.); k=k*k/(k+.5); gl_FragColor=vec4(c*k/max(l,.001),1.); }', { t: U(null) });
     this.up = mk('uniform sampler2D t; uniform vec2 px; uniform float k; void main(){ vec3 s=texture2D(t,vUv).rgb*4.; s+=(texture2D(t,vUv+vec2(px.x,0.)).rgb+texture2D(t,vUv-vec2(px.x,0.)).rgb+texture2D(t,vUv+vec2(0.,px.y)).rgb+texture2D(t,vUv-vec2(0.,px.y)).rgb)*2.; s+=texture2D(t,vUv+px).rgb+texture2D(t,vUv-px).rgb+texture2D(t,vUv+vec2(px.x,-px.y)).rgb+texture2D(t,vUv+vec2(-px.x,px.y)).rgb; gl_FragColor=vec4(s/16.*k,1.); }', { t: U(null), px: U(new THREE.Vector2()), k: U(1) });
     this.up.blending = THREE.AdditiveBlending; this.up.transparent = true;
-    this.rayMat = mk(`uniform sampler2D t,d; uniform vec2 sun; uniform float vis; float ig(vec2 p){ vec2 q=mod(floor(p),4.); return fract((q.x*4.+q.y)*.3819+.03); }
+    this.rayMat = mk(`uniform sampler2D t,d; uniform vec2 sun; uniform float vis; float ig(vec2 p){ vec2 q=mod(floor(p),4.); return (mod((q.x*4.+q.y)*7.,16.)+.5)/16.; } // sixteen even steps in a 4x4 tile
+      
       void main(){ vec2 dt=(sun-vUv)/22.; vec2 u=vUv+dt*ig(gl_FragCoord.xy); float w=1.; vec3 a=vec3(0.); for(int i=0;i<22;i++){ if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){ float z=texture2D(d,u).r; vec3 c=min(texture2D(t,u).rgb,vec3(3.)); a+=c*step(.99999,z)*w*smoothstep(.12,.8,max(c.r,c.g)); } w*=.94; u+=dt; } gl_FragColor=vec4(a/22.*vis,1.); }`, { t: U(null), d: U(null), sun: U(new THREE.Vector2()), vis: U(0) });
+    this.raySoft = mk('uniform sampler2D t; uniform vec2 px; void main(){ gl_FragColor=(texture2D(t,vUv+px*vec2(-.5,-.5))+texture2D(t,vUv+px*vec2(1.5,-.5))+texture2D(t,vUv+px*vec2(-.5,1.5))+texture2D(t,vUv+px*1.5))*.25; }', { t: U(null), px: U(new THREE.Vector2()) }); // averages exactly one tile, so its pattern cancels out
     this.aoMat = mk(`uniform sampler2D d; uniform mat4 ip; uniform vec2 px; uniform float ph; float ig(vec2 p){ return fract(52.9829*fract(dot(p,vec2(.06711,.00584)))); }
       vec3 P(vec2 u){ vec4 q=ip*vec4(vec3(u,texture2D(d,u).r)*2.-1.,1.); return q.xyz/q.w; }
       void main(){ float z=texture2D(d,vUv).r; if(z>.9999){ gl_FragColor=vec4(1.); return; } vec3 p=P(vUv);
@@ -28,7 +30,7 @@ export class Post {
         float ao=clamp(1.-o*R*.22,0.,1.); gl_FragColor=vec4(mix(ao,1.,smoothstep(60.,130.,-p.z)),clamp(-p.z/200.,0.,1.),0.,1.); }`, { d: U(null), ip: U(new THREE.Matrix4()), px: U(new THREE.Vector2()), ph: U(1) });
     this.blurMat = mk('uniform sampler2D t; uniform vec2 px; void main(){ vec2 c=texture2D(t,vUv).rg; float s=c.r,w=1.; for(int x=-1;x<=2;x++)for(int y=-1;y<=2;y++){ vec2 q=texture2D(t,vUv+(vec2(x,y)-.5)*px).rg; float k=step(abs(q.g-c.g),.004+c.g*.06); s+=q.r*k; w+=k; } gl_FragColor=vec4(s/w,c.g,0.,1.); }', { t: U(null), px: U(new THREE.Vector2()) });
     this.fin = mk(/* glsl */`
-      uniform sampler2D t,d,bloom,rays,ao,b1,b2; uniform vec2 res; uniform float time,dof,focus,radial,chroma,vig,sat,expo,flash,fade,hurt,motion,near,far,bars,aoK,desat; uniform vec3 tint,flashC; uniform mat4 inv,prev; uniform vec4 wv[4]; uniform vec2 wv2[4];
+      uniform sampler2D t,d,bloom,rays,ao,b1,b2; uniform vec2 res; uniform float time,dof,focus,radial,chroma,vig,sat,expo,flash,fade,hurt,motion,near,far,bars,aoK,desat,imp,neg,lines,clock; uniform vec3 tint,flashC; uniform mat4 inv,prev; uniform vec4 wv[4]; uniform vec2 wv2[4];
       float lz(float z){ return near*far/(far-z*(far-near)); }
       float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       vec3 agx(vec3 c){ // AgX (Troy Sobotka), polynomial approximation, with a punchy look
@@ -43,10 +45,10 @@ export class Post {
         if(motion>0.){ vec4 w=inv*vec4(vec3(uv,z)*2.-1.,1.); w/=w.w; vec4 p=prev*w; vec2 v=(uv-(p.xy/p.w*.5+.5))*motion*smoothstep(7.,16.,L); float m=length(v); v*=min(1.,.028/max(m,1e-5)); if(m>.0012){ float j=hash(gl_FragCoord.xy+time)-.5; vec3 s=c; float ws=1.; for(int i=1;i<=5;i++){ vec2 u2=uv-v*((float(i)+j)/5.-.5); float k=step(L*.55,lz(texture2D(d,u2).r)); s+=texture2D(t,u2).rgb*k; ws+=k; } c=s/ws; } }
         vec2 dir=(uv-.5);
         if(radial>.001){ float j=hash(gl_FragCoord.xy+time); vec3 s=c; for(int i=1;i<=7;i++) s+=texture2D(t,uv-dir*radial*(float(i)+j)/7.*smoothstep(.08,.6,length(dir))).rgb; c=s/8.; }
-        float ch=(chroma+cx*.6)*dot(dir,dir)*1.6+cx*.12; if(ch>.0004){ c.r=mix(c.r,texture2D(t,uv+dir*ch).r,.9); c.b=mix(c.b,texture2D(t,uv-dir*ch).b,.9); }
+        float ch=(chroma+cx*.6)*dot(dir,dir)*1.6+cx*.12; if(ch>.0004){ vec3 o=texture2D(t,uv).rgb; c.r=max(0.,c.r+(texture2D(t,uv+dir*ch).r-o.r)*.9); c.b=max(0.,c.b+(texture2D(t,uv-dir*ch).b-o.b)*.9); } // added as a difference, so the motion blur survives in every channel
         if(aoK>0.) c*=mix(1.,texture2D(ao,uv).r,aoK);
         if(dof>.001){ float co=smoothstep(.12,1.,abs(L-focus)/max(focus,1.)*(L<focus?1.6:.55))*dof; vec3 x1=texture2D(b1,uv).rgb,x2=texture2D(b2,uv).rgb; c=mix(c,mix(x1,x2,smoothstep(.45,1.,co)),smoothstep(0.,.45,co)); }
-        c+=texture2D(bloom,uv).rgb*.62; { vec2 rp=4./res; c+=(texture2D(rays,uv+rp*vec2(-1.5,-.5)).rgb+texture2D(rays,uv+rp*vec2(-.5,1.5)).rgb+texture2D(rays,uv+rp*vec2(1.5,.5)).rgb+texture2D(rays,uv+rp*vec2(.5,-1.5)).rgb)*.25; }
+        c+=texture2D(bloom,uv).rgb*.62; c+=texture2D(rays,uv).rgb;
         c*=tint*expo; float lum=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(lum),c,sat*(1.-desat)),0.);
         c=mix(c,flashC*4.,flash);
         c=agx(c);
@@ -54,11 +56,13 @@ export class Post {
         c=mix(c,c*vec3(1.06,1.0,.93),smoothstep(.3,.9,dot(c,vec3(.33)))*.6);
         float v=length((vUv-.5)*vec2(1.05,1.)); c*=1.-smoothstep(.32,.86,v)*(vig+.25);
         c=mix(c,vec3(.32,.0,.008)*(.3+lum),hurt*smoothstep(.25,.75,v));
+        if(lines>.01){ vec2 q=(vUv-.5)*asp; float b=floor((atan(q.y,q.x)/6.2832+.5)*110.), h=hash(vec2(b,floor(clock*24.))); float f=fract((atan(q.y,q.x)/6.2832+.5)*110.)-.5; c+=vec3(1.,.72,.45)*step(.86,h)*smoothstep(.30+.25*hash(vec2(b,3.)),.95,length(q))*smoothstep(.5,.1,abs(f))*lines*.5; } // redrawn 24 times a second, like ink on film
+        if(imp>.5){ float two=smoothstep(.10,.16,dot(c,vec3(.2126,.7152,.0722))); c=mix(vec3(.010,.003,.005),neg>.5?vec3(.30,.010,.014):vec3(1.,.86,.72),neg>.5?1.-two:two); } // impact frame: two tones, the first one inverted onto blood red, because a white one would flash the whole screen
         c=mix(12.92*c,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c));
         c+=(hash(gl_FragCoord.xy*.7+fract(time)*61.)-.5)*.026;
         c*=1.-fade; if(abs(vUv.y-.5)>.5-bars*.115) c=vec3(0.);
         gl_FragColor=vec4(c,1.);
-      }`, Object.fromEntries(['t', 'd', 'bloom', 'rays', 'ao', 'b1', 'b2'].map((k) => [k, U(null)]).concat(['time', 'dof', 'focus', 'radial', 'chroma', 'vig', 'sat', 'expo', 'flash', 'fade', 'hurt', 'motion', 'near', 'far', 'bars', 'aoK', 'desat'].map((k) => [k, U(0)]), [['res', U(new THREE.Vector2())], ['tint', U(new THREE.Color())], ['flashC', U(new THREE.Color())], ['inv', U(this.inv)], ['prev', U(this.prevVP)], ['wv', U([0, 1, 2, 3].map(() => new THREE.Vector4()))], ['wv2', U([0, 1, 2, 3].map(() => new THREE.Vector2()))]])));
+      }`, Object.fromEntries(['t', 'd', 'bloom', 'rays', 'ao', 'b1', 'b2'].map((k) => [k, U(null)]).concat(['time', 'dof', 'focus', 'radial', 'chroma', 'vig', 'sat', 'expo', 'flash', 'fade', 'hurt', 'motion', 'near', 'far', 'bars', 'aoK', 'desat', 'imp', 'neg', 'lines', 'clock'].map((k) => [k, U(0)]), [['res', U(new THREE.Vector2())], ['tint', U(new THREE.Color())], ['flashC', U(new THREE.Color())], ['inv', U(this.inv)], ['prev', U(this.prevVP)], ['wv', U([0, 1, 2, 3].map(() => new THREE.Vector4()))], ['wv2', U([0, 1, 2, 3].map(() => new THREE.Vector2()))]])));
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
     this.targets = [];
   }
@@ -69,7 +73,7 @@ export class Post {
     this.main = rt(w, h, { depthBuffer: true, samples: this.opt.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     this.mips = []; let mw = w / 2, mh = h / 2; for (let i = 0; i < 6; i++) { this.mips.push(rt(mw, mh)); mw /= 2; mh /= 2; }
     this.bl = this.mips.map((m) => rt(m.width, m.height)); // separate chain keeps the un-thresholded mips usable for DOF
-    this.ray = rt(w / 4, h / 4); this.ao1 = rt(w / 2, h / 2); this.ao2 = rt(w / 2, h / 2); this.first = true;
+    this.ray = rt(w / 4, h / 4); this.ray2 = rt(w / 4, h / 4); this.ao1 = rt(w / 2, h / 2); this.ao2 = rt(w / 2, h / 2); this.first = true;
   }
   pass(mat, target, clear = true) { this.quad.material = mat; this.r.setRenderTarget(target); const ac = this.r.autoClear; this.r.autoClear = clear; this.r.render(this.qs, this.qc); this.r.autoClear = ac; }
   wave(pos, amp = 0.03, life = 0.7, speed = 1) { const w = this.waves.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b)); w.pos.copy(pos); w.amp = amp; w.life = life; w.speed = speed; w.t = 0; }
@@ -87,12 +91,12 @@ export class Post {
     // sun shafts
     v.copy(SUN_DIR).multiplyScalar(400).add(cam.position).project(cam); const facing = cam.getWorldDirection(new THREE.Vector3()).dot(SUN_DIR);
     const vis = this.opt.rays && facing > 0.1 ? Math.min(1, (facing - 0.1) * 2.2) : 0;
-    if (vis > 0) { const R = this.rayMat.uniforms; R.t.value = this.mips[0].texture; R.d.value = this.main.depthTexture; R.sun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5); R.vis.value = vis * 0.85; this.pass(this.rayMat, this.ray); }
+    if (vis > 0) { const R = this.rayMat.uniforms; R.t.value = this.mips[0].texture; R.d.value = this.main.depthTexture; R.sun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5); R.vis.value = vis * 0.85; this.pass(this.rayMat, this.ray); const B = this.raySoft.uniforms; B.t.value = this.ray.texture; B.px.value.set(1 / this.ray.width, 1 / this.ray.height); this.pass(this.raySoft, this.ray2); }
     if (this.opt.ao) { const A = this.aoMat.uniforms; A.d.value = this.main.depthTexture; A.ip.value.copy(cam.projectionMatrixInverse); A.px.value.set(1 / this.w, 1 / this.h); A.ph.value = 0.5 / Math.tan((cam.fov * Math.PI) / 360); this.pass(this.aoMat, this.ao1); this.blurMat.uniforms.t.value = this.ao1.texture; this.blurMat.uniforms.px.value.set(2 / this.w, 2 / this.h); this.pass(this.blurMat, this.ao2); }
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.inv.copy(this.vp).invert(); if (this.first) { this.prevVP.copy(this.vp); this.first = false; }
-    u.t.value = this.main.texture; u.d.value = this.main.depthTexture; u.bloom.value = this.bl[0].texture; u.rays.value = vis > 0 ? this.ray.texture : this.black; u.ao.value = this.ao2.texture; u.aoK.value = this.opt.ao ? 0.9 : 0; u.b1.value = this.mips[1].texture; u.b2.value = this.mips[3].texture;
-    u.res.value.set(this.w, this.h); u.time.value = (shared.uTime.value % 100) + 0.01; u.near.value = cam.near; u.far.value = cam.far;
-    for (const k of ['dof', 'focus', 'radial', 'chroma', 'sat', 'flash', 'fade', 'hurt', 'bars', 'desat']) u[k].value = f[k]; u.vig.value = f.vignette; u.expo.value = f.exposure; u.tint.value.copy(f.tint); u.flashC.value.copy(f.flashC); u.motion.value = this.opt.motion ? f.motion * Math.min(1, 0.012 / Math.max(dt, 0.004)) : 0;
+    u.t.value = this.main.texture; u.d.value = this.main.depthTexture; u.bloom.value = this.bl[0].texture; u.rays.value = vis > 0 ? this.ray2.texture : this.black; u.ao.value = this.ao2.texture; u.aoK.value = this.opt.ao ? 0.9 : 0; u.b1.value = this.mips[1].texture; u.b2.value = this.mips[3].texture;
+    u.res.value.set(this.w, this.h); this.clock = (this.clock + dt) % 100; u.clock.value = this.clock; u.time.value = (shared.uTime.value % 100) + 0.01; u.near.value = cam.near; u.far.value = cam.far;
+    for (const k of ['dof', 'focus', 'radial', 'chroma', 'sat', 'flash', 'fade', 'hurt', 'bars', 'desat', 'imp', 'neg', 'lines']) u[k].value = f[k]; u.vig.value = f.vignette; u.expo.value = f.exposure; u.tint.value.copy(f.tint); u.flashC.value.copy(f.flashC); u.motion.value = this.opt.motion ? f.motion * Math.min(1, 0.012 / Math.max(dt, 0.004)) : 0;
     this.waves.forEach((w, i) => { w.t += dt; const k = w.t / w.life, W = u.wv.value[i]; if (k >= 1) { W.w = 0; return; } v.copy(w.pos).project(cam); if (v.z > 1) { W.w = 0; return; } const dist = cam.position.distanceTo(w.pos); W.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, (1 - (1 - k) ** 2) * 9 * w.speed / Math.max(dist, 3) , Math.min(w.amp, (0.06 + 0.1 * k) * 0.5) * (1 - k) ** 1.5); u.wv2.value[i].set(0.06 + 0.1 * k, 0); });
     this.pass(this.fin, null); this.prevVP.copy(this.vp);
   }

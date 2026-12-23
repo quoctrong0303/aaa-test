@@ -1,7 +1,7 @@
 // Fully synthesised audio: every effect and the score are generated with Web Audio.
 import { rand, clamp } from './utils.js';
 export class Audio {
-  constructor() { this.ctx = null; this.vol = { master: 0.8, music: 0.6, sfx: 0.9 }; this.mode = 'menu'; this.level = 0; this.last = {}; }
+  constructor() { this.ctx = null; this.vol = { master: 0.8, music: 0.6, sfx: 0.9 }; this.mode = 'menu'; this.level = 0; this.last = {}; this.knocks = []; this.lastKnock = -1; }
   init() {
     if (this.ctx) { this.ctx.resume?.(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const c = (this.ctx = new AC()); const g = (v) => { const n = c.createGain(); n.gain.value = v; return n; };
     this.master = g(this.vol.master); const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.release.value = 0.2; this.master.connect(comp).connect(c.destination); this.sfx = g(this.vol.sfx); this.sfx.connect(this.master); this.music = g(this.vol.music); this.music.connect(this.master);
@@ -24,8 +24,9 @@ export class Audio {
       case 'step': this.n(t, { type: 'lowpass', f0: 850 * r, f1: 140, d: 0.07, v: 0.15 * k }); this.o(t, { f0: 92 * r, f1: 42, d: 0.07, v: 0.13 * k }); this.n(t + 0.012, { f0: 3300 * r, q: 6, d: 0.045, v: 0.032 * k }); break;
       case 'bossStep': this.o(t, { f0: 62, f1: 23, d: 0.5, v: 0.75 * k }); this.n(t, { type: 'lowpass', f0: 340, f1: 50, d: 0.42, v: 0.5 * k }); break;
       case 'land': this.n(t, { type: 'lowpass', f0: 700, f1: 90, d: 0.15, v: 0.4 }); this.o(t, { f0: 95, f1: 36, d: 0.16, v: 0.4 }); break;
-      case 'slam': this.o(t, { f0: 105, f1: 20, d: 0.95 * k, v: 1.0 }); this.n(t, { type: 'lowpass', f0: 2300, f1: 55, d: 0.8, v: 0.9 }); this.n(t + 0.06, { f0: 700, f1: 170, q: 0.7, a: 0.03, d: 0.7, v: 0.35 }); for (let i = 0; i < 6; i++) this.n(t + rand(0.15, 0.8), { f0: rand(500, 1800), q: 5, d: 0.05, v: 0.13 }); break;
+      case 'slam': this.o(t, { f0: 105, f1: 20, d: 0.95 * k, v: 1.0 }); this.n(t, { type: 'lowpass', f0: 2300, f1: 55, d: 0.8, v: 0.9 }); this.n(t + 0.06, { f0: 700, f1: 170, q: 0.7, a: 0.03, d: 0.7, v: 0.35 }); break; // the stones it throws up are heard one by one: see stone()
       case 'boom': this.o(t, { f0: 85, f1: 15, d: 1.9 * k, v: 1.1 }); this.o(t, { type: 'sawtooth', f0: 58, f1: 19, d: 1.1, v: 0.4, dist: true, lp: 260 }); this.n(t, { type: 'lowpass', f0: 4400, f1: 45, d: 1.7 * k, v: 1.0 }); this.n(t + 0.1, { type: 'lowpass', f0: 420, f1: 60, a: 0.25, d: 1.9, v: 0.5 }); break;
+      case 'crack': this.n(t, { type: 'highpass', f0: 2300 * r, d: 0.03, v: 0.4 * k }); for (let i = 0; i < 7; i++) this.n(t + 0.01 + i * 0.022 * rand(0.6, 1.4), { f0: rand(650, 2400), q: 3, a: 0.001, d: rand(0.02, 0.05), v: rand(0.2, 0.5) * k, pan: rand(-0.4, 0.4) }); this.n(t + 0.03, { type: 'lowpass', f0: 620 * r, f1: 120, a: 0.03, d: 0.4, v: 0.55 * k }); break;
       case 'charge': this.o(t, { type: 'sawtooth', f0: 55, f1: 235, a: 0.45, d: 0.35, v: 0.2, lp: 900 }); this.o(t, { type: 'sine', f0: 220, f1: 930, a: 0.5, d: 0.2, v: 0.12 }); this.n(t, { f0: 260, f1: 2900, q: 3, a: 0.5, d: 0.2, v: 0.25 }); break;
       case 'beam': this.n(t, { f0: 2800, f1: 240, q: 1.1, d: 0.85, v: 0.55 }); this.o(t, { type: 'sawtooth', f0: 480, f1: 52, d: 0.8, v: 0.3, dist: true, lp: 1700 }); this.o(t, { f0: 120, f1: 30, d: 0.7, v: 0.6 }); break;
       case 'warp': this.o(t, { f0: 900, f1: 60, d: 0.35, v: 0.3 }); this.n(t, { f0: 4200, f1: 260, q: 3, d: 0.4, v: 0.4 }); this.n(t + 0.22, { f0: 200, f1: 3200, q: 3, a: 0.14, d: 0.05, v: 0.35 }); break;
@@ -51,6 +52,15 @@ export class Audio {
       case 'death': for (const f of [73.4, 77.8, 110]) this.o(t, { type: 'sawtooth', f0: f, f1: f * 0.8, a: 0.4, d: 4, v: 0.15, lp: 480 }); this.play('bell', 1, 0.5); break;
       case 'victory': [[146.8, 0], [220, 0.1], [293.7, 0.2], [370, 0.35], [440, 0.6], [587.3, 0.9]].forEach(([f, d]) => { this.o(t + d, { type: 'sawtooth', f0: f, a: 0.9, d: 5.5, v: 0.09, lp: 1900 }); this.o(t + d, { f0: f, a: 0.6, d: 5.5, v: 0.1 }); }); break;
     }
+  }
+  // One stone meeting the floor or a wall. size is its half width in metres, v how fast it hit, far the distance to the ear.
+  // Rock is dull: no ringing, just a snap, a few short knocks whose pitch falls with size, a thud under heavy ones, and grit.
+  stone(size, v, pan = 0, far = 0, t = this.ctx ? this.ctx.currentTime + 0.001 : 0) {
+    const c = this.ctx; if (!c || c.state !== 'running') return false; const loud = Math.min(1, v / 7) ** 1.2 * Math.min(1, 0.3 + size * 1.8) * 1.35 / (1 + far / 9); if (loud < 0.015) return false;
+    this.knocks = this.knocks.filter((e) => e > t); if (this.knocks.length >= (loud > 0.2 ? 14 : 8) || t - this.lastKnock < 0.007) return false; this.knocks.push(t + 0.12); this.lastKnock = t; // a landslide is a texture: past this many, more voices only add mud
+    const f = clamp(620 * (0.2 / size) ** 0.8, 150, 1500) * rand(0.82, 1.2), air = 1 / (1 + far / 35);
+    this.n(t, { f0: f * 5 * air, f1: f * 2.4 * air, q: 0.8, a: 0.001, d: 0.018, v: 0.75 * loud, pan }); for (const [m, a] of [[1, 1.5], [1.74, 1], [2.9, 0.55]]) this.n(t, { f0: f * m, f1: f * m * 0.9, q: 7, a: 0.001, d: (0.045 + size * 0.09) / m ** 0.5, v: a * loud, pan });
+    if (size > 0.2) this.o(t, { f0: 125, f1: 46, a: 0.002, d: 0.08 + size * 0.12, v: 0.7 * loud }); if (loud > 0.1) this.n(t + 0.014, { f0: 2700 * air, q: 0.9, a: 0.01, d: 0.09, v: 0.1 * loud, pan }); return true;
   }
   ambience() { const c = this.ctx, mk = (f, q, v, lf, ld) => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.6; const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const g = c.createGain(); g.gain.value = v; const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = lf; lg.gain.value = ld; l.connect(lg).connect(b.frequency); l.start(); const l2 = c.createOscillator(), g2 = c.createGain(); l2.frequency.value = lf * 0.63; g2.gain.value = v * 0.6; l2.connect(g2).connect(g.gain); l2.start(); s.connect(b).connect(g).connect(this.sfx); s.start(); }; mk(230, 1.4, 0.075, 0.07, 110); mk(640, 5, 0.03, 0.11, 260); }
   bell(t, f, v, out = this.music) { this.o(t, { f0: f, a: 0.003, d: 1.8, v, out }); this.o(t, { f0: f * 3.01, a: 0.002, d: 0.5, v: v * 0.3, out }); this.o(t, { type: 'triangle', f0: f * 2, a: 0.002, d: 0.9, v: v * 0.25, out }); }
