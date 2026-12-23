@@ -66,23 +66,25 @@ export function injectWorld(s) {
 }
 
 // Breaks up tiling, lays ash on top faces and grime in low areas.
-function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false } = {}) { // laid: also used for inlays in the floor, which break with it
+// bond: every row of the texture's tile starts somewhere else, or one tile stacked up a tall wall reads as vertical ribs.
+const shifted = (chunk) => THREE.ShaderChunk[chunk].replace(/texture2D\( (\w+), (v\w+Uv) \)/g, 'textureGrad($1,$2+vec2(gRow,0.),dFdx($2),dFdy($2))');
+function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false } = {}) { // laid: also used for inlays in the floor, which break with it
   mat.onBeforeCompile = (s) => {
     injectWorld(s); s.uniforms.uFire = shared.uFire;
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform float uFire,uTime; float gAsh; float gWet;' + (laid ? CRATER : ''))
-      .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n#include <map_fragment>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform float uFire,uTime; float gAsh; float gWet; float gRow;' + (laid ? CRATER : ''))
+      .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
        { vec4 n1=texture2D(uNoise,vWP.xz*.013+vWP.y*.009); vec4 n2=texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*.35)*.05);
          diffuseColor.rgb*=.55+.95*n1.r; diffuseColor.rgb*=mix(vec3(1.08,.98,.9),vec3(.9,.98,1.1),n1.a);
-         float streak=smoothstep(.5,.75,n2.r)*(1.-abs(vWN.y)); diffuseColor.rgb*=1.-.5*streak;
+         float streak=smoothstep(.5,.75,n2.r)*(1.-abs(vWN.y))*${bond ? 'smoothstep(.40,.62,texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*1.3)*.017+.4).r)' : '1.'}; diffuseColor.rgb*=1.-.5*streak;
          gAsh=smoothstep(.45,.9,vWN.y+(n1.a-.5)*.7)*${ash.toFixed(2)}*smoothstep(.3,.6,n1.g*.5+n2.a*.6);
          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.19,.185)*(.6+.6*n2.a),gAsh);
          gWet=${wet.toFixed(2)}*smoothstep(.52,.66,n1.r); diffuseColor.rgb*=1.-.55*gWet; }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
        if(vWP.z<-112.&&vWP.z>-150.){ float fl=.86+.14*sin(uTime*5.+vWP.x*.35)*sin(uTime*3.1+vWP.x*.11); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.36,.10)*(.45+.55*uFire)*fl*exp(-max(vWP.y,0.)*.085)*(.18+.82*clamp(vWN.z,0.,1.))*smoothstep(-137.,-130.5,vWP.z)*1.5; } // the ring of fire climbs the citadel's foot and leaves the recesses dark`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
+      .replace('#include <roughnessmap_fragment>', (bond ? shifted('roughnessmap_fragment') : '#include <roughnessmap_fragment>') + '\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
+      .replace('#include <normal_fragment_maps>', (bond ? shifted('normal_fragment_maps') : '#include <normal_fragment_maps>') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
-  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${mat.type}`;
+  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${mat.type}`;
   return mat;
 }
 
@@ -92,7 +94,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   const std = (k, o = {}, ns = 1) => { const c = cheap && !o.metalness, p = { ...T[k], normalScale: new THREE.Vector2(ns, ns), ...o }; if (c) { delete p.roughnessMap; return new THREE.MeshLambertMaterial(p); } return new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...p }); };
   T = bakeTextures(renderer, texSize);
   shared.uNoise.value = T.noise;
-  mats.brick = weather(std('brick'), { ash: 0.6 });
+  mats.brick = weather(std('brick'), { ash: 0.6, bond: true });
   mats.rock = weather(std('rock'), { ash: 0.8 });
   mats.block = weather(std('rock', { color: 0xece6dd }, 1.1), { ash: 0.62 }); // single dressed stones, toned to the brick
   mats.statue = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55 });
