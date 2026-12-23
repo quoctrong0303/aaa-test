@@ -40,7 +40,7 @@ Everything lives in `tools/forge`. Read `tools/forge/sculpt/veyrath.py` as the w
 
 ## Which other skill to open
 
-`blender-asset-qa` for holes, flipped or doubled faces; `blender-character-rigging` when a joint collapses; `blender-export-pipelines` for a re-import check; `blender-sculpting` for the order of forms; `blender-beauty` for presentation renders.
+`blender-asset-qa` for holes, flipped or doubled faces; `game-rigging` for the skeleton and collapsing joints; `game-animation` for its clips; `blender-export-pipelines` for a re-import check; `blender-sculpting` for the order of forms; `blender-beauty` for presentation renders.
 
 ## Be honest about the result
 

@@ -102,3 +102,7 @@ Not tested: the Tripo and Meshy adapters, and a humanoid mesh from image to 3D (
 - An `external` and a `hybrid` engine could take a finished GLB, but no image-to-3D service was connected to them.
 - The studio's critic had never been run, and it scored an average, so one good category could hide a bad face.
 - Animation was made for the humanoid skeleton only.
+
+## Skills
+
+`.claude/skills/` holds the method in a form Claude Code loads by itself: `creature-modeling` for the model, `game-rigging` for the skeleton, `game-animation` for the clips. Its [README](../../.claude/skills/README.md) lists the general Blender skills beside them and their source.
