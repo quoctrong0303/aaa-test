@@ -5,6 +5,7 @@ import { buildGodslayerSword } from '../actors/models.js';
 import { merge, xf } from './geo.js';
 import { crescent, CRESCENT } from './slash.js';
 import { GASH, SHAFT } from './eclipse.js';
+import { Debris } from './debris.js';
 import { RAMP, FLAME, BALL, PYRE, CROWN, LANCE, MARK, ORB } from './godfire.js';
 
 const V3 = THREE.Vector3, V = new V3(), W = new V3();
@@ -57,7 +58,7 @@ const SH = { // [geometry, count, vertex, fragment, extra]
 
 export class VFX {
   constructor(scene, world, q) {
-    this.scene = scene; this.world = world; this.add = new Particles(scene, q.particles, true); this.smoke = new Particles(scene, (q.particles / 7) | 0, false); this.k = q.fx; this.pools = {}; this.live = [];
+    this.scene = scene; this.world = world; this.add = new Particles(scene, q.particles, true); this.smoke = new Particles(scene, (q.particles / 7) | 0, false); this.k = q.fx; this.debris = new Debris(scene, world, q.rocks, q.cheap); this.pools = {}; this.live = [];
     for (const [name, [geo, n, vs, fs, ex]] of Object.entries(SH)) { const g = geo(), base = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, ...ex, uniforms: {}, vertexShader: `varying vec2 vUv; varying vec3 vN,vV,vO; uniform float k,uTime,uSeed; uniform sampler2D uNoise; void main(){ vUv=uv; vec3 pos=position; ${vs && vs !== 'BILL' && vs !== 'YAW' ? vs : ''} ${vs === 'BILL' ? 'vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.); mv.xy+=position.xy*length(modelMatrix[0].xyz); mv.z+=.4; gl_Position=projectionMatrix*mv;' : vs === 'YAW' ? 'vec3 c=modelMatrix[3].xyz; vec2 to=normalize(cameraPosition.xz-c.xz); gl_Position=projectionMatrix*viewMatrix*vec4(c+vec3(to.y,0.,-to.x)*position.x*length(modelMatrix[0].xyz)+vec3(0.,position.y*length(modelMatrix[1].xyz),0.),1.);' : 'gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);'} }`, fragmentShader: `varying vec2 vUv; varying vec3 vN,vV,vO; uniform float k,uTime,uP,uSeed; uniform vec3 uC,uPl; uniform sampler2D uNoise; float N(vec2 q){ return texture2D(uNoise,q).r; } ${fs.includes('FR(') ? RAMP : ''} ${fs.includes('vor2(') ? 'vec2 hh(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5); } vec3 vor2(vec2 x){ vec2 i=floor(x),f=fract(x),mr; float m=8.; for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){ vec2 g=vec2(a,b),r=g+hh(i+g)-f; float d=dot(r,r); if(d<m){m=d;mr=r;} } float e=8.; for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){ vec2 g=vec2(a,b),r=g+hh(i+g)-f; if(dot(mr-r,mr-r)>.0001) e=min(e,dot(.5*(mr+r),normalize(r-mr))); } return vec3(e,m,0.); }' : ''} void main(){ vec2 p=vUv*2.-1.; ${fs} }` });
       this.pools[name] = Array.from({ length: n }, () => { const m = base.clone(); m.uniforms = { k: U(0), uTime: shared.uTime, uNoise: shared.uNoise, uP: U(1), uC: U(new V3(1, 1, 1)), uSeed: U(0), uPl: shared.uPlayer }; const mesh = new THREE.Mesh(g, m); mesh.visible = false; mesh.renderOrder = name === 'crack' || name === 'tele' ? 3 : name === 'gash' ? 4 : name === 'safe' ? 2 : 11; mesh.frustumCulled = false; scene.add(mesh); return { name, mesh, u: m.uniforms, t: 0, life: 0, up: null }; }); }
     // spectral greatswords for the ultimate
@@ -75,9 +76,12 @@ export class VFX {
     for (let i = this.live.length - 1; i >= 0; i--) { const e = this.live[i]; e.t += dt; const k = e.t / e.life; if (k >= 1) { this.kill(e); continue; } e.u.k.value = k; this.place(e, k); e.up?.(e, k, dt); }
     for (const s of this.lights) { s.t += dt; const k = clamp(1 - s.t / s.life); s.l.intensity = s.p * k * k; }
     let best = null, bd = 1e9; for (const f of this.world.fires) { const d = f.pos.distanceToSquared(shared.uPlayer.value); if (d < bd) { bd = d; best = f; } } if (best) { const t = shared.uTime.value; if (this.fl !== best) { this.flk = 0; this.fl = best; } this.flk = Math.min(1, (this.flk || 0) + dt * 2); this.fireLight.position.copy(best.pos).y += 0.7 * best.s; this.fireLight.intensity = 42 * best.s * this.flk * (0.8 + 0.14 * Math.sin(t * 11) + 0.1 * Math.sin(t * 23.7)); }
-    this.add.flush(); this.smoke.flush();
+    this.debris.update(dt); this.add.flush(); this.smoke.flush();
   }
-  clear() { [...this.live].forEach((e) => this.kill(e)); this.add.clear(); this.smoke.clear(); this.sw.visible = false; this.lights.forEach((s) => { s.p = 0; s.l.intensity = 0; }); }
+  // stones knocked loose: see debris.js
+  rocks(p, n, o) { this.debris.toss(p, Math.max(1, Math.round(n * this.k)), o); }
+  heave(p, r, n, o) { this.debris.heave(p, r, Math.max(3, Math.round(n * this.k)), o); }
+  clear() { this.debris.clear(); [...this.live].forEach((e) => this.kill(e)); this.add.clear(); this.smoke.clear(); this.sw.visible = false; this.lights.forEach((s) => { s.p = 0; s.l.intensity = 0; }); }
 
   // ---- recipes ----
   burst(p, n, c, { speed = 6, up = 0.3, life = 0.6, size = 0.07, grav = -9, drag = 1.5, stretch = 0.035, dir = null, spread = 1, turb = 0, power = 3, r = 0, heat = 0 } = {}) {
@@ -94,6 +98,7 @@ export class VFX {
   explode(p, size, c, { smoke = [0.05, 0.03, 0.04], power = 1.6 } = {}) {
     const y = this.world.height(p.x, p.z), low = p.y - y < size * 0.45, warm = [c[0], c[1] * 0.75, c[2] * 0.6]; const g = new V3(p.x, y + 0.12, p.z); // on the ground it throws up tongues of fire, in the air it is a ball
     if (low) this.plume(g, size * 0.8, 4, power, 0.6, c); else this.fx('blast', p, { size: size * 1.25, life: 0.7, color: c, power, grow: [0.3, 1, 4] }); this.fx('flash', p, { size: size * 1.1, life: 0.2, color: c, power: 1.4 });
+    if (low) this.rocks(g, 5 * Math.sqrt(size), { speed: 4.5 + size * 0.9, size: 0.11 + size * 0.028, r: size * 0.35 });
     if (low || size > 3) { this.fx('shock', g, { size: size * 1.9, life: 0.6, color: warm, power: 1.4, grow: [0.1, 1, 3] }); this.fx('crack', g.setY(y + 0.09), { size: size * 1.25, life: 5, color: warm, power: 2.6 }); }
     this.burst(p, 46 * Math.sqrt(size), HOT, { speed: size * 3.6 + 3, life: 1.0, size: 0.075, grav: -8, power: 7, stretch: 0.035, up: 0.6, heat: 1 }); this.dust(g, 16 * Math.sqrt(size), { speed: size * 2.4, size: size * 0.6, life: 1.7, c: smoke, a: 0.75, r: size * 0.4 }); this.light(W.copy(p).setY(p.y + 1), warm, 55 * Math.min(size, 7), 0.45, 12 + size * 3);
   }

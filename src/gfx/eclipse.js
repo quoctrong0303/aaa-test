@@ -63,7 +63,7 @@ export class Eclipse {
     v.fx('crack', A, { size: R * 2.7, life: 6, color: [1, 0.16, 0.03], power: 3 }); v.fx('shock', A, { size: R * 3.4, life: 0.75, color: [1, 0.3, 0.08], power: 1.5, grow: [0.3, 1] });
     const toCam = Math.atan2(cam.x - p.x, cam.z - p.z) + 0.28, gash = (ang, near, far, w, power) => { const m = (near + far) / 2; v.fx('gash', B.set(p.x + Math.sin(ang) * m, y + 0.03, p.z + Math.cos(ang) * m), { size: far - near, sz: w, life: 3.4, color: [1, 0.2, 0.03], power, rot: ang - Math.PI / 2 }); };
     gash(toCam, R * 0.7, R * 0.7 + 9.5, 1.9, 3.4); for (let i = 0; i < 11; i++) { const a = toCam + ((i + 1) / 12) * TAU + rand(-0.12, 0.12); this.later(0.02 * i, () => gash(a, R * 0.5, R * 0.5 + rand(4.5, 8), rand(0.6, 1.1), 2.6)); }
-    this.soot(p, R, Math.ceil(52 * v.k), 11); v.burst(A, 90, HOT, { speed: 13, up: 0.9, life: 1.3, size: 0.1, grav: -7, power: 7, stretch: 0.035, r: R * 0.8, heat: 1 }); v.light(B.copy(p).setY(p.y + 3), [1, 0.42, 0.12], 260, 1.0, 34);
+    v.heave(p, R * 1.12, 13, { size: 0.75 }); v.rocks(A, 20, { speed: 10, size: 0.26, r: R }); this.soot(p, R, Math.ceil(52 * v.k), 11); v.burst(A, 90, HOT, { speed: 13, up: 0.9, life: 1.3, size: 0.1, grav: -7, power: 7, stretch: 0.035, r: R * 0.8, heat: 1 }); v.light(B.copy(p).setY(p.y + 3), [1, 0.42, 0.12], 260, 1.0, 34);
   }
   soot(p, R, n, speed) { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + rand(0.2), s = speed * rand(0.55, 1.1); A.set(p.x + Math.sin(a) * R * 0.95, p.y + rand(0.1, 0.5), p.z + Math.cos(a) * R * 0.95); B.set(Math.sin(a) * s, rand(0.2, 1.3), Math.cos(a) * s); this.vfx.smoke.emit(A, B, rand(0.9, 1.9), rand(1.1, 2.2), 1.5, 3.2, 0.35, i % 3 ? VOID : [0.06, 0.042, 0.036], 0.72); } }
   collapse(G) {

@@ -23,9 +23,9 @@ import { clamp, damp, lerp, rand, smooth, wrapPi, Ease, TAU } from './core/utils
 
 const V3 = THREE.Vector3;
 const Q = {
-  low: { tex: 512, cheap: true, density: 0.2, scale: 0.6, min: 0.42, dpr: 1, lite: true, shadow: 1024, ext: 26, every: 2, ao: false, rays: false, motion: false, samples: 0, particles: 2600, fx: 0.55, lights: 1, swords: 16 },
-  medium: { tex: 1024, cheap: false, density: 0.55, scale: 0.85, min: 0.5, dpr: 1, shadow: 2048, ext: 34, every: 1, ao: false, rays: true, motion: true, samples: 2, particles: 5000, fx: 0.8, lights: 2, swords: 24 },
-  high: { tex: 1024, cheap: false, density: 1, scale: 1, min: 0.6, dpr: 1.5, shadow: 2048, ext: 40, every: 1, ao: true, rays: true, motion: true, samples: 4, particles: 8000, fx: 1, lights: 3, swords: 28 },
+  low: { tex: 512, cheap: true, density: 0.2, scale: 0.6, min: 0.42, dpr: 1, lite: true, shadow: 1024, ext: 26, every: 2, ao: false, rays: false, motion: false, samples: 0, particles: 2600, fx: 0.55, lights: 1, swords: 16, rocks: 22 },
+  medium: { tex: 1024, cheap: false, density: 0.55, scale: 0.85, min: 0.5, dpr: 1, shadow: 2048, ext: 34, every: 1, ao: false, rays: true, motion: true, samples: 2, particles: 5000, fx: 0.8, lights: 2, swords: 24, rocks: 44 },
+  high: { tex: 1024, cheap: false, density: 1, scale: 1, min: 0.6, dpr: 1.5, shadow: 2048, ext: 40, every: 1, ao: true, rays: true, motion: true, samples: 4, particles: 8000, fx: 1, lights: 3, swords: 28, rocks: 64 },
 };
 const MOOD = { // fog, density, sun colour/intensity, hemisphere, crimson, dark, exposure
   normal: { fog: [0.058, 0.055, 0.064], den: 0.0062, sun: [1, 0.66, 0.42], si: 3.6, hi: 1.25, cr: 0, dk: 0, ex: 1.22 },
@@ -140,7 +140,7 @@ class Game {
       q.setFromUnitVectors(UPV, D); qs.setFromAxisAngle(UPV, s.spin); s.m.compose(O, q.multiply(qs), new V3(s.s, s.s, s.s)); } if (this.ult !== u) { this.vfx.setSwords([], 0); return; } this.vfx.setSwords(u.S, 1); if (t > 4.4 && !u.nar) { u.nar = true; this.cam.kick(-6, 0.3); } if (t > 5.3 && !u.rest) { u.rest = true; this.setMood(this.fighting ? (this.boss.act?.ult && this.boss.act.t < 7 ? 'ult' : ['arena', 'p2', 'p3'][this.boss.phase - 1]) : this.gate ? 'arena' : 'normal'); } if (t > 6) { this.ult = null; this.vfx.setSwords([], 0); }
   }
   swordImpact(s, u) {
-    const p = s.to.clone(); p.y += 0.1; if (!s.big) { this.vfx.fx('shock', p, { size: 4.5, life: 0.45, color: [1, 0.1, 0.08], power: 1.6, grow: [0.1, 1] }); this.vfx.fx('crack', p.clone().setY(p.y - 0.03), { size: 2.6, life: 3, color: [1, 0.1, 0.07], power: 2.6 }); this.vfx.burst(p, 22, [1, 0.6, 0.3], { speed: 9, up: 1.2, life: 0.8, size: 0.06, power: 6, heat: 1 }); this.vfx.dust(p, 4, { speed: 4, size: 1.6 }); this.audio.play('swordfall', 1, rand(0.8, 1.2)); this.shake(0.25); this.areaHit(p, 3.6, { dmg: 62, poise: 6, noUlt: true }, new Set(), 9); return; }
+    const p = s.to.clone(); p.y += 0.1; if (!s.big) { this.vfx.fx('shock', p, { size: 4.5, life: 0.45, color: [1, 0.1, 0.08], power: 1.6, grow: [0.1, 1] }); this.vfx.fx('crack', p.clone().setY(p.y - 0.03), { size: 2.6, life: 3, color: [1, 0.1, 0.07], power: 2.6 }); this.vfx.burst(p, 22, [1, 0.6, 0.3], { speed: 9, up: 1.2, life: 0.8, size: 0.06, power: 6, heat: 1 }); this.vfx.dust(p, 4, { speed: 4, size: 1.6 }); this.vfx.rocks(p, 2, { speed: 6, size: 0.13 }); this.audio.play('swordfall', 1, rand(0.8, 1.2)); this.shake(0.25); this.areaHit(p, 3.6, { dmg: 62, poise: 6, noUlt: true }, new Set(), 9); return; }
     this.eclipse.strike(p, this); this.audio.play('boom', 1.3); this.shake(1.2); this.blow(new V3(0, -1, 0), 1); this.impactFrame(); this.hitstop(0.13); this.slow(0.35, 0.5); this.post.fx.radial = 0.1; this.post.wave(p, 0.11, 1.2, 2.2); this.areaHit(p, 15, { dmg: 2300, poise: 160, heavy: true, crit: true, noUlt: true }, new Set(), 12);
   }
 
