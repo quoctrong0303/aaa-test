@@ -70,7 +70,7 @@ export function dressRig(rig, H = hero) {
   if (H.cape || H.armed) rig.mesh.visible = false; // these bring their own swords along
   return out;
 }
-function skinned(rig, H, g, material, skeleton) { const mesh = new THREE.SkinnedMesh(g, combatMaterial(material, rig.u, H.idol ? 'idol' : H.glow, H.sway || H.cut)); mesh.name = 'hero-' + material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (H.sway || H.cut) mesh.customDepthMaterial = clothDepth(H.sway && rig.u, material.roughnessMap); rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); return mesh; }
+function skinned(rig, H, g, material, skeleton) { const mesh = new THREE.SkinnedMesh(g, combatMaterial(material, rig.u, H.idol ? 'idol' : H.glow, H.sway || H.cut, H === hero)); mesh.name = 'hero-' + material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (H.sway || H.cut) mesh.customDepthMaterial = clothDepth(H.sway && rig.u, material.roughnessMap); rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); return mesh; }
 
 // Loose cloth: it drifts by itself and trails behind the wearer. uSway.xyz is how far the hem lags in his own space, w sets him apart from his brothers.
 const swayGLSL = (s, u) => { Object.assign(s.uniforms, { uSway: u.uSway, uTime: shared.uTime }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway; varying float vSway; uniform vec4 uSway; uniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -80,12 +80,15 @@ const CUT = (tex) => `if(${tex}.r<.2) discard;`;
 const clothDepth = (u, cut) => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { if (u) swayGLSL(s, u); s.uniforms.tCut = { value: cut }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCut;').replace('#include <map_fragment>', '#ifdef USE_MAP\n ' + CUT('texture2D(tCut,vMapUv)') + '\n#endif'); }; m.customProgramCacheKey = () => (u ? 'sway' : 'cut') + '-depth'; return m; };
 
 // The generated PBR material plus the game's hit flash, dissolve and rim light.
-export function combatMaterial(src, u, glow, cut) {
+// What shows between his plates is painted almost black and reads as a hole in an empty shell. Give it the look of riveted mail that takes the light.
+const MAIL = ` float mail=1.-smoothstep(.006,.03,dot(diffuseColor.rgb,vec3(.3,.6,.1))); vec3 rn=abs(cross(dFdx(vRest),dFdy(vRest))), rw=fwidth(vRest); vec2 q=(rn.y>max(rn.x,rn.z)?vRest.xz:rn.x>rn.z?vRest.zy:vRest.xy)*vec2(62.,74.); float w=max(rw.x,max(rw.y,rw.z))*70.; if(mail>0.){ q.x+=.5*mod(floor(q.y),2.); vec2 f=fract(q)-.5; float d=length(f*vec2(1.,1.15)), far=smoothstep(.25,.9,w), ring=mix(smoothstep(.17,.1,abs(d-.33)),.42,far); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.10,.105,.125)*(.35+1.1*ring),mail); }`;
+export function combatMaterial(src, u, glow, cut, mail) {
   const idol = glow === true || glow === 'idol', m = src.clone(); m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, { uNoise: shared.uNoise, uTime: shared.uTime, uSee: u.uWindow ? shared.uSee : { value: 0 }, uKnight: shared.uPlayer }); if (u.uSway) swayGLSL(s, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (u.uSway ? 'varying float vSway; ' : '') + 'varying vec3 vRest; uniform vec3 uKnight; uniform float uSee,uVeil; uniform vec3 uFlashC,uEdge,uRim; uniform float uFlash,uDis,uGlowP,uTime; uniform sampler2D uNoise;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n ' + SEE_KNIGHT + VEIL + ' float disN=1.; if(uDis>0.){ disN=texture2D(uNoise,vec2(vRest.x+vRest.z*.7,vRest.y)*.9).r*.8+texture2D(uNoise,vRest.xy*3.).a*.2; if(disN<uDis) discard; }')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (cut ? '#ifdef USE_ROUGHNESSMAP\n ' + CUT('texelRoughness') + '\n#endif\n' : ''))
+      .replace('#include <map_fragment>', '#include <map_fragment>\n ' + SEE_KNIGHT + VEIL + (mail ? MAIL : '') + ' float disN=1.; if(uDis>0.){ disN=texture2D(uNoise,vec2(vRest.x+vRest.z*.7,vRest.y)*.9).r*.8+texture2D(uNoise,vRest.xy*3.).a*.2; if(disN<uDis) discard; }')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (cut ? '#ifdef USE_ROUGHNESSMAP\n ' + CUT('texelRoughness') + '\n#endif\n' : '') + (mail ? ' roughnessFactor=mix(roughnessFactor,.5,mail);\n' : ''))
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (mail ? ' metalnessFactor=mix(metalnessFactor,.35,mail);\n' : ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n ' + (idol ? 'totalEmissiveRadiance*=uGlowP*(.22+.06*sin(uTime*2.6+vRest.y*5.));' : glow ? 'totalEmissiveRadiance*=uGlowP*(.40+.07*sin(uTime*3.1+vRest.y*7.)+.05*sin(uTime*7.7+vRest.x*11.));' : '') + 'float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.)' + (u.uSway ? '*(1.-.9*smoothstep(0.,.25,vSway))' : '') + '; totalEmissiveRadiance+=diffuseColor.rgb*' + (idol ? 'vec3(.13,.11,.10)' : 'vec3(.09,.10,.13)') + '*(.6+.4*normal.y)+uRim*fr*.55+uFlashC*uFlash*(.07+fr*' + (glow && !idol ? '.7' : '1.3') + '); if(uDis>0.) totalEmissiveRadiance+=uEdge*9.*smoothstep(.07,0.,disN-uDis);');
-  }; m.customProgramCacheKey = () => (idol ? 'idol' : glow || 'hero') + (cut ? '-cut' : '') + src.name; return m;
+  }; m.customProgramCacheKey = () => (idol ? 'idol' : glow || 'hero') + (cut ? '-cut' : '') + (mail ? '-mail' : '') + src.name; return m;
 }
