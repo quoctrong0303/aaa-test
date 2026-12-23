@@ -23,7 +23,7 @@ export async function loadHero(id) {
 /** The last boss (eclipse_knight.py --who azrael); `classic` keeps the stand-in built from primitives. */
 export async function loadIdol(id) { if (id === 'classic') return null; const m = await loadModel(azrael); m.dims.grip = -0.3; return (idol = { cape: true, idol: true, ...m }); }
 /** The lantern-bearer (eclipse_knight.py --who sera). The game keeps her lantern; `classic` keeps the stand-in built from primitives. */
-export async function loadKeeper(id) { return id === 'classic' ? null : (keeper = await loadModel(sera)); }
+export async function loadKeeper(id) { return id === 'classic' ? null : (keeper = { cut: true, ...(await loadModel(sera)) }); }
 /** The common enemy, the thrall in the brass mask (--who thrall), who gets his sword from the game. `burnt` is the burnt soldier (eclipse_knight.py --who husk): he carries his own sword and has a lighter mesh for the distance. Ten walk at once, so they share one mesh and one set of textures. */
 export async function loadThrall(id) { return id === 'classic' ? null : (guard = id === 'burnt' ? { shared: true, armed: true, glow: 'burnt', ...(await loadModel(husk)) } : { shared: true, ...(await loadModel(thrall)) }); }
 /** The singer at range (--who cantor): brings his own bell staff, shares one mesh between the three of them, and his robe moves (`sway`). `classic` keeps the stand-in built from primitives. */
@@ -70,22 +70,22 @@ export function dressRig(rig, H = hero) {
   if (H.cape || H.armed) rig.mesh.visible = false; // these bring their own swords along
   return out;
 }
-function skinned(rig, H, g, material, skeleton) { const mesh = new THREE.SkinnedMesh(g, combatMaterial(material, rig.u, H.idol ? 'idol' : H.glow)); mesh.name = 'hero-' + material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (H.sway) mesh.customDepthMaterial = swayDepth(rig.u, material.roughnessMap); rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); return mesh; }
+function skinned(rig, H, g, material, skeleton) { const mesh = new THREE.SkinnedMesh(g, combatMaterial(material, rig.u, H.idol ? 'idol' : H.glow, H.sway || H.cut)); mesh.name = 'hero-' + material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (H.sway || H.cut) mesh.customDepthMaterial = clothDepth(H.sway && rig.u, material.roughnessMap); rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); return mesh; }
 
 // Loose cloth: it drifts by itself and trails behind the wearer. uSway.xyz is how far the hem lags in his own space, w sets him apart from his brothers.
 const swayGLSL = (s, u) => { Object.assign(s.uniforms, { uSway: u.uSway, uTime: shared.uTime }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway; varying float vSway; uniform vec4 uSway; uniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
   vSway=sway; { float w=sway*sway,t=uTime+uSway.w; vec3 q=position; transformed+=uSway.xyz*w; transformed.x+=w*(.030*sin(t*1.5+q.y*5.+q.z*6.)+.012*sin(t*3.3+q.y*11.+q.x*9.)); transformed.z+=w*(.034*sin(t*1.2+q.y*4.5+q.x*7.)+.012*sin(t*2.9-q.y*10.+q.x*5.)); }`); };
 // Torn hems, fringes and the gaps between strands of hair are cut out of the cloth: the painter leaves no occlusion there (red channel, never below .35 on cloth).
 const CUT = (tex) => `if(${tex}.r<.2) discard;`;
-const swayDepth = (u, cut) => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { swayGLSL(s, u); s.uniforms.tCut = { value: cut }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCut;').replace('#include <map_fragment>', '#ifdef USE_MAP\n ' + CUT('texture2D(tCut,vMapUv)') + '\n#endif'); }; m.customProgramCacheKey = () => 'sway-depth'; return m; };
+const clothDepth = (u, cut) => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { if (u) swayGLSL(s, u); s.uniforms.tCut = { value: cut }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCut;').replace('#include <map_fragment>', '#ifdef USE_MAP\n ' + CUT('texture2D(tCut,vMapUv)') + '\n#endif'); }; m.customProgramCacheKey = () => (u ? 'sway' : 'cut') + '-depth'; return m; };
 
 // The generated PBR material plus the game's hit flash, dissolve and rim light.
-export function combatMaterial(src, u, glow) {
+export function combatMaterial(src, u, glow, cut) {
   const idol = glow === true || glow === 'idol', m = src.clone(); m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, { uNoise: shared.uNoise, uTime: shared.uTime, uSee: u.uWindow ? shared.uSee : { value: 0 }, uKnight: shared.uPlayer }); if (u.uSway) swayGLSL(s, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (u.uSway ? 'varying float vSway; ' : '') + 'varying vec3 vRest; uniform vec3 uKnight; uniform float uSee,uVeil; uniform vec3 uFlashC,uEdge,uRim; uniform float uFlash,uDis,uGlowP,uTime; uniform sampler2D uNoise;')
       .replace('#include <map_fragment>', '#include <map_fragment>\n ' + SEE_KNIGHT + VEIL + ' float disN=1.; if(uDis>0.){ disN=texture2D(uNoise,vec2(vRest.x+vRest.z*.7,vRest.y)*.9).r*.8+texture2D(uNoise,vRest.xy*3.).a*.2; if(disN<uDis) discard; }')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (u.uSway ? '#ifdef USE_ROUGHNESSMAP\n ' + CUT('texelRoughness') + '\n#endif\n' : ''))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (cut ? '#ifdef USE_ROUGHNESSMAP\n ' + CUT('texelRoughness') + '\n#endif\n' : ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n ' + (idol ? 'totalEmissiveRadiance*=uGlowP*(.22+.06*sin(uTime*2.6+vRest.y*5.));' : glow ? 'totalEmissiveRadiance*=uGlowP*(.40+.07*sin(uTime*3.1+vRest.y*7.)+.05*sin(uTime*7.7+vRest.x*11.));' : '') + 'float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.)' + (u.uSway ? '*(1.-.9*smoothstep(0.,.25,vSway))' : '') + '; totalEmissiveRadiance+=diffuseColor.rgb*' + (idol ? 'vec3(.13,.11,.10)' : 'vec3(.09,.10,.13)') + '*(.6+.4*normal.y)+uRim*fr*.55+uFlashC*uFlash*(.07+fr*' + (glow && !idol ? '.7' : '1.3') + '); if(uDis>0.) totalEmissiveRadiance+=uEdge*9.*smoothstep(.07,0.,disN-uDis);');
-  }; m.customProgramCacheKey = () => (idol ? 'idol' : glow || 'hero') + src.name; return m;
+  }; m.customProgramCacheKey = () => (idol ? 'idol' : glow || 'hero') + (cut ? '-cut' : '') + src.name; return m;
 }

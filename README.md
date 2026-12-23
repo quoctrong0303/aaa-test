@@ -65,6 +65,8 @@ Sera is built with `--who sera` (`sera_dress.py`); copy the result to `src/asset
 
 The cantor is built with `--who cantor` (`cantor_robes.py`); copy the result to `src/assets/cantor.glb`. He brings his own bell staff, his sleeves hang from bones the game turns towards the ground, the broken end of his halo hovers on a bone of its own (`hair1`), and the file also holds `cantor-far`, a light mesh used from 17 m on (8 m on low quality). `?cantor=classic` shows the one built from primitives.
 
+Loose cloth on Sera and the cantor is not sculpted. `drape.py` lays each garment out as a flat pattern, cuts it a little larger than the body, lets it fall over what lies underneath in Blender's cloth solver, and keeps every second or third thread for the game mesh; the fine threads go into the normal map. The painter leaves the red channel of the ORM map at 0 where cloth is torn away or hair parts, and `hero.js` cuts those texels out of the picture and the shadow (`sway` or `cut` on the model). Results of the solver are cached in `__pycache__`.
+
 The common enemy has two bodies. The default is the thrall in the brass mask (`--who thrall`, `src/assets/thrall.glb`). `?thrall=burnt` shows the burnt soldier in a kettle hat, built with `--who husk` (`husk_body.py`); copy the result to `src/assets/husk.glb`. That file also holds `husk-far`, a light mesh used from 15 m on (7 m on low quality). `?thrall=classic` shows the one built from primitives.
 
 Captured motion is optional. Save Mixamo clips as FBX, named after the move they replace (`light1.fbx`, `execute.fbx`, `run.fbx`, `idle.fbx`...), then run:

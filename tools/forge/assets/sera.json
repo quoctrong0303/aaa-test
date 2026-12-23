@@ -35,6 +35,7 @@
     ],
     "sources": [
       "tools/character/blender/sera_dress.py",
+      "tools/character/blender/drape.py",
       "tools/character/blender/eclipse_paint.py",
       "tools/character/blender/eclipse_armor.py"
     ]

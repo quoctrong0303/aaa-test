@@ -12,7 +12,7 @@ import eclipse_armor as A
 import outfit
 import rigging
 from eclipse_armor import CLOTH, CRIMSON, GLOW, HORN, LEATHER, LINEN, PORCELAIN, SKIN, STEEL, _mix, both, fewer, fold, plate, rod, tag
-from eclipse_paint import MORE
+from eclipse_paint import MORE, rubbed, strands
 from meshkit import ellipse, spline
 from sdf import F, box, capsule, chain, ellipsoid, gradient, length, project, smax, smin, smoothstep as ss, v, vnoise
 from sera_dress import cone
@@ -127,12 +127,8 @@ def own(p, n, kind, edge, orn, ao, mid, big, fine, dirt, alb, ro, me, h, em):
         st = ss(0.0010, 0.0004, np.abs(e - 0.0160)) * (np.sin((p[m, 2] + p[m, 1]) * 900) > -0.2)
         alb[m] = alb[m] * (1 + b * (0.75 + 0.5 * mid[m]) - 0.55 * st)[:, None]
         h[m] += 0.0010 * b - 0.0006 * st
-    ridge, pat, cut = MORE['ridge'], MORE['pat'], MORE['cut']
-    m = np.nonzero(MORE['fine'])[0]                                  # woven wool: rubbed pale along the crests, dark and dusty in the folds
-    if len(m):
-        k = ridge[m]
-        alb[m] *= (1 + 0.14 * np.maximum(k, 0) * (1 + 0.8 * mid[m]) + 0.36 * np.minimum(k, 0))[:, None]
-        ro[m] = np.minimum(ro[m], 0.90 - 0.10 * np.maximum(k, 0) + 0.05 * mid[m])
+    pat, cut = MORE['pat'], MORE['cut']
+    rubbed(mid, alb, ro)
     m = np.nonzero((kind == CRIMSON) & (np.abs(orn - 0.05) < 0.02))[0]    # ribbons: frayed along both edges and at the end
     if len(m):
         q, x, t = p[m], np.abs(pat[m, 0]), pat[m, 1]
@@ -140,22 +136,7 @@ def own(p, n, kind, edge, orn, ao, mid, big, fine, dirt, alb, ro, me, h, em):
         end = 1 - t - 0.05 * np.abs(vnoise(q * np.array([260, 260, 12], F), 33)) - 0.03 * np.abs(vnoise(q * 45, 34))
         cut[m] = (e < 0) | (end < 0)
         alb[m] *= (1 + 0.35 * ss(0.22, 0.02, np.minimum(e, end * 6)) - 0.30 * ss(0.75, 0.0, x) * ss(0.2, -0.3, big[m]))[:, None]
-    m = np.nonzero(kind == HORN)[0]                                  # hair: every lock is many strands, which part towards the tip
-    if len(m):
-        x, t, o = pat[m, 0], pat[m, 1], orn[m]
-        layer = np.minimum(np.floor(o / 0.25 + 1e-3), 2)
-        salt = o * 977.0
-        n_ = np.array([8.0, 6.0, 4.0], F)[layer.astype(int)]
-        a = x * n_ + 0.8 * np.sin(t * 6 + salt) * t + 0.35 * np.sin(t * 17 + salt * 1.7 + x * 3)
-        k = np.floor(a)
-        hx = lambda z: np.mod(np.sin(k * 12.9898 + salt * 78.233 + z) * 43758.5453, 1).astype(F)
-        c = np.abs(a - k - 0.5) * 2
-        far_ = np.array([0.74, 0.62, 0.50], F)[layer.astype(int)] + 0.36 * hx(1.0)
-        thick = np.interp(layer, [0, 1, 2], [1.35, 1.12, 1.0]) * ss(far_, far_ - 0.42, t) * ss(-0.01, 0.05, t + 0.05 * hx(3.0))
-        cut[m] = (c > thick) | ((np.abs(x) > 0.86) & (hx(5.0) < 0.5))
-        tone = (0.62 + 0.75 * hx(2.0)) * np.interp(layer, [0, 1, 2], [0.52, 0.95, 1.25]) * (0.72 + 0.42 * (1 - c ** 2)) * (0.80 + 0.35 * t)
-        alb[m] = (np.array(LOOK['horn'], F) * tone[:, None]) * (1 + 0.12 * (hx(7.0) - 0.5)[:, None] * np.array([1, 0, -1], F)) * (1 - 0.35 * dirt[m])[:, None]
-        ro[m], me[m], h[m] = 0.50 + 0.12 * hx(4.0), 0.0, 0.0012 * np.sqrt(np.maximum(1 - c ** 2, 0))
+    strands(np.nonzero(kind == HORN)[0], orn, dirt, LOOK['horn'], alb, ro, me, h)
     m = np.nonzero((kind == LEATHER) & (length(p - BOOK) < 0.12))[0]   # book: a double frame and a sun pressed into the lid
     if len(m):
         q = book_loc(p[m])
@@ -237,33 +218,6 @@ def hood_shape(P):
     return f, m, low
 
 
-def hood_grid(P, n, m):
-    """Threads from the crown to the shoulders, columns from one edge of the opening round the back to the other. Seen from inside the head."""
-    f, edge, low = hood_shape(P)
-    c, r = v(0, 0.0, EYE - 0.035), np.arange(0.03, 0.42, 0.003)
-
-    def cast(a, e):                                                 # from inside the head outwards, to where the cloth is
-        d = np.stack([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)], -1)
-        k = f((c + d[..., None, :] * r[:, None]).reshape(-1, 3).astype(F)).reshape(*a.shape, len(r))
-        i = np.maximum(np.argmax(np.concatenate([k[..., :-1], np.ones_like(k[..., :1])], -1) > 0, -1), 1)[..., None]
-        x, y = np.take_along_axis(k, i - 1, -1), np.take_along_axis(k, i, -1)
-        return c + d * (r[i] - 0.003 * np.clip(y / np.maximum(y - x, 1e-6), 0, 1))
-    el = np.radians(np.linspace(89.4, -64, 90))
-    scan = np.linspace(0.004, 1.9, 220)
-    A_, E_ = np.meshgrid(scan, el)
-    open_ = edge(cast(A_, E_).reshape(-1, 3).astype(F)).reshape(A_.shape) > 0
-    a0 = np.where(open_.any(1), scan[len(scan) - 1 - np.argmax(open_[:, ::-1], 1)], 0.004)
-    for _ in range(3):
-        a0 = np.concatenate([a0[:1], 0.25 * a0[:-2] + 0.5 * a0[1:-1] + 0.25 * a0[2:], a0[-1:]])
-    u = np.linspace(0, 1, n)[:, None]
-    Q = cast(a0 + u * (2 * np.pi - 2 * a0), np.broadcast_to(el, (n, len(el))))
-    ends = [max(np.argmax(np.append(low(q.astype(F)) > 0.004, True)), 30) + 1 for q in Q]
-    ends = np.convolve(np.pad(np.array(ends, float), 4, mode='edge'), np.ones(9) / 9, 'valid')               # an even hem
-    k = np.arange(len(el))
-    Q = [np.stack([np.interp(np.linspace(0, e - 1, 90), k, q[:, i]) for i in range(3)], 1) for q, e in zip(Q, ends)]
-    return D.resample(Q, m)
-
-
 resample_path = lambda q, n: D.resample([q], n)[0]
 
 
@@ -276,7 +230,7 @@ def hood(P):
     G = C['hood'].copy()
     k = int(np.argmax(length(S['hood'][0] - S['hood'][-1]) > 0.010))                                  # above the arch the two edges are one seam
     G[[0, -1], :k + 1] = (G[:1, :k + 1] + G[-1:, :k + 1]) / 2
-    out = tag([D.sew(G, S['hood'], 58, 24, inside, wt)], CRIMSON, lambda p: hood_lip(p), 0.30, 'hood')
+    out = tag([D.sew(G, S['hood'], 58, D.rows_with(k, 24, G.shape[1]), inside, wt)], CRIMSON, lambda p: hood_lip(p), 0.30, 'hood')
     out[0].flat, out[0].cutout = None, False
     # its two ends run down to the brooch, flat on the mantle
     M = C['top'].reshape(-1, 3)
@@ -396,7 +350,7 @@ def hung(P, only=None):
         S['robe'] = D.ring(a, D.envelope(lambda p: cone(p, *ROBE), a, z), z)
         a, z = np.linspace(-np.pi + 0.02, np.pi - 0.02, 145), np.linspace(1.105, 0.050, 52)
         S['under'] = D.ring(a, D.envelope(lambda p: cone(p, *UNDER), a, z), z)
-        S['sleeve'], S['hood'] = sleeve_grid(P, 96, 40), hood_grid(P, 89, 61)
+        S['sleeve'], S['hood'] = sleeve_grid(P, 96, 40), D.cowl(hood_shape(P), v(0, 0.0, EYE - 0.035), 89, 61)
         z = np.linspace(1.330, 0.505, 80)
         c, h = STOLE(z)
         y = np.arange(-0.30, 0.0, 0.002)

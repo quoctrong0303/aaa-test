@@ -83,7 +83,35 @@ def wound(p):
     return np.where(p[:, 0] > 5, vein, g).astype(F)
 
 
-MORE = {}                                                         # per texel, for LOOK['own']: pat (place on the pattern), ridge (-1 deep in a fold .. 1 on its crest), cut (True: no cloth here)
+MORE = {}                                                         # per texel, for LOOK['own']: pat (place on the pattern), band (part of a drape.strip), ridge (-1 deep in a fold .. 1 on its crest), cut (True: no cloth here)
+
+
+def rubbed(mid, alb, ro):
+    """Woven wool: rubbed pale along the crests of its folds, dark and dusty inside them."""
+    m = np.nonzero(MORE['fine'])[0]
+    k = MORE['ridge'][m]
+    alb[m] *= (1 + 0.14 * np.maximum(k, 0) * (1 + 0.8 * mid[m]) + 0.36 * np.minimum(k, 0))[:, None]
+    ro[m] = np.minimum(ro[m], 0.90 - 0.10 * np.maximum(k, 0) + 0.05 * mid[m])
+
+
+def strands(m, orn, dirt, colour, alb, ro, me, h):
+    """Locks of hair (drape.strip) at the texels m: every lock is many strands, which part towards the tip. orn: 0.25 x layer (0 broad and dark .. 2 fine) + a number of its own below 0.2."""
+    if not len(m):
+        return
+    x, t, o = MORE['pat'][m, 0], MORE['pat'][m, 1], orn[m]
+    layer = np.minimum(np.floor(o / 0.25 + 1e-3), 2)
+    pick = lambda *q: np.array(q, F)[layer.astype(int)]
+    salt = o * 977.0
+    a = x * pick(8, 6, 4) + 0.8 * np.sin(t * 6 + salt) * t + 0.35 * np.sin(t * 17 + salt * 1.7 + x * 3)
+    k = np.floor(a)
+    chance = lambda z: np.mod(np.sin(k * 12.9898 + salt * 78.233 + z) * 43758.5453, 1).astype(F)
+    c = np.abs(a - k - 0.5) * 2                                     # 0 in the middle of a strand, 1 between two
+    end = pick(0.74, 0.62, 0.50) + 0.36 * chance(1.0)
+    thick = pick(1.35, 1.12, 1.0) * ss(end, end - 0.42, t) * ss(-0.01, 0.05, t + 0.05 * chance(3.0))
+    MORE['cut'][m] = (c > thick) | ((np.abs(x) > 0.86) & (chance(5.0) < 0.5))
+    tone = (0.62 + 0.75 * chance(2.0)) * pick(0.52, 0.95, 1.25) * (0.72 + 0.42 * (1 - c ** 2)) * (0.80 + 0.35 * t)
+    alb[m] = (np.array(colour, F) * tone[:, None]) * (1 + 0.12 * (chance(7.0) - 0.5)[:, None] * np.array([1, 0, -1], F)) * (1 - 0.35 * dirt[m])[:, None]
+    ro[m], me[m], h[m] = 0.50 + 0.12 * chance(4.0), 0.0, 0.0012 * np.sqrt(np.maximum(1 - c ** 2, 0))
 
 
 def bilinear(G, pat, closed):
@@ -379,7 +407,7 @@ def maps(uv, tri, parts, off, n, occ=None):
     if occ is not None:                                             # occlusion baked from the finished figure: one part shades another
         ao = np.minimum(ao, 0.12 + 0.88 * occ.ravel()[T])
     tilt = np.zeros((len(p), 2), F)
-    MORE.update(pat=np.zeros((len(p), 2), F), ridge=np.zeros(len(p), F), cut=np.zeros(len(p), bool), fine=np.zeros(len(p), bool))
+    MORE.update(pat=np.zeros((len(p), 2), F), ridge=np.zeros(len(p), F), cut=np.zeros(len(p), bool), fine=np.zeros(len(p), bool), band=np.zeros(len(p), bool))
     for i, q in enumerate(parts):
         if hasattr(q, 'pat'):
             s = np.flatnonzero(who == i)
@@ -388,7 +416,7 @@ def maps(uv, tri, parts, off, n, occ=None):
                 ts, nn[s], MORE['ridge'][s], MORE['pat'][s] = cloth_detail(q, t, B[s], uv[K[s]])
                 tilt[s], MORE['fine'][s] = ts[:, :2] / ts[:, 2:], True
             else:
-                MORE['pat'][s] = np.einsum('ij,ijk->ik', B[s], q.pat[t])
+                MORE['pat'][s], MORE['band'][s] = np.einsum('ij,ijk->ik', B[s], q.pat[t]), True
         if hasattr(q, 'edge'):                                      # blades carry their own edge distance per vertex
             s = who == i
             E = np.zeros(len(P), F)

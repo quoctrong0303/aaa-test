@@ -5,10 +5,12 @@ to the last waltz. Built with the plate and cloth helpers of eclipse_armor.py. U
 """
 import numpy as np
 
+import drape as D
 import outfit
 import rigging
 from eclipse_armor import CLOTH, CRIMSON, HORN, LEATHER, PORCELAIN, STEEL, _mix, both, fewer, fold, plate, rod, tag
-from meshkit import ellipse, spline, tube
+from eclipse_paint import MORE, rubbed, strands
+from meshkit import ellipse, sculpt, spline, tris_of, tube
 from sdf import F, box, capsule, chain, ellipsoid, gradient, length, project, smax, smin, smoothstep as ss, v, vnoise
 
 SPEC = {
@@ -27,10 +29,18 @@ def curl(x, z, r, turns, a0, s=1):
 
 
 INK, GILT = (0.030, 0.026, 0.024), (0.62, 0.40, 0.13)
+
+
+def own(p, n, kind, edge, orn, ao, mid, big, fine, dirt, alb, ro, me, h, em):
+    rubbed(mid, alb, ro)
+    strands(np.nonzero(MORE['band'] & (kind == HORN))[0], orn, dirt, LOOK['horn'], alb, ro, me, h)
+
+
+BAKE = True                                                       # shade the figure by itself (eclipse_knight.occlusion)
 LOOK = {
     'plate': (0.27, 0.180, 0.085), 'worn': (0.56, 0.42, 0.23), 'dirt': (0.050, 0.030, 0.014), 'rough': 0.42, 'grime': 0.8, 'scratch': 0.1, 'cloud': 0.5, 'rust': 0.0,
     'cloth': (0.0250, 0.0330, 0.0530), 'crimson': (0.250, 0.128, 0.120), 'horn': (0.032, 0.0125, 0.0070), 'horn_ring': 0.0, 'leather': (0.080, 0.040, 0.025), 'trim': None, 'hem': (0.46, 0.31, 0.12),
-    'thread': 0.45, 'grain': 0.65, 'form': 0.90, 'ink': 0.70, 'weave': 0.6, 'band': (0.0070, 0.0270), 'cord': (0.0065, 0.0165), 'hemline': (0.355, 0.255), 'mud': (0.020, 0.012, 0.007), 'mudline': (0.68, 0.33), 'mudk': 0.85, 'wounds': (),
+    'own': own, 'thread': 0.45, 'grain': 0.65, 'form': 0.40, 'ink': 0.70, 'weave': 0.6, 'band': (0.0070, 0.0270), 'cord': (0.0065, 0.0165), 'hemline': (0.355, 0.255), 'mud': (0.020, 0.012, 0.007), 'mudline': (0.68, 0.33), 'mudk': 0.85, 'wounds': (),
     # on the mask, seen from the front: (points, half width, colour, metalness)
     'strokes': ((((0.028, 1.762), (0.022, 1.744), (0.016, 1.727), (-0.004, 1.714), (-0.020, 1.698)), 0.0009, INK, 0.0), (((-0.018, 1.666), (-0.024, 1.654), (-0.044, 1.647), (-0.048, 1.627), (-0.054, 1.612), (-0.057, 1.590)), 0.0009, INK, 0.0),
                 (((-0.044, 1.647), (-0.058, 1.643)), 0.0006, INK, 0.0), (((0.016, 1.727), (0.007, 1.733)), 0.0006, INK, 0.0),
@@ -42,27 +52,38 @@ at = lambda z, zs, vs: np.interp(z, zs, vs).astype(F)
 
 
 # ------------------------------------------------------------------------------- head
-def hood(P):
+def hood_shape(P):
+    """Its smooth surface, the edge that frames the face (> 0 where there is no cloth) and its hem (> 0 below it)."""
     L = lambda p: fold(P.head_local(p))
-    wt = lambda p: _mix(p, 'head', 'chest', 0.85 * ss(-0.100, -0.175, P.head_local(p)[:, 2]))
 
     def f(p):
         q = L(p)
-        x, y, z = q.T
         d = ellipsoid(q, (0, -0.020, 0.030), (0.118, 0.138, 0.131))
         d = smin(d, ellipsoid(q, (0, -0.030, -0.085), (0.158, 0.132, 0.105)), 0.110)
         d = smin(d, ellipsoid(q, (0, -0.120, 0.030), (0.080, 0.078, 0.100)), 0.050)                  # the point of the hood sags behind
-        d = smin(d, capsule(q, (0, -0.030, -0.13), (0, -0.030, -0.19), 0.105, 0.100), 0.03)
-        seam = 0.0025 * np.exp(-(x / 0.004) ** 2) * (y < 0.05)
-        sag = 0.0030 * np.sin((z + 0.9 * np.abs(y + 0.08)) * 70 + 3.0 * vnoise(p * 9, 4)) * ss(0.02, -0.08, y) + 0.0045 * np.sin(np.arctan2(x, y) * 13 + z * 22) * ss(0.02, -0.10, z)
-        return d - seam - sag
+        return smin(d, capsule(q, (0, -0.030, -0.13), (0, -0.030, -0.19), 0.105, 0.100), 0.03)
 
     def m(p):
         x, y, z = L(p).T
         arch = (1 - np.hypot(x / np.where(z > -0.02, 0.092, at(z, [-0.20, -0.114, -0.02], [0.066, 0.096, 0.092])), np.maximum(z + 0.02, 0) / 0.108)) * 0.09
         lip = y - at(z, [-0.19, -0.114, -0.004, 0.090, 0.13], [-0.030, 0.006, 0.062, 0.104, 0.20])       # seen from the side the opening leans back to the jaw
-        return np.maximum(np.maximum(np.where(y > -0.03, arch, -1), lip), -0.186 - z)
-    out = plate(P, f, m, (-0.20, -0.16, 1.49), (0.20, 0.26, 1.88), 4200, 0.0062, kind=CLOTH, w=wt, thick=0.010, orn=0.18, hem=0.030, name='hood')
+        return np.maximum(np.where(y > -0.03, arch, -1), lip)
+    return f, m, lambda p: -0.172 + 0.034 * ss(-0.10, -0.03, L(p)[:, 1]) - L(p)[:, 2]       # shorter in front, where it meets the shoulders
+
+
+def hood(P):
+    L = lambda p: fold(P.head_local(p))
+    wt = lambda r, p: _mix(p, 'head', 'chest', 0.85 * ss(-0.100, -0.175, P.head_local(p)[:, 2]))
+    S, C = hung(P)
+    G = C['hood'].copy()
+    k = int(np.argmax(length(S['hood'][0] - S['hood'][-1]) > 0.010))                                  # above the arch the two edges are one seam
+    G[[0, -1], :k + 1] = (G[:1, :k + 1] + G[-1:, :k + 1]) / 2
+    q = D.sew(G, S['hood'], 58, D.rows_with(k, 24, G.shape[1]), lambda p: np.full(len(p), -0.05, F), wt)
+    out = tag([q], CLOTH, hood_shape(P)[1], 0.18, 'hood')
+    q.flat, q.cutout = None, False
+    rim = np.concatenate([G[0, :k:-1], (G[:1, k] + G[-1:, k]) / 2, G[-1, k + 1:]])                     # its edge, turned over
+    rim = D.resample([rim[np.concatenate([[True], length(np.diff(rim, axis=0)) > 1e-3])]], 60)[0]
+    out += rod(rim.astype(F), ellipse(0.0050, 0.0042, 6), (0, 1, 0), np.ones((60, 1)), CLOTH, lambda p: wt(p, p), 'hood')
     # what the hood hides: her hair, and darkness behind the mask
     out += plate(P, lambda p: P.hair_hull(p) - 0.004, lambda p: np.maximum(-0.13 - L(p)[:, 2], L(p)[:, 1] - 0.020), (-0.13, -0.12, 1.53), (0.13, 0.15, 1.84), 900, 0.0075, kind=HORN, w=lambda p: rigging.rigid(len(p), 'head'), name='hair')
     return out
@@ -98,7 +119,7 @@ def mask(P):
 
     def m(p):
         x, y, z = L(p).T
-        rim = (np.hypot(x / 0.0860, (z + 0.012) / np.where(z > -0.012, 0.114, 0.132)) - 1) * 0.08
+        rim = (np.hypot(x / 0.0905, (z + 0.012) / np.where(z > -0.012, 0.114, 0.152)) - 1) * 0.08       # clear of cheeks and chin, where it would graze the shell and fray
         return np.maximum(np.maximum(rim, 0.012 - y), eye(p))
     out = plate(P, shell, m, (-0.12, -0.14, 1.52), (0.12, 0.02, 1.83), 8000, 0.0024, kind=PORCELAIN, w=bone, thick=0.004, hem=0.005, name='mask')
     dark = lambda p: P.head(p, ears=False) + 0.006
@@ -107,14 +128,23 @@ def mask(P):
 
 
 def hair(P):
-    out = []
+    out, rng = [], np.random.default_rng(7)
     w = lambda p: _mix(p, 'head', 'chest', ss(1.56, 1.42, p[:, 2]))
     for s in (1, -1):
         for i, (dx, dy, dz, r) in enumerate(((0, 0, 0, 0.0180), (0.017, 0.006, 0.050, 0.0150), (-0.016, 0.004, 0.030, 0.0155), (0.007, -0.007, 0.020, 0.0135), (-0.008, -0.006, 0.065, 0.0140), (0.024, 0.010, 0.085, 0.0110), (0.012, -0.012, 0.075, 0.0100), (-0.020, -0.004, 0.090, 0.0095), (0.030, 0.002, 0.045, 0.0095))):
             wave = lambda t: 0.0125 * np.sin(t * 9 + i * 2.1)
-            path = spline(np.array([(s * (0.082 + dx * 0.2), -0.010, 1.655), (s * (0.088 + dx * 0.6), -0.046 + dy, 1.580), (s * (0.090 + dx + wave(0.3)), -0.100 + dy, 1.480), (s * (0.104 + dx * 1.1 + wave(0.55)), -0.142 + dy, 1.405), (s * (0.101 + dx * 1.2 + wave(0.8)), -0.163 + dy, 1.340 + dz * 0.5), (s * (0.112 + dx * 0.8 + wave(1.0)), -0.168 + dy, 1.285 + dz)], F), 22)
-            k = np.interp(np.linspace(0, 1, 22), [0, 0.2, 0.6, 0.85, 1], [0.7, 1, 0.95, 0.5, 0.03])
-            out += rod(path, ellipse(r * 0.80, r * 0.62, 7), (0, -1, 0.2), k[:, None], HORN, w, 'hair')
+            path = spline(np.array([(s * (0.078 + dx * 0.1), 0.006, 1.722), (s * (0.082 + dx * 0.2), -0.010, 1.655), (s * (0.088 + dx * 0.6), -0.046 + dy, 1.580), (s * (0.090 + dx + wave(0.3)), -0.100 + dy, 1.480), (s * (0.104 + dx * 1.1 + wave(0.55)), -0.142 + dy, 1.405), (s * (0.101 + dx * 1.2 + wave(0.8)), -0.163 + dy, 1.340 + dz * 0.3), (s * (0.112 + dx * 0.8 + wave(1.0)), -0.168 + dy, 1.265 + dz * 0.4)], F), 22)
+            t = np.linspace(0, 1, 22)
+            for layer, count, broad in ((0, 1, 3.0), (1, 2, 1.7), (2, 3, 0.85)):                           # a broad dark lock, and narrower ones over it
+                for _ in range(count):
+                    q = np.array(path, float)
+                    q[:, 0] += s * r * (rng.uniform(-0.8, 0.8) * (layer > 0) + 0.35 * np.sin(t * rng.uniform(6, 10) + rng.uniform(0, 6)) * t)
+                    q[:, 1] -= r * (0.25 + 0.35 * layer) + r * 0.3 * np.cos(t * 8 + rng.uniform(0, 6)) * t
+                    out_ = np.array([0.45 * s + rng.uniform(-0.5, 0.5), -1.0, 0.0])
+                    k = np.interp(t, [0, 0.12, 0.7, 1], [0.75, 1, 1, 0.7])
+                    b = D.strip(q[::2], np.cross(np.gradient(q[::2], axis=0), out_) * -1, (r * broad * k)[::2], 0.18)
+                    b.w = w(b.p)
+                    out += tag([b], HORN, None, 0.25 * layer + rng.uniform(0, 0.2), 'hair')
     return out
 
 
@@ -129,7 +159,7 @@ def torso(P):
         return np.maximum(np.maximum(u - 0.455, p[:, 2] - 1.500), np.where(q[:, 0] < 0.22, 1.040 - p[:, 2], -1))
     out = plate(P, f, m, (-0.56, -0.19, 0.99), (0.56, 0.19, 1.53), 6400, 0.0072, kind=CLOTH, thick=0.005, name='coat')
     collar = lambda p: capsule(p, (0, 0.006, 1.46), (0, 0.000, 1.60), 0.066, 0.060) - 0.004 * ss(1.54, 1.60, p[:, 2])
-    out += plate(P, collar, lambda p: np.maximum(np.maximum(p[:, 2] - 1.565 - 0.10 * p[:, 1], 1.455 - p[:, 2]), 0.004 + 0.30 * np.maximum(p[:, 2] - 1.50, 0) - np.abs(p[:, 0]) - 9 * (p[:, 1] > 0)), (-0.10, -0.10, 1.44), (0.10, 0.11, 1.60), 900, 0.0052, kind=CLOTH,
+    out += plate(P, collar, lambda p: np.maximum(np.maximum(p[:, 2] - 1.541 - 0.22 * p[:, 1], 1.455 - p[:, 2]), 0.004 + 0.55 * np.maximum(p[:, 2] - 1.50, 0) - np.abs(p[:, 0]) - 9 * (p[:, 1] > 0)), (-0.10, -0.10, 1.44), (0.10, 0.11, 1.60), 900, 0.0052, kind=CLOTH,
                  w=lambda p: _mix(p, 'chest', 'neck', 0.6 * ss(1.48, 1.56, p[:, 2])), thick=0.006, orn=0.5, name='coat')
     d, o, S = P.arm_dir, P.hand_out, P.S                                                                # turned-back cuffs, notched behind
 
@@ -157,32 +187,75 @@ def cone(p, zs, rx, ry, cy):
 CAPE = ([1.19, 1.271, 1.376, 1.431, 1.486, 1.53], [0.352, 0.332, 0.262, 0.215, 0.137, 0.092], [0.196, 0.188, 0.152, 0.128, 0.105, 0.085], [0.058, 0.056, 0.046, 0.042, 0.030, 0.020])
 
 
-def capelet(P):
-    th = lambda p: np.arctan2(p[:, 0], -(p[:, 1] - 0.03))
+_hung = {}
+CAPE0 = lambda z: 0.012 + 0.315 * np.maximum(1.442 - z, 0)          # half the gap in front, by height
+COAT0 = lambda z: at(z, [0.33, 0.70, 1.02], [0.127, 0.055, 0.004])
 
-    def f(p):
-        a = th(p)
-        g = ss(1.46, 1.24, p[:, 2])
-        d = smin(cone(p, *CAPE), P.arm(p) - 0.029, 0.07)
-        d = smin(d, P.torso(p) - 0.026, 0.02)
-        return d - g * (0.0110 * np.sin(a * 11 + 0.8 * np.sin(p[:, 2] * 9)) + 0.0035 * np.sin(a * 25 + 1.3))
+
+def hung(P):
+    """Capelet, coat tails and ball gown: the surfaces they start on, and how they have fallen (drape.py)."""
+    if id(P) in _hung:
+        return _hung[id(P)]
+    S, C = {}, {}
+    u = np.linspace(0, 1, 193)[:, None]
+    z = np.linspace(1.535, 1.10, 80)
+    a0 = np.arctan2(CAPE0(z), at(z, CAPE[0], CAPE[2]) - at(z, CAPE[0], CAPE[3]) + 0.02) - 0.03
+    a0 = np.maximum(a0, 0.01)
+    A = a0 + u[::1] * (2 * np.pi - 2 * a0)
+    r = D.envelope(lambda p: smin(smin(cone(p, *CAPE), P.arm(p) - 0.029, 0.07), P.torso(p) - 0.026, 0.02) - 0.004, A, z)
+    Q = D.ring(A, r, z)
+    ends = np.array([min(np.argmax(np.append(cape_hem(q.astype(F)) > 0.014, True)) + 1, len(q)) for q in Q])
+    S['capelet'] = D.resample([q[:e] for q, e in zip(Q, ends)], 37)
+    z = np.linspace(1.088, 0.325, 52)
+    a0 = np.maximum(np.arctan2(COAT0(z), at(z, SKIRT[0], SKIRT[2]) - at(z, SKIRT[0], SKIRT[3]) + 0.02) - 0.03, 0.01)
+    A = a0 + u * (2 * np.pi - 2 * a0)
+    S['skirt'] = D.ring(A, D.envelope(lambda p: cone(p, *SKIRT) - 0.004, A, z), z)
+    z, A = np.linspace(1.032, 0.180, 56), np.linspace(-np.pi + 0.01, np.pi - 0.01, 225)
+    S['gown'] = D.ring(A, D.envelope(lambda p: cone(p, *GOWN), A, z), z)
+    tri = lambda q: (q[0], tris_of(q[1]))
+    form = tri(sculpt(lambda p: np.maximum(cone(p, *GOWN) + 0.010, p[:, 2] - 1.03), (-0.40, -0.26, 0.10), (0.40, 0.40, 1.06), 0.018))
+    coat = tri(sculpt(lambda p: smin(P.torso(p) - 0.016, P.arm(p) - 0.031, 0.035), (-0.70, -0.24, 0.90), (0.70, 0.24, 1.60), 0.014))
+    down = lambda k, zs, vs: np.interp(-S[k][..., 2].mean(0), -np.array(zs, float), vs)
+    R = D.ripple(S['gown'], [(down('gown', [1.0, 0.8, 0.5, 0.2], [0.0015, 0.0055, 0.0095, 0.0120]), 26)], seed=3)
+    C['gown'] = D.fall(R, R, ss(0.93, 1.00, R[..., 2]), [form], frames=45, bend=0.35, name='gown')
+    R = D.ripple(S['skirt'], [(down('skirt', [1.02, 0.8, 0.35], [0.0, 0.009, 0.0165]), 10)], seed=4)
+    C['skirt'] = D.fall(D.lift(R, down('skirt', [1.02, 0.8], [0.0, 0.014])), R, ss(0.97, 1.03, R[..., 2]), [form, D.solid(C['gown'])], frames=50, bend=25.0, mass=0.45, name='skirt')
+    t = np.linspace(0, 1, 37)
+    R = D.ripple(S['capelet'], [(0.0125 * ss(0.3, 1.0, t), 10)], seed=5)
+    C['capelet'] = D.fall(D.lift(R, 0.016 * ss(0.15, 0.6, t)), R, ss(1.43, 1.47, S['capelet'][..., 2]), [coat], frames=45, bend=50.0, mass=0.45, name='capelet')
+    S['hood'] = D.cowl(hood_shape(P), v(0, 0.02, P.O[2] - 0.010), 89, 61)
+    t, edge = np.linspace(0, 1, 61), np.minimum(np.arange(89), np.arange(89)[::-1])[:, None]
+    R = D.ripple(S['hood'], [(0.0065 * ss(0.35, 0.80, t) * (1 - 0.7 * ss(0.80, 1.0, t)), 8)], seed=8)
+    skull = tri(sculpt(lambda p: hood_shape(P)[0](p) + 0.026, (-0.26, -0.24, 1.40), (0.26, 0.32, 1.92), 0.012))
+    held = np.maximum(ss(5.0, 1.0, edge), 0.9 * ss(0.32, 0.10, t)[None])
+    C['hood'] = D.fall(D.lift(R, 0.020 * ss(0.5, 1.0, t)), R, held, [skull, D.solid(C['capelet'])], frames=50, bend=24.0, mass=0.45, name='hood')
+    _hung[id(P)] = S, C
+    return S, C
+
+
+cape_hem = lambda p: np.sqrt(0.66 * p[:, 0] ** 2 + 0.42 * (p[:, 1] - 0.02) ** 2 + (p[:, 2] - 1.53) ** 2) - 0.345
+
+
+def capelet(P):
+    f = lambda p: smin(smin(cone(p, *CAPE), P.arm(p) - 0.029, 0.07), P.torso(p) - 0.026, 0.02)
 
     def m(p):
         x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
-        hem = np.sqrt(0.66 * x * x + 0.42 * (y - 0.02) ** 2 + (z - 1.53) ** 2) - 0.345
-        front = np.where(y < 0.02, 0.012 + 0.315 * np.maximum(1.442 - z, 0) - x, -1)
-        return np.maximum(np.maximum(hem, front), z - 1.520)
+        front = np.where(y < 0.02, CAPE0(z) - x, -1)
+        return np.maximum(np.maximum(cape_hem(p), front), z - 1.534)
 
     def w(p):
         r = rigging.rigid(len(p), 'chest')
-        u = 0.62 * ss(0.12, 0.34, np.abs(p[:, 0]))
+        u = 0.90 * ss(0.10, 0.27, np.abs(p[:, 0]))                                                    # what lies on the arm goes with the arm
         r[:, rigging.ID['chest']] = 1 - u
         for n, s in (('L', 1), ('R', -1)):
             r[:, rigging.ID['upper' + n]] = u * (p[:, 0] * s > 0)
         return r
-    out = plate(P, f, m, (-0.46, -0.24, 1.14), (0.46, 0.34, 1.54), 6200, 0.0068, kind=CLOTH, w=w, thick=0.008, orn=1.0, hem=0.020, name='capelet')
+    S, C = hung(P)
+    out = tag([D.sew(C['capelet'], S['capelet'], 112, 12, m, lambda r, p: w(r))], CLOTH, m, 1.0, 'capelet')
     # the brass sun at her throat
-    c = project(f, np.array([(0, -0.10, 1.440)], F), 10, 1.0, 0.03)[0] - v(0, 0.012, 0)
+    M = C['capelet'].reshape(-1, 3)
+    c = v(0, min(M[(np.abs(M[:, 0]) < 0.03) & (np.abs(M[:, 2] - 1.44) < 0.025), 1].min(), project(f, np.array([(0, -0.10, 1.440)], F), 10, 1.0, 0.03)[0, 1]) - 0.010, 1.440)
     chest = lambda p: rigging.rigid(len(p), 'chest')
     z = np.linspace(0.006, -0.016, 6)
     out += rod(np.stack([0 * z, c[1] + z, 0 * z + c[2]], 1), ellipse(0.031, 0.031, 18), (0, 0, 1), np.array([[1.0], [1.02], [1.0], [0.90], [0.66], [0.04]]), STEEL, chest, 'brass')
@@ -197,35 +270,38 @@ SKIRT = ([0.30, 0.358, 0.605, 0.743, 0.880, 1.032, 1.09], [0.318, 0.308, 0.256, 
 GOWN = ([0.19, 0.220, 0.300, 0.358, 0.605, 0.880, 1.03], [0.292, 0.280, 0.262, 0.262, 0.208, 0.160, 0.135], [0.245, 0.236, 0.216, 0.214, 0.164, 0.118, 0.096], [0.066, 0.066, 0.066, 0.064, 0.052, 0.022, 0.004])
 
 
-def skirts(P):
-    wf = lambda p: outfit.skirt_weights(P, p)
-    th = lambda p: np.arctan2(p[:, 0], -(p[:, 1] - 0.05))
+def hang(P, p, follow=1.0):
+    """Skirt weights; behind, the hem rides up on the calf when she runs, or her boot would come through."""
+    w = outfit.skirt_weights(P, p)
+    k = 0.92 * follow * ss(0.95, 0.55, p[:, 2]) * ss(0.02, 0.10, p[:, 1])
+    shin, s = 0.62 * ss(0.56, 0.34, p[:, 2]), ss(-0.07, 0.07, p[:, 0])
+    k = np.maximum(k, 1 - w[:, rigging.ID['hips']])
+    back = ss(0.02, 0.10, p[:, 1])[:, None]
+    b = np.zeros_like(w)
+    b[:, rigging.ID['hips']] = 1 - k
+    for n, m in (('L', s), ('R', 1 - s)):
+        b[:, rigging.ID['thigh' + n]], b[:, rigging.ID['shin' + n]] = k * m * (1 - shin), k * m * shin
+    return w * (1 - back) + b * back
 
-    def coat(p):
-        a, z = th(p), p[:, 2]
-        g = ss(1.02, 0.55, z)
-        gather = 0.0030 * np.sin(a * 40) * ss(0.90, 1.03, z)
-        return cone(p, *SKIRT) - g * (0.0150 * np.sin(a * 9 + 0.6 * np.sin(z * 6) + 0.9) + 0.0060 * np.sin(a * 21 + 2 * z)) - gather
+
+def skirts(P):
+    wf = lambda p: hang(P, p)
+    th = lambda p: np.arctan2(p[:, 0], -(p[:, 1] - 0.05))
+    S, C = hung(P)
 
     def cm(p):
         x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
-        front = np.where(y < 0.02, at(z, [0.33, 0.70, 1.02], [0.127, 0.055, 0.004]) - x, -1)
+        front = np.where(y < 0.02, COAT0(z) - x, -1)
         back = np.where((y > 0.02) & (z < 0.757), 0.040 * (0.757 - z) / 0.42 - x, -1)
         return np.maximum(np.maximum(z - 1.085, 0.345 - z + 0.006 * np.sin(th(p) * 5)), np.maximum(front, back))
-    lim = ((-0.40, -0.24, 0.15), (0.40, 0.38, 1.10))
-    out = plate(P, coat, cm, *lim, 6400, 0.0085, kind=CLOTH, w=wf, thick=0.007, orn=0.4, hem=0.016, name='skirt')
-
-    def gown(p):
-        a, z = th(p), p[:, 2]
-        g = ss(1.02, 0.80, z)
-        return cone(p, *GOWN) - g * (0.0095 * np.sin(a * 28 + 1.2 * np.sin(a * 5)) + 0.004 * np.sin(a * 11 + 5 * z)) - 0.010 * ss(0.33, 0.24, z) * np.sin(a * 19 + 1)
+    out = tag([D.sew(C['skirt'], S['skirt'], 96, 17, cm, lambda r, p: wf(p))], CLOTH, cm, 0.4, 'skirt')
 
     def gm(p):
         a = th(p)
         c = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
         low = 0.222 + 0.016 * vnoise(c * 6, 3) + 0.034 * np.abs(vnoise(c * 17, 4)) + 0.010 * vnoise(c * 50, 5)
         return np.maximum(low - p[:, 2], p[:, 2] - 1.030)
-    out += plate(P, gown, gm, *lim, 5200, 0.0085, kind=CRIMSON, w=wf, thick=0.004, hem=0.010, name='gown')
+    out += tag([D.sew(C['gown'], S['gown'], 112, 14, gm, lambda r, p: hang(P, p, 0.93))], CRIMSON, gm, 0.0, 'gown')
     return out
 
 

@@ -23,15 +23,16 @@ CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '__pycache__') 
 
 # ------------------------------------------------------------------------------- patterns
 def envelope(f, angles, zs, c=(0.0, 0.02), far=0.62, step=0.004):
-    """Outermost radius of f <= 0 round the axis c, for every angle (0 = front, growing to +x) and height."""
+    """Outermost radius of f <= 0 round the axis c, for every angle (0 = front, growing to +x; one per thread, or one per thread and height)."""
     r = np.arange(far, 0.01, -step)
-    out = np.full((len(angles), len(zs)), 0.02)
-    dx, dy = np.sin(angles), -np.cos(angles)
+    A = np.broadcast_to(np.asarray(angles)[:, None], (len(angles), len(zs))) if np.ndim(angles) == 1 else angles
+    out = np.full(A.shape, 0.02)
     for j, z in enumerate(zs):
-        p = np.stack([c[0] + np.outer(dx, r), c[1] + np.outer(dy, r), np.full((len(angles), len(r)), z)], 2).reshape(-1, 3).astype(F)
-        d = f(p).reshape(len(angles), len(r))
+        dx, dy = np.sin(A[:, j]), -np.cos(A[:, j])
+        p = np.stack([c[0] + np.outer(dx, r), c[1] + np.outer(dy, r), np.full((len(A), len(r)), z)], 2).reshape(-1, 3).astype(F)
+        d = f(p).reshape(len(A), len(r))
         k = np.argmax(d <= 0, 1)
-        i = np.arange(len(angles))
+        i = np.arange(len(A))
         a, b = d[i, np.maximum(k - 1, 0)], d[i, k]
         out[:, j] = np.where((d <= 0).any(1), r[k] + step * np.where(k > 0, b / np.minimum(b - a, -1e-6), 0), 0.02)
     return out
@@ -39,7 +40,8 @@ def envelope(f, angles, zs, c=(0.0, 0.02), far=0.62, step=0.004):
 
 def ring(angles, r, zs, c=(0.0, 0.02)):
     """Points at radius r[angle, height]."""
-    return np.stack([c[0] + np.sin(angles)[:, None] * r, c[1] - np.cos(angles)[:, None] * r, np.broadcast_to(zs, r.shape)], 2)
+    A = np.asarray(angles)[:, None] if np.ndim(angles) == 1 else angles
+    return np.stack([c[0] + np.sin(A) * r, c[1] - np.cos(A) * r, np.broadcast_to(zs, r.shape)], 2)
 
 
 def resample(P, m, at=None):
@@ -231,6 +233,41 @@ def ripple(S, folds, closed=False, seed=0, flip=False):
         size = 1 + 0.30 * np.sin(3 * turn + rng.uniform(0, 6.28)) + 0.22 * np.sin(7 * turn + rng.uniform(0, 6.28))
         out = out + N * (np.asarray(depth)[None] * (size * (1 + np.sin(a)))[:, None])[..., None]
     return out
+
+
+def cowl(shape, c, n, m):
+    """A hood: threads from the crown to the shoulders, columns from one edge of the opening round the back to the other, seen from c inside the head.
+    shape: its smooth surface, the edge that frames the face (> 0 where there is no cloth) and the hem (> 0 below it)."""
+    f, edge, low = shape
+    r = np.arange(0.03, 0.42, 0.003)
+
+    def cast(a, e):                                                 # from inside the head outwards, to where the cloth is
+        d = np.stack([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)], -1)
+        k = f((c + d[..., None, :] * r[:, None]).reshape(-1, 3).astype(F)).reshape(*a.shape, len(r))
+        i = np.maximum(np.argmax(np.concatenate([k[..., :-1], np.ones_like(k[..., :1])], -1) > 0, -1), 1)[..., None]
+        x, y = np.take_along_axis(k, i - 1, -1), np.take_along_axis(k, i, -1)
+        return c + d * (r[i] - 0.003 * np.clip(y / np.maximum(y - x, 1e-6), 0, 1))
+    el = np.radians(np.linspace(89.4, -64, 90))
+    scan = np.linspace(0.004, 1.9, 220)
+    A_, E_ = np.meshgrid(scan, el)
+    open_ = edge(cast(A_, E_).reshape(-1, 3).astype(F)).reshape(A_.shape) > 0
+    a0 = np.where(open_.any(1), scan[len(scan) - 1 - np.argmax(open_[:, ::-1], 1)], 0.004)
+    for _ in range(3):
+        a0 = np.concatenate([a0[:1], 0.25 * a0[:-2] + 0.5 * a0[1:-1] + 0.25 * a0[2:], a0[-1:]])
+    u = np.linspace(0, 1, n)[:, None]
+    Q = cast(a0 + u * (2 * np.pi - 2 * a0), np.broadcast_to(el, (n, len(el))))
+    ends = [max(np.argmax(np.append(low(q.astype(F)) > 0.004, True)), 30) + 1 for q in Q]
+    ends = np.convolve(np.pad(np.array(ends, float), 4, mode='edge'), np.ones(9) / 9, 'valid')               # an even hem
+    k = np.arange(len(el))
+    Q = [np.stack([np.interp(np.linspace(0, e - 1, 90), k, q[:, i]) for i in range(3)], 1) for q, e in zip(Q, ends)]
+    return resample(Q, m)
+
+
+def rows_with(k, rows, m):
+    """Which of m threads the game mesh keeps: `rows` + 1 of them, evenly spread, with thread k among them."""
+    iv = np.round(np.linspace(0, m - 1, rows + 1)).astype(int)
+    iv[np.argmin(abs(iv - k))] = k
+    return iv
 
 
 def strip(path, across, width, sag=0.0, name=''):
