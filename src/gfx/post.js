@@ -43,7 +43,7 @@ export class Post {
         if(motion>0.){ vec4 w=inv*vec4(vec3(uv,z)*2.-1.,1.); w/=w.w; vec4 p=prev*w; vec2 v=(uv-(p.xy/p.w*.5+.5))*motion*smoothstep(7.,16.,L); float m=length(v); v*=min(1.,.028/max(m,1e-5)); if(m>.0012){ float j=hash(gl_FragCoord.xy+time)-.5; vec3 s=c; float ws=1.; for(int i=1;i<=5;i++){ vec2 u2=uv-v*((float(i)+j)/5.-.5); float k=step(L*.55,lz(texture2D(d,u2).r)); s+=texture2D(t,u2).rgb*k; ws+=k; } c=s/ws; } }
         vec2 dir=(uv-.5);
         if(radial>.001){ float j=hash(gl_FragCoord.xy+time); vec3 s=c; for(int i=1;i<=7;i++) s+=texture2D(t,uv-dir*radial*(float(i)+j)/7.*smoothstep(.08,.6,length(dir))).rgb; c=s/8.; }
-        float ch=(chroma+cx*.6)*dot(dir,dir)*1.6+cx*.12; if(ch>.0004){ c.r=mix(c.r,texture2D(t,uv+dir*ch).r,.9); c.b=mix(c.b,texture2D(t,uv-dir*ch).b,.9); }
+        float ch=(chroma+cx*.6)*dot(dir,dir)*1.6+cx*.12; if(ch>.0004){ vec3 o=texture2D(t,uv).rgb; c.r=max(0.,c.r+(texture2D(t,uv+dir*ch).r-o.r)*.9); c.b=max(0.,c.b+(texture2D(t,uv-dir*ch).b-o.b)*.9); } // added as a difference, so the motion blur survives in every channel
         if(aoK>0.) c*=mix(1.,texture2D(ao,uv).r,aoK);
         if(dof>.001){ float co=smoothstep(.12,1.,abs(L-focus)/max(focus,1.)*(L<focus?1.6:.55))*dof; vec3 x1=texture2D(b1,uv).rgb,x2=texture2D(b2,uv).rgb; c=mix(c,mix(x1,x2,smoothstep(.45,1.,co)),smoothstep(0.,.45,co)); }
         c+=texture2D(bloom,uv).rgb*.62; { vec2 rp=4./res; c+=(texture2D(rays,uv+rp*vec2(-1.5,-.5)).rgb+texture2D(rays,uv+rp*vec2(-.5,1.5)).rgb+texture2D(rays,uv+rp*vec2(1.5,.5)).rgb+texture2D(rays,uv+rp*vec2(.5,-1.5)).rgb)*.25; }
