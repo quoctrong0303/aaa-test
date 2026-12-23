@@ -81,7 +81,7 @@ export class Air {
     const { o, s, e } = this.dg.attributes, H = (r, k) => this.W.height(r.p.x + 0.472 * r.l * k, r.p.z + 0.165 * r.l * k) - r.p.y; this.wait = (this.wait || 0) - dt;
     this.rolls.forEach((r, i) => {
       r.t += dt; const k = r.t / r.life; r.p.x += dt * 0.944 * r.v; r.p.z += dt * 0.33 * r.v; if (k < 1) r.p.y = damp(r.p.y, this.W.height(r.p.x, r.p.z), 6, dt);
-      else if (this.gust > 0.35 && this.wait <= 0) { this.wait = 0.22; const a = Math.random() * TAU, d = 3 + Math.random() * 15, x = P.x + Math.cos(a) * d - 4, z = P.z + Math.sin(a) * d, y = this.W.height(x, z); if (Math.abs(y - P.y) < 2.5 && !inCrypt(x, z, 4) && Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r + 6) { r.t = 0; r.life = 1.8 + Math.random() * 1.6; r.v = 3 + 4 * this.gust; r.l = 4 + Math.random() * 5; r.h = 0.9 + Math.random() * 1.3; r.p.set(x, y, z); r.s = Math.random() * 9; } }
+      else if (this.gust > 0.35 && this.wait <= 0) { this.wait = 0.22; const a = Math.random() * TAU, d = 3 + Math.random() * 15, x = P.x + Math.cos(a) * d - 4, z = P.z + Math.sin(a) * d, y = this.W.height(x, z); if (Math.abs(y - P.y) < 2.5 && !inCrypt(x, z, 4) && Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r + 6 && z > -100 && Math.abs(this.W.height(x + 2, z) - this.W.height(x - 2, z)) < 1.6) { r.t = 0; r.life = 1.8 + Math.random() * 1.6; r.v = 3 + 4 * this.gust; r.l = 4 + Math.random() * 5; r.h = 0.9 + Math.random() * 1.3; r.p.set(x, y, z); r.s = Math.random() * 9; } }
       o.setXYZW(i, r.p.x, r.p.y, r.p.z, 0); if (k < 1) e.setXY(i, clamp(H(r, -1), -1.5, 1.5), clamp(H(r, 1), -1.5, 1.5)); s.setXYZW(i, r.l, r.h, r.s || 0, k < 1 ? Math.sin(k * Math.PI) * 0.85 : 0);
     }); o.needsUpdate = s.needsUpdate = e.needsUpdate = true;
   }
