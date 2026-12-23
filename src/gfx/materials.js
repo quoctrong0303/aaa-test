@@ -96,7 +96,7 @@ export function characterMaterial({ glow = 0xff1830, glowPower = 5, edge = 0xff3
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float pulse=.75+.25*sin(uTime*2.6+vRest.y*5.); totalEmissiveRadiance+=uGlow*vPbr.z*uGlowP*pulse;
         float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.); totalEmissiveRadiance+=uRim*fr*.55;
-        totalEmissiveRadiance+=uFlashC*uFlash*(.25+fr);
+        totalEmissiveRadiance+=uFlashC*uFlash*(.07+fr*1.3); // the light runs round the outline, the armour stays readable
         if(uDis>0.) totalEmissiveRadiance+=uEdge*9.*smoothstep(.07,0.,disN-uDis);`);
   };
   m.customProgramCacheKey = () => 'char';
