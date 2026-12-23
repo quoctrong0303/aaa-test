@@ -13,7 +13,7 @@ from sdf import F, box, capsule, chain, ellipsoid, gradient, length, project, sm
 
 SPEC = {
     'seed': 5, 'body': {'sex': 'female', 'height': 1.68, 'muscle': 0.35, 'age': 'adult'},
-    'proportions': {'hands': 1.14, 'feet': 0.92},
+    'proportions': {'hands': 1.24, 'feet': 1.12},
     'face': {'eye_open': 1.0, 'eye_tilt': 0.10, 'mouth': 1, 'lips': 1.0, 'ears': 'human', 'skin': 'cf9a7e', 'eyes': '222222'}, 'hair': {'style': 'none', 'color': '000000'},
     'outfit': {'kind': 'coat', 'armor': False, 'main': '1c2538', 'accent': '8a5f60', 'metal': '8a6a30', 'trim': '8a6a30', 'leather': '4a3020', 'glow': 'ffa548', 'cape': False}, 'weapon': {'kind': 'none'},
 }
@@ -28,9 +28,9 @@ def curl(x, z, r, turns, a0, s=1):
 
 INK, GILT = (0.030, 0.026, 0.024), (0.62, 0.40, 0.13)
 LOOK = {
-    'plate': (0.42, 0.265, 0.095), 'worn': (0.70, 0.50, 0.24), 'dirt': (0.050, 0.030, 0.014), 'rough': 0.42, 'grime': 0.8, 'scratch': 0.1, 'cloud': 0.5, 'rust': 0.0,
-    'cloth': (0.0250, 0.0330, 0.0530), 'crimson': (0.150, 0.074, 0.070), 'horn': (0.034, 0.014, 0.009), 'horn_ring': 0.0, 'leather': (0.040, 0.018, 0.011), 'trim': None, 'hem': (0.40, 0.27, 0.10),
-    'thread': 0.25, 'grain': 0.40, 'form': 0.90, 'ink': 0.70, 'weave': 0.2, 'mud': (0.020, 0.012, 0.007), 'mudline': (0.50, 0.26), 'mudk': 0.85, 'wounds': (),
+    'plate': (0.27, 0.180, 0.085), 'worn': (0.56, 0.42, 0.23), 'dirt': (0.050, 0.030, 0.014), 'rough': 0.42, 'grime': 0.8, 'scratch': 0.1, 'cloud': 0.5, 'rust': 0.0,
+    'cloth': (0.0250, 0.0330, 0.0530), 'crimson': (0.250, 0.128, 0.120), 'horn': (0.032, 0.0125, 0.0070), 'horn_ring': 0.0, 'leather': (0.080, 0.040, 0.025), 'trim': None, 'hem': (0.46, 0.31, 0.12),
+    'thread': 0.45, 'grain': 0.65, 'form': 0.90, 'ink': 0.70, 'weave': 0.6, 'band': (0.0070, 0.0270), 'cord': (0.0065, 0.0165), 'hemline': (0.355, 0.255), 'mud': (0.020, 0.012, 0.007), 'mudline': (0.68, 0.33), 'mudk': 0.85, 'wounds': (),
     # on the mask, seen from the front: (points, half width, colour, metalness)
     'strokes': ((((0.028, 1.762), (0.022, 1.744), (0.016, 1.727), (-0.004, 1.714), (-0.020, 1.698)), 0.0009, INK, 0.0), (((-0.018, 1.666), (-0.024, 1.654), (-0.044, 1.647), (-0.048, 1.627), (-0.054, 1.612), (-0.057, 1.590)), 0.0009, INK, 0.0),
                 (((-0.044, 1.647), (-0.058, 1.643)), 0.0006, INK, 0.0), (((0.016, 1.727), (0.007, 1.733)), 0.0006, INK, 0.0),
@@ -62,7 +62,7 @@ def hood(P):
         arch = (1 - np.hypot(x / np.where(z > -0.02, 0.092, at(z, [-0.20, -0.114, -0.02], [0.066, 0.096, 0.092])), np.maximum(z + 0.02, 0) / 0.108)) * 0.09
         lip = y - at(z, [-0.19, -0.114, -0.004, 0.090, 0.13], [-0.030, 0.006, 0.062, 0.104, 0.20])       # seen from the side the opening leans back to the jaw
         return np.maximum(np.maximum(np.where(y > -0.03, arch, -1), lip), -0.186 - z)
-    out = plate(P, f, m, (-0.20, -0.16, 1.49), (0.20, 0.26, 1.88), 4200, 0.0062, kind=CLOTH, w=wt, thick=0.010, orn=0.5, hem=0.030, name='hood')
+    out = plate(P, f, m, (-0.20, -0.16, 1.49), (0.20, 0.26, 1.88), 4200, 0.0062, kind=CLOTH, w=wt, thick=0.010, orn=0.18, hem=0.030, name='hood')
     # what the hood hides: her hair, and darkness behind the mask
     out += plate(P, lambda p: P.hair_hull(p) - 0.004, lambda p: np.maximum(-0.13 - L(p)[:, 2], L(p)[:, 1] - 0.020), (-0.13, -0.12, 1.53), (0.13, 0.15, 1.84), 900, 0.0075, kind=HORN, w=lambda p: rigging.rigid(len(p), 'head'), name='hair')
     return out
@@ -110,11 +110,11 @@ def hair(P):
     out = []
     w = lambda p: _mix(p, 'head', 'chest', ss(1.56, 1.42, p[:, 2]))
     for s in (1, -1):
-        for i, (dx, dy, dz, r) in enumerate(((0, 0, 0, 0.0180), (0.017, 0.006, 0.050, 0.0150), (-0.016, 0.004, 0.030, 0.0155), (0.007, -0.007, 0.020, 0.0135), (-0.008, -0.006, 0.065, 0.0140), (0.024, 0.010, 0.085, 0.0110))):
-            wave = lambda t: 0.0055 * np.sin(t * 9 + i * 1.7)
+        for i, (dx, dy, dz, r) in enumerate(((0, 0, 0, 0.0180), (0.017, 0.006, 0.050, 0.0150), (-0.016, 0.004, 0.030, 0.0155), (0.007, -0.007, 0.020, 0.0135), (-0.008, -0.006, 0.065, 0.0140), (0.024, 0.010, 0.085, 0.0110), (0.012, -0.012, 0.075, 0.0100), (-0.020, -0.004, 0.090, 0.0095), (0.030, 0.002, 0.045, 0.0095))):
+            wave = lambda t: 0.0125 * np.sin(t * 9 + i * 2.1)
             path = spline(np.array([(s * (0.082 + dx * 0.2), -0.010, 1.655), (s * (0.088 + dx * 0.6), -0.046 + dy, 1.580), (s * (0.090 + dx + wave(0.3)), -0.100 + dy, 1.480), (s * (0.104 + dx * 1.1 + wave(0.55)), -0.142 + dy, 1.405), (s * (0.101 + dx * 1.2 + wave(0.8)), -0.163 + dy, 1.340 + dz * 0.5), (s * (0.112 + dx * 0.8 + wave(1.0)), -0.168 + dy, 1.285 + dz)], F), 22)
-            k = np.interp(np.linspace(0, 1, 22), [0, 0.2, 0.6, 0.85, 1], [0.7, 1, 1.05, 0.7, 0.05]) * (1 + 0.05 * np.sin(np.arange(22) * 1.1 + i))
-            out += rod(path, ellipse(r, r * 0.48, 8), (0, -1, 0.2), k[:, None], HORN, w, 'hair')
+            k = np.interp(np.linspace(0, 1, 22), [0, 0.2, 0.6, 0.85, 1], [0.7, 1, 0.95, 0.5, 0.03])
+            out += rod(path, ellipse(r * 0.80, r * 0.62, 7), (0, -1, 0.2), k[:, None], HORN, w, 'hair')
     return out
 
 
@@ -185,11 +185,11 @@ def capelet(P):
     c = project(f, np.array([(0, -0.10, 1.440)], F), 10, 1.0, 0.03)[0] - v(0, 0.012, 0)
     chest = lambda p: rigging.rigid(len(p), 'chest')
     z = np.linspace(0.006, -0.016, 6)
-    out += rod(np.stack([0 * z, c[1] + z, 0 * z + c[2]], 1), ellipse(0.024, 0.024, 16), (0, 0, 1), np.array([[1.0], [1.02], [1.0], [0.90], [0.66], [0.04]]), STEEL, chest, 'brass')
+    out += rod(np.stack([0 * z, c[1] + z, 0 * z + c[2]], 1), ellipse(0.031, 0.031, 18), (0, 0, 1), np.array([[1.0], [1.02], [1.0], [0.90], [0.66], [0.04]]), STEEL, chest, 'brass')
     for i in range(12):
         a = i * np.pi / 6
         n = v(np.cos(a), 0, np.sin(a))
-        out += rod([c + n * 0.018, c + n * 0.025 - v(0, 0.004, 0), c + n * (0.0305 if i % 2 else 0.0285)], ellipse(0.0050, 0.0030, 5), (0, -1, 0), np.array([[1.0], [0.9], [0.2]]), STEEL, chest, 'brass')
+        out += rod([c + n * 0.022, c + n * 0.033 - v(0, 0.005, 0), c + n * (0.0430 if i % 2 else 0.0385)], ellipse(0.0070, 0.0040, 5), (0, -1, 0), np.array([[1.0], [0.9], [0.2]]), STEEL, chest, 'brass')
     return out
 
 
@@ -223,7 +223,7 @@ def skirts(P):
     def gm(p):
         a = th(p)
         c = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
-        low = 0.222 + 0.016 * vnoise(c * 6, 3) + 0.018 * np.abs(vnoise(c * 17, 4)) + 0.010 * vnoise(c * 50, 5)
+        low = 0.222 + 0.016 * vnoise(c * 6, 3) + 0.034 * np.abs(vnoise(c * 17, 4)) + 0.010 * vnoise(c * 50, 5)
         return np.maximum(low - p[:, 2], p[:, 2] - 1.030)
     out += plate(P, gown, gm, *lim, 5200, 0.0085, kind=CRIMSON, w=wf, thick=0.004, hem=0.010, name='gown')
     return out
@@ -236,7 +236,7 @@ def boots(P):
     f = lambda p: f0(p) - 0.007
     lo, hi = (0.0, -0.225, -0.01), (0.19, 0.12, 0.42)
     out = plate(P, f, lambda p: p[:, 2] - 0.375, lo, hi, 2000, 0.0058, kind=LEATHER, thick=0.004, name='boot')
-    sole = lambda p: smax(smax(f0(p) - 0.0115, p[:, 2] - 0.020 - 0.010 * ss(0.0, 0.02, p[:, 1]), 0.002), 0.001 - p[:, 2], 0.002)
+    sole = lambda p: smax(smax(f0(p) - 0.0150, p[:, 2] - 0.021 - 0.014 * ss(0.0, 0.015, p[:, 1]), 0.002), 0.001 - p[:, 2], 0.002)
     out += plate(P, sole, lambda p: np.full(len(p), -0.05, F), lo, (0.19, 0.12, 0.06), 500, 0.0055, kind=LEATHER, name='boot')
     cap = lambda p: np.maximum(p[:, 1] + 0.118 + 0.4 * (p[:, 0] - x) ** 2 / 0.03, 0.018 - p[:, 2])
     out += plate(P, lambda p: f(p) - 0.0022, cap, lo, (0.19, 0.0, 0.10), 320, 0.0050, kind=LEATHER, name='boot')
@@ -245,7 +245,7 @@ def boots(P):
     for (y0, z0), (y1, z1) in zip(rows, rows[1:]):                                                       # laces, crossed
         for s in (1, -1):
             q = project(f, np.array([(x + s * 0.017 * k, y0 + (y1 - y0) * (1 - k) / 2, z0 + (z1 - z0) * (1 - k) / 2) for k in (1, 0.5, 0, -0.5, -1)], F), 6, 1.0, 0.03)
-            out += rod(q + gradient(f, q) * 0.0012, ellipse(0.0026, 0.0018, 5), (0, -1, 0.3), np.ones((5, 1)), LEATHER, bw, 'boot')
+            out += rod(q + gradient(f, q) * 0.0012, ellipse(0.0036, 0.0028, 5), (0, -1, 0.3), np.ones((5, 1)), HORN, bw, 'boot')
     return both(out)
 
 
@@ -259,8 +259,8 @@ def belt(P):
         q = tube(np.stack([np.sin(a) * (0.157 + r), -np.cos(a) * (0.121 + r) - 0.001, z(a)], 1), sec, (0, 0, 1), 'armor', (1, 1, 1), closed=True)
         q.w = bw(q.p)
         out.extend(tag([q], LEATHER, None, 0, 'belt'))
-    loop(0.004, ellipse(0.0040, 0.0190, 6, 0.45), lambda a: 0 * a + 1.090)
-    loop(0.012, ellipse(0.0036, 0.0140, 6, 0.45), lambda a: 1.060 - 0.034 * np.sin(a + 0.15))             # the second one hangs to her left hip
+    loop(0.004, ellipse(0.0050, 0.0225, 6, 0.45), lambda a: 0 * a + 1.090)
+    loop(0.012, ellipse(0.0048, 0.0185, 6, 0.45), lambda a: 1.052 - 0.042 * np.sin(a + 0.15))             # the second one hangs to her left hip
     y0 = -0.136
     t = np.linspace(0, 2 * np.pi, 20, endpoint=False)
     q = tube(np.stack([np.cos(t) * 0.030, 0 * t + y0, 1.088 + np.sin(t) * 0.030], 1), ellipse(0.0050, 0.0050, 6), (0, 1, 0), 'armor', (1, 1, 1), closed=True)
@@ -275,20 +275,20 @@ def belt(P):
     # pouch, facing half forwards
     g = 0.98
     n, s, u = v(np.sin(g), -np.cos(g), 0), v(np.cos(g), np.sin(g), 0), v(0, 0, 1)
-    c = v(0.176, -0.098, 0.985)
+    c = v(0.184, -0.103, 0.978)
     R = np.stack([s, n, u], 1)
     loc = lambda p: (p - c) @ R
 
     def bag(p):
         q = loc(p)
-        return box(q, v(0, 0, 0), v(0.047 + 0.0, 0.021, 0.056), 0.013) - 0.004 * ss(0.02, -0.05, q[:, 2])
+        return box(q, v(0, 0, 0), v(0.057, 0.030, 0.062), 0.013) - 0.004 * ss(0.02, -0.05, q[:, 2])
     lim = (c - 0.10, c + 0.10)
     solid = lambda p: np.full(len(p), -0.05, F)
     out += plate(P, bag, solid, *lim, 700, 0.0060, kind=LEATHER, w=hip, name='belt')
-    flap = lambda p: np.maximum(np.maximum(-0.004 - loc(p)[:, 2] + 0.35 * np.abs(loc(p)[:, 0]) - 0.012, -0.010 - loc(p)[:, 1]), np.abs(loc(p)[:, 0]) - 0.060)
+    flap = lambda p: np.maximum(np.maximum(-0.004 - loc(p)[:, 2] + 0.35 * np.abs(loc(p)[:, 0]) - 0.012, -0.010 - loc(p)[:, 1]), np.abs(loc(p)[:, 0]) - 0.072)
     out += plate(P, lambda p: bag(p) - 0.0045, flap, *lim, 620, 0.0055, kind=LEATHER, w=hip, thick=0.004, name='belt')
-    out += rod([c + n * 0.024 + u * 0.018, c + n * 0.029 - u * 0.008, c + n * 0.027 - u * 0.034], ellipse(0.0028, 0.0085, 6, 0.5), s, np.ones((3, 1)), LEATHER, hip, 'belt')
-    out += rod([c + n * 0.028 - u * 0.006, c + n * 0.034 - u * 0.006], ellipse(0.0060, 0.0060, 8), u, np.array([[1.0], [0.6]]), STEEL, hip, 'brass')
+    out += rod([c + n * 0.033 + u * 0.020, c + n * 0.038 - u * 0.008, c + n * 0.036 - u * 0.038], ellipse(0.0028, 0.0085, 6, 0.5), s, np.ones((3, 1)), LEATHER, hip, 'belt')
+    out += rod([c + n * 0.037 - u * 0.010, c + n * 0.044 - u * 0.010], ellipse(0.0095, 0.0080, 8), u, np.array([[1.0], [0.6]]), STEEL, hip, 'brass')
     for k in (-0.026, 0.026):
         out += rod([c + s * k + u * 0.105 + n * -0.020, c + s * k + u * 0.080 - n * 0.004, c + s * k + u * 0.050 + n * 0.004], ellipse(0.0030, 0.0085, 6, 0.5), s, np.ones((3, 1)), LEATHER, hip, 'belt')
 

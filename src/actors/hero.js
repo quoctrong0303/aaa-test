@@ -58,7 +58,7 @@ export function dressRig(rig, H = hero) {
 }
 
 // The generated PBR material plus the game's hit flash, dissolve and rim light.
-function combatMaterial(src, u, idol) {
+export function combatMaterial(src, u, idol) {
   const m = src.clone(); m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, { uNoise: shared.uNoise, uTime: shared.uTime }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uFlashC,uEdge,uRim; uniform float uFlash,uDis,uGlowP,uTime; uniform sampler2D uNoise;')

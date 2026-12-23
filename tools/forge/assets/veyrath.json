@@ -1,0 +1,31 @@
+{
+  "id": "veyrath",
+  "kind": "creature",
+  "name": "Veyrath, the Unlit Wyrm",
+  "rig": "winged",
+  "height": 5.5,
+  "brief": "a majestic boss dragon, the fallen steed of the sun. A heavy-chested four-legged western dragon with a long arched neck, strong hind legs, slimmer forelegs, long tapering tail, and two large wings half folded above the back, clear of the body. Overlapping soot-black scales with midnight-blue sheen, broad pale ash-coloured belly plates. A narrow noble head with a crown of five long horns sweeping back like a broken solar halo, made of aged gilded bone, the left side horns snapped short. Torn dark wing membranes with thin ember edges. Hollow chest furnace: ember light glowing through cracked plates at the breast. Worn brass harness rings on the neck.",
+  "views": {
+    "left": [
+      0,
+      0,
+      0.456,
+      1
+    ],
+    "front": [
+      0.395,
+      0,
+      0.68,
+      1
+    ],
+    "back": [
+      0.69,
+      0,
+      0.98,
+      1
+    ]
+  },
+  "mesh": {
+    "provider": "trellis"
+  }
+}

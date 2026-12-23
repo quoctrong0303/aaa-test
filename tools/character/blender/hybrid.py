@@ -90,6 +90,7 @@ def main():
     ap.add_argument('--prompt', default='')
     ap.add_argument('--model', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--height', type=float, default=0, help='metres; 0 takes it from the prompt')
     ap.add_argument('--quality', type=float, default=1.0)
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
     import anim
@@ -104,6 +105,8 @@ def main():
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     spec = parse(a.prompt)
+    if a.height:
+        spec['body']['height'] = a.height
     if not a.prompt or not any(w in a.prompt.lower() for k in ('sword', 'katana', 'staff', 'dagger', 'blade') for w in (k,)):
         spec['weapon']['kind'] = 'none'                          # external models usually carry their own look; only add what was asked for
     json.dump(spec, open(os.path.join(a.out, 'spec.json'), 'w'), indent=1)

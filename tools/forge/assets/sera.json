@@ -1,0 +1,43 @@
+{
+  "id": "sera",
+  "kind": "humanoid",
+  "name": "Sera, the Lantern-Bearer",
+  "height": 1.68,
+  "floor": true,
+  "sheet": "studio-data/sera-concept/sera-1.jpg",
+  "views": {
+    "front": [
+      0,
+      0,
+      0.38,
+      1
+    ],
+    "left": [
+      0.38,
+      0,
+      0.66,
+      1
+    ],
+    "back": [
+      0.66,
+      0,
+      1,
+      1
+    ]
+  },
+  "script": {
+    "file": "eclipse_knight.py",
+    "args": [
+      "--who",
+      "sera",
+      "--tex",
+      "2048"
+    ],
+    "sources": [
+      "tools/character/blender/sera_dress.py",
+      "tools/character/blender/eclipse_paint.py",
+      "tools/character/blender/eclipse_armor.py"
+    ]
+  },
+  "brief": "the last lantern-bearer, a calm adult woman whose face is never seen: a porcelain mask with ink cracks mended in gold, under a midnight-blue hood. Short capelet with a woven gold band, brass sun clasp, long split coat, ash-rose gown with a scorched hem, belts, pouch, flask, laced boots, gloves."
+}

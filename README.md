@@ -74,6 +74,8 @@ These are production tools, not part of the game, and `npm run build` leaves the
 - `npm run character -- --prompt "..."` builds a rigged character with Blender.
 - http://localhost:5177/studio.html is the same pipeline with concept art and a visual critic.
 - http://localhost:5177/?hero=<id> plays the dev game with a character from `public/characters/<id>`.
+- `node tools/forge/forge.mjs <asset>` turns a concept sheet into a checked, animated GLB: image to 3D, correction against the sheet, a scoring loop, rig, clips. It is the path for monsters. See [tools/forge/README.md](tools/forge/README.md).
+- http://localhost:5177/?beasts=on puts the Pyrehound on the road. It is off by default because it has not reached the forge's pass mark.
 
 Copy `.env.example` to `.env.local` for settings. Keys are read by the dev server and never sent to the page.
 
@@ -82,7 +84,8 @@ Copy `.env.example` to `.env.local` for settings. Keys are read by the dev serve
 | `BLENDER_PATH` | Blender executable, if it is not found automatically |
 | `BLENDER_WORKER_URL`, `BLENDER_WORKER_TOKEN` | Use Blender on another machine (`npm run worker` there) |
 | `GEMINI_API_KEY` and `STUDIO_IMAGE*` | Concept images. These cost money |
+| `FORGE_MESH`, `HF_TOKEN`, `TRIPO_API_KEY`, `MESHY_API_KEY` | Image to 3D for the forge. Tripo and Meshy cost money |
 | `STUDIO_LLM*` | Art director and critic, through the signed-in Claude Code CLI |
 | `STUDIO_PASS_SCORE`, `STUDIO_*_ROUNDS`, `STUDIO_BUDGET_USD` | Quality bar and limits |
 
-The art director and critic have not yet been run against the live model.
+The studio's own art director and critic have not yet been run against the live model.
