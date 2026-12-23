@@ -45,11 +45,11 @@ export class Mist {
           vec3 V=vW-cameraPosition; float d=length(V); V/=d; float zm=-(viewMatrix*vec4(vW,1.)).z, zs=projectionMatrix[3][2]/(texture2D(tD,gl_FragCoord.xy*uPx).r*2.-1.+projectionMatrix[2][2]);
           float slab=clamp(1.+(zs-zm)*d/zm/min(.72/LAYERS/max(abs(V.y),.12),d*.3),0.,1.); if(slab<=0.) discard;
           vec2 u=(vW.xz-uO)/${SPAN.toFixed(1)}+.5; vec4 s=texture2D(t0,u); if(s.b<.04) discard; vec2 q=vW.xz+texture2D(t1,u).xy-vec2(.9,.3)*uW.x*.45;
-          float n0=N(q*.041)*.42; if(s.b*((n0+.50)*4.6-1.88)<vH*.80) discard; // nothing the finer noise could add would show here
+          float n0=N(q*.041)*.42; if(s.b*((n0+.50)*4.6-2.06)<vH*.80) discard; // nothing the finer noise could add would show here
           float n=n0+N(q*.105+vec2(vH*.05,uTime*.006))*.34+N(q*.27-vec2(uTime*.011,vH*.09))*.24;
-          float thick=s.b*(n*4.6-1.88); float a=smoothstep(0.,1.05,thick-vH*.80); if(a<.01) discard; // wisps with clear floor between them: feet and shadows must stay in sight
+          float thick=s.b*(n*4.6-2.06); float a=smoothstep(0.,1.05,thick-vH*.80); if(a<.01) discard; // wisps with clear floor between them: feet and shadows must stay in sight
           float open=mix(1.,.85,smoothstep(${ARENA.r + 6}.,${ARENA.r - 4}.,length(vW.xz-vec2(${ARENA.x.toFixed(1)},${ARENA.z.toFixed(1)})))); // thinner over the duel
-          a*=slab*vM*open*(1.-.62*uIn)*smoothstep(1.2,3.5,d)*min(.55+.22/max(abs(V.y),.12),1.5)*(1.15/LAYERS); a=min(a,.36);
+          a*=slab*vM*open*smoothstep(.1,1.2,cameraPosition.y-vW.y)*(1.-.62*uIn)*smoothstep(1.2,3.5,d)*min(.55+.22/max(abs(V.y),.12),1.5)*(.68/LAYERS); a=min(a,.36); // a sheet level with the eye is seen edge-on, as a stripe: it is left out
           vec3 kn=uPlayer+vec3(0.,.5,0.)-cameraPosition; float kd=dot(kn,V); vec3 off=kn-V*kd; a*=mix(mix(.10,.42,smoothstep(.6,3.4,length(off))),1.,smoothstep(.72,1.12,d/max(kd,.1))); // thin between the lens and the knight, so his feet and the ground he fights on can be read
           float lit=clamp(.5+(n-N((q+vec2(${(SUN_DIR.x * 1.6).toFixed(3)},${(SUN_DIR.z * 1.6).toFixed(3)}))*.105)*.34-n0-.12)*3.+vH*.45,0.,1.4); // brighter on top and towards the sun
           float sun=pow(max(dot(V,vec3(${SUN_DIR.toArray().map((v) => v.toFixed(4)).join()})),0.),4.)*(1.-uIn);
