@@ -87,9 +87,12 @@ function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false
   mat.onBeforeCompile = (s) => {
     injectWorld(s); s.uniforms.uFire = shared.uFire; s.uniforms.uSee = shared.uSee; s.uniforms.uKnight = shared.uPlayer; // three tells only the vertex shader that a mesh is instanced
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 io=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float ir=length(instanceMatrix[0].xyz)*' + reach.toFixed(2) + '; ' + (tall ? 'vec3 ax=mat3(instanceMatrix)[1]*' + tall.toFixed(2) + '; io+=ax*clamp(dot(cameraPosition-io,ax)/dot(ax,ax),0.,1.); ' : '') + 'vLoose=smoothstep(2.6,1.8,distance(io,cameraPosition)-ir)*step(cameraPosition.y-1.2,io.y+ir);\n#else\n vLoose=0.;\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform vec3 uKnight; uniform float uFire,uTime,uSee; float gAsh; float gWet; float gRow; varying float vLoose;' + (laid ? CRATER : ''))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform vec3 uKnight; uniform float uFire,uTime,uSee; float gAsh; float gWet; float gRow; float gFar; varying float vLoose;' + (laid ? CRATER : ''))
       .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${NEAR_LENS}\n${see ? seeKnight(see) : ''}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
 ${laid ? `       if(vWN.y>.95&&abs(vWP.y-.05)<.02){ vec4 a=texture2D(uNoise,vWP.xz*.21), b=texture2D(uNoise,vWP.xz*.83+.3); float wear=a.r*.62+b.g*.38; if(wear>.53) discard; diffuseColor.rgb*=mix(.62,.26,smoothstep(.38,.53,wear)); } // the inlay of the court: trodden thin, chipped, gone in places` : ''}
+${bond ? `       gFar=smoothstep(24.,75.,distance(vWP,cameraPosition)); if(gFar>0.){ vec3 mean=textureLod(map,vMapUv,6.).rgb; vec2 u2=vMapUv*.27; u2.x+=fract(sin(floor(u2.y)*12.9898)*43758.5453); vec3 big=textureGrad(map,u2,dFdx(vMapUv)*.27,dFdy(vMapUv)*.27).rgb;
+         float soot=texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*.45)*.0085+.2).r, damp=texture2D(uNoise,vec2((vWP.x+vWP.z)*.030,vWP.y*.0045)).g;
+         diffuseColor.rgb=mix(diffuseColor.rgb,mix(mean,big,.55)*(.45+1.15*smoothstep(.25,.75,soot))*(.72+.5*damp),gFar*.85); } // from afar a wall is great blocks, soot and damp, not a carpet of small bricks` : ''}
        { vec4 n1=texture2D(uNoise,vWP.xz*.013+vWP.y*.009); vec4 n2=texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*.35)*.05);
          diffuseColor.rgb*=.55+.95*n1.r; diffuseColor.rgb*=mix(vec3(1.08,.98,.9),vec3(.9,.98,1.1),n1.a);
          float streak=smoothstep(.5,.75,n2.r)*(1.-abs(vWN.y))*${bond ? 'smoothstep(.40,.62,texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*1.3)*.017+.4).r)' : '1.'}; diffuseColor.rgb*=1.-.5*streak;
@@ -99,7 +102,7 @@ ${laid ? `       if(vWN.y>.95&&abs(vWP.y-.05)<.02){ vec4 a=texture2D(uNoise,vWP.
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
        if(vWP.z<-112.&&vWP.z>-150.){ float fl=.86+.14*sin(uTime*5.+vWP.x*.35)*sin(uTime*3.1+vWP.x*.11); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.36,.10)*(.45+.55*uFire)*fl*exp(-max(vWP.y,0.)*.085)*(.18+.82*clamp(vWN.z,0.,1.))*smoothstep(-137.,-130.5,vWP.z)*1.5; } // the ring of fire climbs the citadel's foot and leaves the recesses dark`)
       .replace('#include <roughnessmap_fragment>', (bond ? shifted('roughnessmap_fragment') : '#include <roughnessmap_fragment>') + '\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
-      .replace('#include <normal_fragment_maps>', (bond ? shifted('normal_fragment_maps') : '#include <normal_fragment_maps>') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
+      .replace('#include <normal_fragment_maps>', (bond ? shifted('normal_fragment_maps') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gFar*.65));' : '#include <normal_fragment_maps>') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
   mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}_${tall}${mat.type}`;
   return mat;

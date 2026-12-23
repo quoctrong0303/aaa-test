@@ -78,6 +78,7 @@ export class VFX {
   kill(e) { e.mesh.visible = false; e.dead = true; const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); }
   light(pos, color, power, life, range = 26) { const s = this.lights.reduce((a, b) => (a.p * (1 - a.t / a.life) < b.p * (1 - b.t / b.life) ? a : b)); s.l.position.copy(pos); s.l.color.setRGB(...color); s.p = power; s.life = life; s.t = 0; s.l.distance = range; s.by = null; return s; }
   update(dt, cam) {
+    if (cam) this.eye = cam.position;
     for (let i = this.live.length - 1; i >= 0; i--) { const e = this.live[i]; e.t += dt; const k = e.t / e.life; if (k >= 1) { this.kill(e); continue; } e.u.k.value = k; this.place(e, k); e.up?.(e, k, dt); }
     for (const s of this.lights) { s.t += dt; const k = clamp(1 - s.t / s.life); s.l.intensity = s.p * k * k; }
     let best = null, bd = 1e9; for (const f of this.world.fires) { const d = f.pos.distanceToSquared(shared.uPlayer.value); if (d < bd) { bd = d; best = f; } } if (best) { const t = shared.uTime.value; if (this.fl !== best) { this.flk = 0; this.fl = best; } this.flk = Math.min(1, (this.flk || 0) + dt * 2); this.fireLight.position.copy(best.pos).y += 0.7 * best.s; this.fireLight.intensity = 36 * best.s * this.flk * (0.8 + 0.14 * Math.sin(t * 11) + 0.1 * Math.sin(t * 23.7)); }
@@ -108,11 +109,13 @@ export class VFX {
   }
   explode(p, size, c, { smoke = [0.085, 0.07, 0.074], power = 1.6 } = {}) {
     smoke = smoke.map((v) => Math.max(v, 0.055)); const y = this.world.height(p.x, p.z), low = p.y - y < size * 0.6, warm = [c[0], c[1] * 0.75, c[2] * 0.6]; const g = new V3(p.x, y + 0.12, p.z); // on the ground it throws up tongues of fire, in the air it is a ball
-    if (low) this.plume(g, size * 0.8, 4, power, 0.6, c); else this.fx('blast', p, { size: size * 1.25, life: 0.7, color: c, power, grow: [0.3, 1, 4] }); this.fx('flash', p, { size: size * 1.1, life: 0.2, color: c, power: 1.4 });
+    if (low) this.plume(g, size * 0.8, 4, power, 0.6, c); else this.fx('blast', this.behind(p, size), { size: size * 1.25, life: 0.7, color: c, power, grow: [0.3, 1, 4] }); this.fx('flash', this.behind(p, size), { size: size * 1.1, life: 0.2, color: c, power: 1.4 });
     if (low) this.rocks(g, 5 * Math.sqrt(size), { speed: 4.5 + size * 0.9, size: 0.11 + size * 0.028, r: size * 0.35 });
     if (low || size > 3) { this.fx('shock', g, { size: size * 1.9, life: 0.6, color: warm, power: 1.4, grow: [0.1, 1, 3] }); this.fx('crack', g.setY(y + 0.09), { size: size * 1.25, life: 5, color: warm, power: 2.6 }); }
     this.burst(p, 46 * Math.sqrt(size), HOT, { speed: size * 3.6 + 3, life: 1.0, size: 0.075, grav: -8, power: 7, stretch: 0.035, up: 0.6, heat: 1 }); this.dust(g, 16 * Math.sqrt(size), { speed: size * 2.4, size: size * 0.6, life: 1.7, c: smoke, a: 0.75, r: size * 0.4, glow: 0.5 }); if (low) this.column(g, size, 11 * Math.sqrt(size), smoke, 1.1); this.light(W.copy(p).setY(p.y + 1), warm, 55 * Math.min(size, 7), 0.45, 12 + size * 3);
   }
+  // A burst on the knight opens at his back: he stands out against it instead of vanishing in it.
+  behind(p, size) { const k = shared.uPlayer.value, c = this.eye; if (!c || Math.hypot(p.x - k.x, p.y - k.y - 1, p.z - k.z) > size * 0.8 + 0.7) return p; const o = new V3(k.x - c.x, 0, k.z - c.z).normalize(); return new V3(k.x, p.y, k.z).addScaledVector(o, 1.1); }
   // A stand of flames round a point, the tallest in the middle.
   plume(p, size, n = 3, power = 1, life = 0.6, color = [1, 0.5, 0.2]) { for (let i = 0; i < n; i++) { const a = rand(TAU), r = i ? size * rand(0.35, 0.75) : 0, s = size * (i ? rand(0.4, 0.65) : 0.8); this.fx('flame', W.set(p.x + Math.cos(a) * r, p.y - 0.05, p.z + Math.sin(a) * r), { size: s, sy: s * rand(1.7, 2.3), life: life * rand(0.85, 1.25), color, power, grow: [0.5, 1] }); } }
   setSwords(list, fade) { this.sw.visible = list.length > 0; this.sw.count = Math.min(list.length, this.maxSw); for (let i = 0; i < this.sw.count; i++) { this.sw.setMatrixAt(i, list[i].m); this.swF.array[i] = list[i].f ?? fade; } this.sw.instanceMatrix.needsUpdate = true; this.swF.needsUpdate = true; }
