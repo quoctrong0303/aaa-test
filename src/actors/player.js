@@ -6,7 +6,7 @@ import { hero, dressRig } from './hero.js';
 import { overlay, moves, cadence } from './mocap.js';
 import { M } from '../gfx/geo.js';
 import { Cape } from './cape.js';
-import { Trail } from '../gfx/vfx.js';
+import { Trail } from '../gfx/slash.js';
 import { characterMaterial, shared } from '../gfx/materials.js';
 import { clamp, lerp, damp, dampAngle, turnTo, wrapPi, rand, Ease, smooth } from '../core/utils.js';
 
@@ -20,7 +20,7 @@ export { gaitRate };
 export class Player {
   constructor(G) {
     this.G = G; this.rig = new Humanoid(hero ? hero.dims : {}, hero ? buildHeroSword : buildPlayer, characterMaterial({ glow: 0xff1428, glowPower: 3.4, edge: 0xff1a20 })); if (hero) dressRig(this.rig); G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.38;
-    this.cape = new Cape(hero ? { w: 0.5, flare: 2.0, h: 1.32, cols: 11, rows: 14, color: 0x4a0c10, trim: 0x5a0c12, glow: 0.12, pleats: 34 } : { w: 0.42, flare: 2.1, h: 1.2, cols: 9, rows: 13, color: 0x0b080a, trim: 0xb01020 }); G.scene.add(this.cape.mesh); if (hero && !hero.cape) this.cape.mat.visible = false; this.trail = new Trail(G.scene, { color: CR, life: 0.17 });
+    this.cape = new Cape(hero ? { w: 0.5, flare: 2.0, h: 1.32, cols: 11, rows: 14, color: 0x4a0c10, trim: 0x5a0c12, glow: 0.12, pleats: 34 } : { w: 0.42, flare: 2.1, h: 1.2, cols: 9, rows: 13, color: 0x0b080a, trim: 0xb01020 }); G.scene.add(this.cape.mesh); if (hero && !hero.cape) this.cape.mat.visible = false; this.trail = new Trail(G.scene, { color: CR, life: 0.24, strokes: true });
     this.want = makePose(); this.loco = makePose(); this.vel = new V3(); this.tmp = new V3(); this.sph = [[new V3(), 0.21], [new V3(), 0.2], [new V3(), hero ? 0.29 : 0.18], [new V3(), hero ? 0.25 : 0.15], [new V3(), hero ? 0.25 : 0.15]]; this.pb = new V3(); this.pt = new V3(); this.reset();
   }
   reset(pos = new V3(), yaw = Math.PI) {
@@ -96,7 +96,7 @@ export class Player {
     }
     this.rig.group.rotation.y = this.yaw + (this.act?.spinA || 0); this.rig.apply(target, dt); this.mocap(dt); this.rig.group.updateMatrixWorld(true);
     // blade sweep
-    this.rig.bladeWorld(0.15, 1.64); const h = this.act?.c.hit; if (h && this.act.t >= h[0] - 0.02 && this.act.t <= h[1] + 0.05 && !this.act.air) { trailOn = true; if (this.act.t >= h[0] && this.act.t <= h[1]) G.bladeHits(this, this.pb, this.pt, this.rig.base, this.rig.tip); } if (this.act?.name === 'execute' && this.act.t > 0.3 && this.act.t < 1.2) trailOn = true; this.trail.push(this.rig.base, this.rig.tip, trailOn); this.pb.copy(this.rig.base); this.pt.copy(this.rig.tip);
+    this.rig.bladeWorld(0.15, 1.64); const h = this.act?.c.hit; if (h && this.act.t >= h[0] - 0.02 && this.act.t <= h[1] + 0.05 && !this.act.air) { trailOn = true; if (this.act.t >= h[0] && this.act.t <= h[1]) G.bladeHits(this, this.pb, this.pt, this.rig.base, this.rig.tip); } if (this.act?.name === 'execute' && this.act.t > 0.3 && this.act.t < 1.2) trailOn = true; { const w = this.act?.c.heavy || this.act?.name === 'execute' ? 1.25 : 1, m = this.trail.push(this.rig.base, this.rig.tip, trailOn, w); if (trailOn) G.vfx.edge(this, this.rig.tip, this.pt, m, dt, w); } this.pb.copy(this.rig.base); this.pt.copy(this.rig.tip);
     this.updateCape(dt); shared.uPlayer.value.copy(this.pos);
   }
   // Captured motion, where a clip exists, drawn over the keyed pose
@@ -116,7 +116,7 @@ export class Player {
     if (c.move) for (const [m0, m1, d] of c.move) { const k0 = Ease.out(clamp((pt - m0) / (m1 - m0))), k1 = Ease.out(clamp((t - m0) / (m1 - m0))); let s = (k1 - k0) * d; if (a.target?.alive) { const gap = Math.hypot(a.target.pos.x - this.pos.x, a.target.pos.z - this.pos.z) - a.target.radius - 0.9; s *= gap > 1.2 ? 1.6 : clamp(gap / 0.6); } a.dx = (a.dx || 0) + Math.sin(this.yaw) * s; a.dz = (a.dz || 0) + Math.cos(this.yaw) * s; }
     if (c.spin && !moves[a.name]) a.spinA = Ease.io(clamp((t - c.spin[0]) / (c.spin[1] - c.spin[0]))) * c.spin[2];
     if (c.hit && !a.sw && t > c.hit[0] - 0.05) { a.sw = true; G.audio.play(c.heavy ? 'bigswing' : 'swing', c.vol || 1, c.pitch || 1); }
-    if (c.slam && !a.sl && t > c.hit[1] - 0.04 && !a.air) { a.sl = true; const p = this.rig.tip.clone(); p.y = G.world.height(p.x, p.z) + 0.05; G.vfx.fx('crack', p, { size: 1.5 + c.slam * 2.4, life: 2.6, color: CR, power: 2.2 }); G.vfx.fx('ring', p, { size: 2.6 + c.slam * 3, life: 0.4, color: CR, power: 1.1, grow: [0.15, 1] }); G.vfx.dust(p, 12, { speed: 4, size: 1, ring: true }); G.vfx.burst(p, 22, [1, 0.5, 0.25], { speed: 7, up: 0.8, life: 0.6, size: 0.05 }); G.audio.play('slam', 0.5); G.shake(0.3 + c.slam * 0.3); if (a.name === 'plunge') G.areaHit(p, 2.9, { dmg: 120, poise: 25, heavy: true }, a.hits); }
+    if (c.slam && !a.sl && t > c.hit[1] - 0.04 && !a.air) { a.sl = true; const p = this.rig.tip.clone(); p.y = G.world.height(p.x, p.z) + 0.05; G.vfx.fx('crack', p, { size: 1.5 + c.slam * 2.4, life: 2.6, color: CR, power: 2.2 }); G.vfx.fx('shock', p, { size: 2.6 + c.slam * 3, life: 0.4, color: CR, power: 1.1, grow: [0.15, 1] }); G.vfx.dust(p, 12, { speed: 4, size: 1, ring: true }); G.vfx.burst(p, 22, [1, 0.5, 0.25], { speed: 7, up: 0.8, life: 0.6, size: 0.05 }); G.audio.play('slam', 0.5); G.shake(0.3 + c.slam * 0.3); if (a.name === 'plunge') G.areaHit(p, 2.9, { dmg: 120, poise: 25, heavy: true }, a.hits); }
     switch (a.name) {
       case 'roll': case 'dodge': { const k0 = Ease.out(clamp(pt / (a.len * 0.82))), k1 = Ease.out(clamp(t / (a.len * 0.82))), s = (k1 - k0) * a.dist; a.dx = Math.sin(a.dir) * s; a.dz = Math.cos(a.dir) * s; this.dodgeT = 0; if (t >= a.len) { this.end(0.16); if (this.moveDir) { this.vel.x = this.moveDir.x * 4; this.vel.z = this.moveDir.z * 4; } } return; }
       case 'jump': if (t > 0.5) a.t = 0.5; return;
@@ -130,14 +130,14 @@ export class Player {
     if (t >= c.len) this.end(0.14);
   }
   end(b = 0.15) { if (this.act?.name === 'execute') { this.cape.dis.value = 0; this.rig.u.uDis.value = 0; } if (this.act?.spinA) this.yaw = wrapPi(this.yaw + this.act.spinA); this.cape.wild = 0; this.act = null; this.rig.blend(b); }
-  chargeFx(a, t, dt) { const G = this.G, b = this.rig; if (t < 0.64) { for (let i = 0; i < 3 * G.vfx.k; i++) { const p = b.base.clone().lerp(b.tip, rand()), o = new V3(rand(-1, 1), rand(-0.6, 1), rand(-1, 1)).normalize().multiplyScalar(rand(0.8, 1.8)); G.vfx.add.emit(p.clone().add(o), o.multiplyScalar(-3.2), 0.3, 0.09, -0.5, 0.1, 0, CR, 3, 0.03); } if (Math.random() < 0.3) G.vfx.light(b.tip, CR, 26 * t + 6, 0.2, 12); b.u.uFlashC.value.set(0xff1020); b.u.uFlash.value = Math.max(b.u.uFlash.value, t * 0.5); G.post.fx.radial = t * 0.05; } }
+  chargeFx(a, t, dt) { const G = this.G, b = this.rig; if (t < 0.64) { for (let i = 0; i < 3 * G.vfx.k; i++) { const p = b.base.clone().lerp(b.tip, rand()), o = new V3(rand(-1, 1), rand(-0.6, 1), rand(-1, 1)).normalize().multiplyScalar(rand(0.8, 1.8)); G.vfx.add.emit(p.clone().add(o), o.multiplyScalar(-3.2), 0.3, 0.09, -0.5, 0.1, 0, CR, 3, 0.03); } if (Math.random() < 0.3) G.vfx.light(b.tip, [1, 0.16, 0.05], 12 * t + 3, 0.2, 8); b.u.uFlashC.value.set(0xff1020); b.u.uFlash.value = Math.max(b.u.uFlash.value, t * 0.5); G.post.fx.radial = t * 0.05; } }
   executeFx(a, t, dt) {
     const G = this.G, T = a.target; if (t < 0) { const k = clamp((t + 0.26) / 0.2); this.rig.u.uDis.value = k * 1.05; this.cape.dis.value = k; return; }
     if (a.phase === 0) { a.phase = 1; const y = T.yaw + Math.PI, big = T.boss, d = T.radius + (big ? 2.0 : 1.15); a.big = big; this.pos.set(T.pos.x + Math.sin(y) * d, 0, T.pos.z + Math.cos(y) * d); G.clampArena(this.pos); this.pos.y = G.world.height(this.pos.x, this.pos.z) + (big ? 4.4 : 0); a.fly = big; a.y0 = this.pos.y; this.yaw = Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z); this.cape.first = true; G.slow(0.32, 0.75); G.cam.execute(this, T); G.vfx.burst(this.center, 36, [0.8, 0.05, 0.12], { speed: 3, grav: 0, life: 0.5, size: 0.1, r: 0.5 }); G.post.wave(this.center, 0.03, 0.4); G.post.fx.desat = 0.6; }
     const k = clamp(1 - t / 0.16); this.rig.u.uDis.value = k > 0 ? k : 0; this.cape.dis.value = k; if (t < 0.4 && T.alive) this.yaw = Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z);
-    if (a.phase === 1 && t > PA.execute.stab) { a.phase = 2; const p = this.rig.tip.clone().lerp(this.rig.base, 0.35); G.damage(T, { dmg: 560, poise: 60, pos: p, dir: new V3(Math.sin(this.yaw), 0.2, Math.cos(this.yaw)), heavy: true, crit: true }); G.hitstop(0.16); G.shake(0.55); G.vfx.burst(p, 40, [0.7, 0.03, 0.06], { speed: 7, dir: new V3(-Math.sin(this.yaw), 0.5, -Math.cos(this.yaw)), life: 0.8 }); }
+    if (a.phase === 1 && t > PA.execute.stab) { a.phase = 2; const p = this.rig.tip.clone().lerp(this.rig.base, 0.35); G.damage(T, { dmg: 560, poise: 60, pos: p, dir: new V3(Math.sin(this.yaw), 0.2, Math.cos(this.yaw)), heavy: true, crit: true }); G.hitstop(0.16); G.shake(0.55); G.blow(new V3(Math.sin(this.yaw), -0.2, Math.cos(this.yaw)), 0.7); G.vfx.burst(p, 40, [0.7, 0.03, 0.06], { speed: 7, dir: new V3(-Math.sin(this.yaw), 0.5, -Math.cos(this.yaw)), life: 0.8 }); }
     if (a.phase === 2 && t > 0.6 && Math.random() < 0.8) G.vfx.burst(this.rig.tip, 2, [0.6, 0.03, 0.25], { speed: 2, grav: 0, size: 0.13, r: 0.5, life: 0.4 });
-    if (a.phase === 2 && t > PA.execute.rip) { a.phase = 3; const p = this.rig.base.clone().lerp(this.rig.tip, 0.6); G.vfx.explode(p, a.big ? 5 : 3.4, [0.75, 0.06, 0.32]); G.areaHit(p, 6.5, { dmg: 380, poise: 70, heavy: true, crit: true, pos: p }, new Set(), 9); G.audio.play('boom', 0.7); G.shake(0.9); G.hitstop(0.1); G.post.wave(p, 0.07, 0.7); G.post.fx.radial = 0.1; a.fall = this.pos.y; }
+    if (a.phase === 2 && t > PA.execute.rip) { a.phase = 3; const p = this.rig.base.clone().lerp(this.rig.tip, 0.6); G.vfx.explode(p, a.big ? 5 : 3.4, [0.75, 0.06, 0.32]); G.areaHit(p, 6.5, { dmg: 380, poise: 70, heavy: true, crit: true, pos: p }, new Set(), 9); G.audio.play('boom', 0.7); G.shake(0.9); G.blow(new V3(-Math.sin(this.yaw), 0.3, -Math.cos(this.yaw)), 0.85); G.impactFrame(); G.hitstop(0.1); G.post.wave(p, 0.07, 0.7); G.post.fx.radial = 0.1; a.fall = this.pos.y; }
     if (a.phase === 3 && a.fly) { a.vf = (a.vf || 2.5) - 22 * dt; this.pos.y += a.vf * dt; const g = G.world.height(this.pos.x, this.pos.z); a.dx = -Math.sin(this.yaw) * dt * 3; const nx = this.pos.x - Math.sin(this.yaw) * dt * 3, nz = this.pos.z - Math.cos(this.yaw) * dt * 3; this.pos.x = nx; this.pos.z = nz; a.dx = a.dz = 0; if (this.pos.y <= g) { this.pos.y = g; a.fly = false; this.grounded = true; this.vy = 0; G.audio.play('land'); G.vfx.dust(this.pos, 8, { ring: true, speed: 3 }); } }
   }
 }
