@@ -3,12 +3,12 @@ import { SUN_DIR, shared } from './materials.js';
 
 export class Sky {
   constructor() {
-    this.u = { uTime: shared.uTime, uNoise: shared.uNoise, uSun: { value: SUN_DIR }, uCrimson: shared.uCrimson, uDark: { value: 0 }, uReveal: { value: 0 } };
+    this.u = { uTime: shared.uTime, uNoise: shared.uNoise, uSun: { value: SUN_DIR }, uCrimson: shared.uCrimson, uDark: { value: 0 }, uReveal: { value: 0 }, uBake: { value: 0 } };
     this.mat = new THREE.ShaderMaterial({
       uniforms: this.u, side: THREE.BackSide, depthWrite: false, depthTest: true,
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
       fragmentShader: /* glsl */`
-      varying vec3 vD; uniform float uTime,uCrimson,uDark,uReveal; uniform sampler2D uNoise; uniform vec3 uSun;
+      varying vec3 vD; uniform float uTime,uCrimson,uDark,uReveal,uBake; uniform sampler2D uNoise; uniform vec3 uSun;
       float N(vec2 p){ return texture2D(uNoise,p).r; }
       void main(){
         vec3 d=normalize(vD); vec3 sx=normalize(cross(vec3(0,1,0),uSun)),sy=cross(uSun,sx);
@@ -35,8 +35,8 @@ export class Sky {
         if(cs>0.&&x>.985) c+=(warm*cor+hot*exp(-ex*34.)*5.)*(1.+uCrimson*.5);
         // moon disc, thin prominences
         float disc=smoothstep(1.006,.985,x)*step(0.,cs); vec3 mc=vec3(.0035,.003,.004)+warm*.05*pow(clamp(x,0.,1.),14.); mc+=warm*.012*smoothstep(.45,.7,texture2D(uNoise,q*1.6+.3).g);
-        c=mix(c,mc,disc);
-        float pr=smoothstep(.55,.8,N(ang*.9+3.))*exp(-abs(x-1.)*46.); if(cs>0.) c+=vec3(1.,.13,.05)*pr*5.;
+        c=mix(c,mc,disc*(1.-uBake)); c=mix(c,min(c,warm*.9),uBake*smoothstep(3.,1.,x)); // the reflection map is far too coarse for a black disc: it would smear into a stain on every puddle
+        float pr=smoothstep(.55,.8,N(ang*.9+3.))*exp(-abs(x-1.)*46.)*(1.-uBake); if(cs>0.) c+=vec3(1.,.13,.05)*pr*5.;
         // victory: the moon slides off, a diamond of true sunlight
         if(uReveal>0.&&cs>0.){ vec2 m=q/R-vec2(-.62,.32)*uReveal*1.9; float open=smoothstep(.97,1.,length(m))*smoothstep(1.,.985,x); c=mix(c,vec3(1.,.93,.78)*7.,open); c+=vec3(1.,.8,.55)*(uReveal*.55*exp(-r*2.4)+uReveal*.12); }
         c*=1.-.55*uDark*(1.-exp(-r*3.));
@@ -47,5 +47,5 @@ export class Sky {
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 32), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 100;
     this.mesh.matrixAutoUpdate = true;
   }
-  env(renderer) { const p = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(); s.add(this.mesh.clone()); const e = p.fromScene(s, 0.02, 1, 1000).texture; p.dispose(); return e; }
+  env(renderer) { const p = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(); s.add(this.mesh.clone()); this.u.uBake.value = 1; const e = p.fromScene(s, 0.02, 1, 1000).texture; this.u.uBake.value = 0; p.dispose(); return e; }
 }
