@@ -159,8 +159,8 @@ export class World {
   column(x, y, z, r, h, broken, zone) {
     const fl = (a) => 1 - 0.07 * Math.pow(Math.abs(Math.sin(a * 8)), 3); const g = loft([{ y: 0, rx: r, rz: r, f: fl }, { y: h * 0.4, rx: r * 0.97, rz: r * 0.97, f: fl }, { y: h, rx: r * 0.86, rz: r * 0.86, f: fl }], 48, { sub: 2 });
     if (broken) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) > h * 0.9) P.setY(i, h - Math.abs(Math.sin(P.getX(i) * 2.7 + x) + Math.cos(P.getZ(i) * 3.1 + z)) * r * 0.6); g.computeVertexNormals(); }
-    this.add('statue', g, M(x, y, z), 0.3, zone); this.add('statue', box(r * 2.7, 0.55, r * 2.7, 0.08), M(x, y + 0.12, z), 0.3, zone); this.add('statue', loft([{ y: 0.35, rx: r * 1.25, rz: r * 1.25 }, { y: 0.6, rx: r * 1.3, rz: r * 1.3 }, { y: 0.9, rx: r * 1.02, rz: r * 1.02 }], 20), M(x, y, z), 0.3, zone);
-    if (!broken) { this.add('statue', loft([{ y: 0, rx: r * 0.86, rz: r * 0.86 }, { y: 0.5, rx: r * 1.2, rz: r * 1.2 }, { y: 0.8, rx: r * 1.4, rz: r * 1.4 }], 16), M(x, y + h - 0.2, z), 0.3, zone); this.add('statue', box(r * 2.9, 0.5, r * 2.9, 0.08), M(x, y + h + 0.75, z), 0.3, zone); }
+    this.add('pillar', g, M(x, y, z), 0.3, zone); this.add('pillar', box(r * 2.7, 0.55, r * 2.7, 0.08), M(x, y + 0.12, z), 0.3, zone); this.add('pillar', loft([{ y: 0.35, rx: r * 1.25, rz: r * 1.25 }, { y: 0.6, rx: r * 1.3, rz: r * 1.3 }, { y: 0.9, rx: r * 1.02, rz: r * 1.02 }], 20), M(x, y, z), 0.3, zone);
+    if (!broken) { this.add('pillar', loft([{ y: 0, rx: r * 0.86, rz: r * 0.86 }, { y: 0.5, rx: r * 1.2, rz: r * 1.2 }, { y: 0.8, rx: r * 1.4, rz: r * 1.4 }], 16), M(x, y + h - 0.2, z), 0.3, zone); this.add('pillar', box(r * 2.9, 0.5, r * 2.9, 0.08), M(x, y + h + 0.75, z), 0.3, zone); }
   }
 
   // ---------- temple, statues, ruins ----------

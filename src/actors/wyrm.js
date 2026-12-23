@@ -11,7 +11,7 @@ export async function loadWyrm() { const g = await new GLTFLoader().loadAsync(ve
 export const hasWyrm = () => !!file;
 
 export class Wyrm extends Beast {
-  constructor(G) { super(G, LAIR.x, LAIR.z, LAIR.yaw, { rig: new ClipRig(file), name: 'veyrath', hp: 13000 }); this.boss = true; this.rig.u.uWindow = { value: 1 }; this.title = 'Veyrath, the Unlit Wyrm'; this.poiseMax = 320; this.radius = 1.75; this.tall = 6; this.d = new V3(); this.m = new V3(); this.q = new THREE.Quaternion(); this.p = new THREE.Quaternion(); }
+  constructor(G) { super(G, LAIR.x, LAIR.z, LAIR.yaw, { rig: new ClipRig(file), name: 'veyrath', hp: 13000 }); this.boss = true; this.rig.u.uWindow = { value: 1 }; this.rig.u.uRim.value.setRGB(0.2, 0.24, 0.35); /* a cold edge: his hide is as dark as the cliff behind him */ this.title = 'Veyrath, the Unlit Wyrm'; this.poiseMax = 320; this.radius = 1.75; this.tall = 6; this.d = new V3(); this.m = new V3(); this.q = new THREE.Quaternion(); this.p = new THREE.Quaternion(); }
   reset() { super.reset(); this.clear(); this.state = 'away'; this.rig.group.visible = false; this.alt = 0; this.air = 0; this.ghost = this.hp; this.enraged = false; this.last = ''; this.diveCd = 6; this.fireCd = 5; }
   clear() { for (const f of this.marks || []) this.G.vfx?.kill(f); this.marks = []; }
   get engaged() { return this.alive && (this.state === 'fight' || this.state === 'land'); }
