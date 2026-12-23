@@ -41,16 +41,17 @@ export class Mist {
         vH=h; vM=m.g*smoothstep(${(SPAN / 2 - 1).toFixed(1)},${(SPAN * 0.3).toFixed(1)},length(x-uO)); vW=vec3(x.x,m.r+.05+h*.72*(.35+.65*rho),x.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
       fragmentShader: /* glsl */`uniform mat4 projectionMatrix; uniform sampler2D t0,t1,uNoise; uniform vec2 uO; uniform vec3 uC,uW; uniform float uTime,uIn,uCrimson; varying vec3 vW; varying float vH,vM; float N(vec2 p){ return texture2D(uNoise,p).r; }
         void main(){ if(vM<.01) discard; vec2 u=(vW.xz-uO)/${SPAN.toFixed(1)}+.5; vec4 s=texture2D(t0,u); if(s.b<.04) discard; vec2 q=vW.xz+texture2D(t1,u).xy-vec2(.9,.3)*uW.x*.45;
-          float n0=N(q*.041)*.42; if(s.b*((n0+.50)*4.2-1.60)<vH*.80) discard; // nothing the finer noise could add would show here
+          float n0=N(q*.041)*.42; if(s.b*((n0+.50)*4.6-1.88)<vH*.80) discard; // nothing the finer noise could add would show here
           float n=n0+N(q*.105+vec2(vH*.05,uTime*.006))*.34+N(q*.27-vec2(uTime*.011,vH*.09))*.24;
-          float thick=s.b*(n*4.2-1.60); float a=smoothstep(0.,.75,thick-vH*.80); if(a<.01) discard;
+          float thick=s.b*(n*4.6-1.88); float a=smoothstep(0.,1.05,thick-vH*.80); // wisps with clear floor between them: feet and shadows must stay in sight if(a<.01) discard;
           vec3 V=vW-cameraPosition; float d=length(V); V/=d; float open=mix(1.,.85,smoothstep(${ARENA.r + 6}.,${ARENA.r - 4}.,length(vW.xz-vec2(${ARENA.x.toFixed(1)},${ARENA.z.toFixed(1)})))); // thinner over the duel
-          a*=vM*open*(1.-.45*uIn)*smoothstep(1.2,3.5,d)*min(.55+.22/max(abs(V.y),.12),1.5)*(1.15/LAYERS); a=min(a,.5);
+          a*=vM*open*(1.-.62*uIn)*smoothstep(1.2,3.5,d)*min(.55+.22/max(abs(V.y),.12),1.5)*(1.15/LAYERS); a=min(a,.36);
           float lit=clamp(.5+(n-N((q+vec2(${(SUN_DIR.x * 1.6).toFixed(3)},${(SUN_DIR.z * 1.6).toFixed(3)}))*.105)*.34-n0-.12)*3.+vH*.45,0.,1.4); // brighter on top and towards the sun
           float sun=pow(max(dot(V,vec3(${SUN_DIR.toArray().map((v) => v.toFixed(4)).join()})),0.),4.)*(1.-uIn);
           vec3 c=uC*(.40+.85*lit)+uC*vec3(1.9,1.25,.85)*sun*(.2+.7*lit)+mix(vec3(1.1,.36,.08),vec3(1.1,.10,.05),uCrimson*.6)*s.a*(.35+.8*lit);
           // each pixel sits at its own height inside its sheet, or the sheets would draw stripes on whatever stands in them
-          vec2 g=floor(gl_FragCoord.xy); float j=fract(52.9829*fract(dot(g,vec2(.06711,.00584)))+vH*3.7); vec4 k=projectionMatrix*viewMatrix*vec4(vW-V*min(j*.72/LAYERS/max(abs(V.y),.12),d*.3),1.); gl_FragDepth=clamp(k.z/k.w*.5+.5,0.,1.);
+          vec3 g=fract(vec3(floor(gl_FragCoord.xy).xyx)*.1031+vH*.37); g+=dot(g,g.yzx+33.33); float j=fract((g.x+g.y)*g.z); // plain noise: an ordered pattern shows as lines at this slant
+          vec4 k=projectionMatrix*viewMatrix*vec4(vW-V*min(j*.72/LAYERS/max(abs(V.y),.12),d*.3),1.); gl_FragDepth=clamp(k.z/k.w*.5+.5,0.,1.);
           gl_FragColor=vec4(c*a,a); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; /* under the warnings painted on the floor: an attack must never hide in it */ G.scene.add(this.mesh); G.vfx.mist = this;
   }
