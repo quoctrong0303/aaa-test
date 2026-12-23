@@ -41,7 +41,7 @@ export const mats = {};
 // A sieve of pixels for whatever stands between the lens and the knight. IGN: an even grain that the eye reads as glass.
 const IGN = 'float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));';
 /** For giants: opens a window round the knight in any part of them that is nearer to the camera than he is. v: the fragment in view space. */
-const seeKnight = (r) => `if(uSee>0.){ vec3 kn=(viewMatrix*vec4(uKnight+vec3(0.,1.,0.),1.)).xyz, fr=-vViewPosition; float kt=dot(fr,kn)/dot(kn,kn); if(kt<.86){ vec3 off=fr-kn*kt; off.y*=.62; float gone=smoothstep(${(1.05 * r).toFixed(2)}*kt,${(0.72 * r).toFixed(2)}*kt,length(off))*smoothstep(.86,.74,kt)*uSee; ${IGN} if(gone*1.05>ign) discard; } }`;
+const seeKnight = (r) => `if(uSee>0.){ vec3 kn=(viewMatrix*vec4(uKnight+vec3(0.,1.,0.),1.)).xyz, fr=-vViewPosition; float kt=dot(fr,kn)/dot(kn,kn); ${r > 1 ? 'float nl=smoothstep(3.6,2.3,length(fr))*uSee; ' + IGN + ' if(nl*1.1>ign) discard; ' : ''}if(kt<.86){ vec3 off=fr-kn*kt; off.y*=.62; float gone=smoothstep(${(1.05 * r).toFixed(2)}*kt,${(0.72 * r).toFixed(2)}*kt,length(off))*smoothstep(.86,.74,kt)*uSee; ${r > 1 ? '' : IGN} if(gone*1.05>ign) discard; } }`;
 export const SEE_KNIGHT = seeKnight(1);
 /** Men of the knight's size go out whole, by uVeil (camera.js): half a person is worse than none. */
 export const VEIL = `if(uVeil>0.){ ${IGN} if(uVeil*1.1>ign) discard; }`;
