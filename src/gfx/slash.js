@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { shared } from './materials.js';
+import { shared, FOE } from './materials.js';
 import { clamp, lerp, smooth } from '../core/utils.js';
 
 const ARC = 1.7, ARC_END = 0.6; // radians of a turn that stay lit behind the blade, and how fast the rest goes out: a cut must never close into a ring
 const V3 = THREE.Vector3, SUB = 4, STEP = 1 / 75, SMOKE = 1.7; // sub-steps per sample, seconds between samples, how much longer the smoke lives than the fire
-const VERT = /* glsl */`attribute vec4 k; attribute vec3 n; varying vec4 vK; varying float vD,vR; uniform float uOff,uSink;
-  void main(){ vK=k; vR=n.x+n.y; vec4 m=viewMatrix*vec4(position+n*uOff-vec3(0.,uSink,0.),1.); vD=-m.z; gl_Position=projectionMatrix*m; }`;
+const VERT = /* glsl */`attribute vec4 k; attribute vec3 n; varying vec4 vK; varying float vD,vR; varying vec3 vP; uniform float uOff,uSink;
+  void main(){ vK=k; vR=n.x+n.y; vec4 m=viewMatrix*vec4(position+n*uOff-vec3(0.,uSink,0.),1.); vD=-m.z; vP=m.xyz; gl_Position=projectionMatrix*m; }`;
 // k: age (0 new, 1 burnt out), r across the blade (0 root, 1 tip), metres behind the head, metres from where the cut began
-const HEAD = /* glsl */`varying vec4 vK; varying float vD; uniform vec3 uC; uniform float uP,uTime,uW,uLag,uSeed,uThin,uNear; uniform vec3 uE,uB,uH; uniform sampler2D uNoise; float N(vec2 p){ return texture2D(uNoise,p).r; }
+const HEAD = FOE + /* glsl */`varying vec4 vK; varying float vD; varying vec3 vP; uniform vec3 uC; uniform float uP,uTime,uW,uLag,uSeed,uThin,uNear; uniform vec3 uE,uB,uH; uniform sampler2D uNoise; float N(vec2 p){ return texture2D(uNoise,p).r; }
   float hair(float x,float h,float aa){ return smoothstep(h+aa,h*.35,abs(x))*(h+.35*aa)/(h+aa); } // a line never thinner than a pixel: it dims instead of breaking into dots
   float groove(float s){ return .862+.03*(N(vec2(s*.13,.71))-.5); }                                // where the dark seam runs behind the cutting edge
 `;
@@ -31,7 +31,7 @@ const FIRE = HEAD + /* glsl */`void main(){
     c+=mix(gold*1.6,white*3.4,hot)*hair(v-.970,.015,aa)*(.65+.5*torn)+mix(uC,gold,.5)*smoothstep(.935,.97,v)*smoothstep(1.,.98,v)*.35;
   }
   c+=white*head*hot*1.25;
-  gl_FragColor=vec4(c*burn*uP*(1.-age*age)*smoothstep(uNear,uNear*3.2,vD),1.); }`;
+  gl_FragColor=vec4(c*burn*uP*(1.-age*age)*smoothstep(uNear,uNear*3.2,vD)*(1.-.78*onFoe(vP)),1.); }`; // it thins out over the man it strikes, or nobody sees him struck
 const DARK = HEAD + /* glsl */`void main(){
   float age=vK.x/${SMOKE.toFixed(2)}, d=vK.z; if(age>=1.) discard;
   float w=1.05*smoothstep(0.,1.1,d)*smoothstep(0.,1.3,vK.w); float v=1.-(1.-vK.y)/max(w,1e-3); if(v<=0.) discard;
@@ -39,7 +39,7 @@ const DARK = HEAD + /* glsl */`void main(){
   float a=smoothstep(.0,.30,v)*smoothstep(1.02,.72,v)*smoothstep(age*.62+.12,age*.62+.42,n+.10)*(1.-age);
   float f=clamp(1.-vK.x,0.,1.), wf=uW*(.16+.84*smoothstep(0.,.75,d))*smoothstep(0.,1.5,vK.w)*pow(f,.45), vf=1.-(1.-vK.y)/max(wf,1e-3); // the seam behind the edge is dark in front of a bright sky too
   a=max(a,smoothstep(.09,.035,abs(vf-groove(s)))*smoothstep(0.,.35,f)*step(.02,wf)*.9);
-  gl_FragColor=vec4(uC,a*uP*smoothstep(uNear,uNear*3.2,vD)); if(gl_FragColor.a<.004) discard; }`;
+  gl_FragColor=vec4(uC,a*uP*smoothstep(uNear,uNear*3.2,vD)*(1.-.7*onFoe(vP))); if(gl_FragColor.a<.004) discard; }`;
 
 const cr = (p0, p1, p2, p3, t, o) => { const t2 = t * t, t3 = t2 * t; for (const a of ['x', 'y', 'z']) o[a] = 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2 + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t3); return o; };
 const A = new V3(), B = new V3(), T = new V3(), D = new V3(), N = new V3();
@@ -52,7 +52,7 @@ export class Trail {
     const V = this.n * SUB + 24; this.max = V; const g = (this.g = new THREE.BufferGeometry()), at = (name, k) => { const b = new THREE.BufferAttribute(new Float32Array(V * 2 * k), k).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); return b; };
     this.pa = at('position', 3); this.ka = at('k', 4); this.na = at('n', 3); const idx = []; for (let i = 0; i < V - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx); g.setDrawRange(0, 0);
     this.meshes = []; this.seed = { value: 0 }; this.gain = { value: power };
-    const add = (fragmentShader, u, o) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uC: { value: new V3(...color) }, uE: { value: new V3(...edge) }, uB: { value: new V3(...body) }, uH: { value: new V3(...hot) }, uP: this.gain, uW: { value: width }, uLag: { value: 0 }, uOff: { value: 0 }, uSink: { value: 0 }, uSeed: this.seed, uThin: { value: 0 }, uNear: { value: near }, uNoise: shared.uNoise, uTime: shared.uTime, ...u }, vertexShader: VERT, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; m.visible = false; scene.add(m); this.meshes.push(m); return m; };
+    const add = (fragmentShader, u, o) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uC: { value: new V3(...color) }, uE: { value: new V3(...edge) }, uB: { value: new V3(...body) }, uH: { value: new V3(...hot) }, uP: this.gain, uW: { value: width }, uLag: { value: 0 }, uOff: { value: 0 }, uSink: { value: 0 }, uSeed: this.seed, uThin: { value: 0 }, uNear: { value: near }, uNoise: shared.uNoise, uTime: shared.uTime, uAim: shared.uAim, ...u }, vertexShader: VERT, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; m.visible = false; scene.add(m); this.meshes.push(m); return m; };
     add(DARK, { uC: { value: new V3(0.0065, 0.003, 0.0045) }, uP: { value: soot }, uSink: { value: 0.025 } }, {}).renderOrder = 10;
     add(FIRE, {}, { blending: THREE.AdditiveBlending }).renderOrder = 13;
     if (strokes) for (const [off, lag, w] of [[0.07, 0.35, 0.16], [-0.09, 0.7, 0.12]]) add(FIRE, { uOff: { value: off * scale }, uLag: { value: lag }, uW: { value: w }, uThin: { value: 1 }, uP: (this.thin ||= { value: power * 0.4 }) }, { blending: THREE.AdditiveBlending }).renderOrder = 13;

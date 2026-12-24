@@ -99,7 +99,7 @@ export class VFX {
   // A blade bites: a cut along the stroke, and sparks thrown the way the steel was going.
   impact(p, dir, c, big = 1, along = null) {
     this.fx('flash', p, { size: 0.5 * Math.sqrt(big), life: 0.09 + 0.03 * big, color: c, power: 1.3 }); /* the struck body must stay in sight */ const go = along ? along.clone().multiplyScalar(0.8).add(dir).setY((along.y + dir.y) * 0.6 + 0.25).normalize() : dir; if (along) this.strikes.cut(p, along, big);
-    this.burst(p, 26 * big, HOT, { speed: 10 + 5 * big, dir: go, spread: 0.55, life: 0.55, size: 0.05, stretch: 0.045, drag: 2.2, grav: -14, power: 4.5, heat: 1 }); this.burst(p, 10 * big, HOT, { speed: 4, life: 0.8, size: 0.06, grav: -6, power: 6, heat: 1 }); this.dust(p, 2 * big, { speed: 1.2, size: 0.5, life: 0.6, c: [0.03, 0.022, 0.024], a: 0.6, r: 0.1 }); this.light(V.copy(dir).multiplyScalar(0.55).add(p), [1, 0.36, 0.1], 9 * big, 0.18, 6); // held off the body, or it gilds the whole of him
+    this.burst(p, 20 * Math.sqrt(big), HOT, { speed: 10 + 5 * big, dir: go, spread: 0.55, life: 0.55, size: 0.05, stretch: 0.045, drag: 2.2, grav: -14, power: 4.5, heat: 1 }); this.burst(p, 10 * big, HOT, { speed: 4, life: 0.8, size: 0.06, grav: -6, power: 6, heat: 1 }); this.dust(p, 2 * big, { speed: 1.2, size: 0.5, life: 0.6, c: [0.03, 0.022, 0.024], a: 0.6, r: 0.1 }); this.light(V.copy(dir).multiplyScalar(0.55).add(p), [1, 0.36, 0.1], 9 * big, 0.18, 6); // held off the body, or it gilds the whole of him
   }
   // What the edge of a cutting blade throws off: embers along the swing, a little dark smoke, and a light that rides the tip.
   edge(who, tip, from, moved, dt, boost = 1) {

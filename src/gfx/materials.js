@@ -46,6 +46,8 @@ export const SEE_KNIGHT = seeKnight(1);
 /** Men of the knight's size go out whole, by uVeil (camera.js): half a person is worse than none. */
 /** Gap between a pole (p from the lens, axis a) and the part 0..m of a line of sight b that widens to r. */
 export const SIGHT = `uniform vec4 uAim; float sightGap(vec3 p,vec3 a,vec3 b,float m,float r){ float aa=dot(a,a),bb=max(dot(b,b),1e-3),ab=dot(a,b),ap=dot(a,p),bp=dot(b,p),den=aa*bb-ab*ab; float t=clamp(den>1e-4?(aa*bp-ab*ap)/den:0.,0.,m); float s=clamp((ab*t-ap)/aa,0.,1.); t=clamp((ab*s+bp)/bb,0.,m); return length(p+a*s-b*t)-r*t; }`;
+/** 0-1: how squarely a bit of light lies over the man in the knight's sights (v: its place seen from the lens). Giants need no such care. */
+export const FOE = `uniform vec4 uAim; float onFoe(vec3 v){ if(uAim.w<.05||uAim.w>.51) return 0.; vec3 a=mat3(viewMatrix)*uAim.xyz; float s=uAim.w*2.; vec2 d=(v.xy*(a.z/min(v.z,-.1))-a.xy)/(vec2(.55,1.05)*s); return smoothstep(1.25,.55,length(d-vec2(0.,-.25)))*smoothstep(a.z*1.5,a.z*1.2,v.z); }`;
 export const VEIL = `if(uVeil>0.){ ${IGN} if(uVeil*1.1>ign) discard; }`;
 // Loose things (stones, spears, trees) melt as one piece when the lens is about to run into them.
 export const NEAR_LENS = `
@@ -137,7 +139,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   mats.block = weather(std('rock', { color: 0xece6dd }, 1.1), { ash: 0.62, reach: 0.7 }); // single dressed stones, toned to the brick
   mats.rubble = weather(std('rock', { color: 0xd8d2c8 }, 1.8), { ash: 0.7, reach: 0.7, grain: true, relief: 2.3 }); // the same stone lying loose and broken, seen from a step away
   mats.statue = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55 }); mats.pillar = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55, near: true });
-  mats.relic = weather(std('rock', { color: 0xcfc6ba }, 0.6), { ash: 0.55, reach: 0.42 }); // the great head: one unit tall, so its reach is a share of its scale
+  mats.relic = weather(std('rock', { color: 0xfff4e4 }, 0.7), { ash: 0.8, reach: 0.42 }); // the great head: one unit tall, so its reach is a share of its scale
   mats.paving = weather(std('paving'), { ash: 0.45, wet: 0.8 });
   mats.bark = weather(std('bark', {}, 1.2), { ash: 0.25, reach: 0.4, see: 2.6, relief: 0.37 });
   mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4, see: 1.8, ribs: true });
