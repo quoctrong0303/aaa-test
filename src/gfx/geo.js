@@ -172,3 +172,13 @@ export function weld(g) {
   const r = new THREE.BufferGeometry(); A.forEach((a, k) => { const s = a.itemSize, d = new a.array.constructor(m * s); for (let i = 0; i < m; i++) for (let c = 0; c < s; c++) d[i * s + c] = a.array[keep[i] * s + c]; r.setAttribute(names[k], new THREE.BufferAttribute(d, s, a.normalized)); });
   r.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(idx) : idx, 1)); r.userData = g.userData; return r;
 }
+
+/** For weak graphics chips, where vertices cost more than pixels: keeps about `keep` of the triangles as long as no surface moves further than `err` (metres, or a share of the size without `metres`).
+ * Only the index changes, so skin weights, colours and texture coordinates stay as they are. */
+export async function lighten(meshes, keep, err = 0.012, metres = false) {
+  const { MeshoptSimplifier: S } = await import('three/addons/libs/meshopt_simplifier.module.js'); await S.ready;
+  for (const g of new Set(meshes.map((m) => m.geometry))) {
+    const p = g.attributes.position; if (!g.index || g.index.count < 1500) continue; const P = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { P[i * 3] = p.getX(i); P[i * 3 + 1] = p.getY(i); P[i * 3 + 2] = p.getZ(i); }
+    const [idx] = S.simplify(new Uint32Array(g.index.array), P, 3, Math.floor((g.index.count * keep) / 3) * 3, err, metres ? ['ErrorAbsolute'] : []); if (idx.length) g.setIndex(new THREE.BufferAttribute(p.count < 65536 ? new Uint16Array(idx) : idx, 1));
+  }
+}

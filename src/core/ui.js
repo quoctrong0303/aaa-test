@@ -8,7 +8,7 @@ const ICON = {
   c: '<path d="M16 3c4 6 8 9 8 15a8 8 0 0 1-16 0c0-4 3-5 4-9 2 2 3 3 3 6 2-3 2-7 1-12z"/>',
   r: '<path d="M16 3l1.4 3v9h-2.8V6zM7 7l1.2 2.6v7.4H5.8V9.6zM25 7l1.2 2.6v7.4h-2.4V9.6z"/><path d="M16 17a7 7 0 1 0 0.01 0zM16 19.2a4.8 4.8 0 1 1-.01 0z" fill-rule="evenodd"/>',
 };
-const KEYS = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Light attack, chains four strikes'], ['Right click', 'Heavy attack, chains from lights'], ['Shift', 'Dodge or roll. Hold to sprint'], ['Space', 'Jump. Click in the air to plunge'], ['E', 'Lock on or release. Strike pale songs to turn them back'], ['Q', 'Blood Moon Slash'], ['F', 'Divine Execution'], ['R', 'Eclipse Ascension, when full'], ['C', 'Drink an ember'], ['G', 'Speak, listen, take'], ['Z', 'Toggle walk'], ['Esc', 'Pause']];
+const KEYS = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Light attack, chains four strikes'], ['Right click', 'Heavy attack. Each light opens a different one'], ['L R', 'Rising cut'], ['L L R', 'Whirl'], ['L L L R', 'Blood crescent'], ['Shift, L', 'Dash cut, and the chain goes on'], ['Shift', 'Dodge or roll. Hold to sprint'], ['Space', 'Jump. Click in the air to plunge'], ['E', 'Lock on or release. Strike pale songs to turn them back'], ['Q', 'Blood Moon Slash'], ['F', 'Divine Execution'], ['R', 'Eclipse Ascension, when full'], ['C', 'Drink an ember'], ['G', 'Speak, listen, take'], ['Z', 'Toggle walk'], ['Esc', 'Pause']];
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
 export class UI {
   constructor(G, root) {

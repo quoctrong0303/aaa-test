@@ -1,7 +1,7 @@
 // Keyboard + mouse. Buffered presses so inputs made during recovery frames still land.
 export class Input {
   constructor(el) {
-    this.el = el; this.keys = new Set(); this.presses = []; this.dx = 0; this.dy = 0; this.wheel = 0;
+    this.el = el; this.keys = new Set(); this.presses = []; this.now = 0; this.dx = 0; this.dy = 0; this.wheel = 0;
     this.enabled = false; this.onEscape = null; this.locked = false; this.onLockLost = null; this.lockWorks = false;
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape') { this.onEscape?.(); return; }
@@ -34,16 +34,13 @@ export class Input {
   }
   lock() { try { const p = this.el.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* unsupported: free-mouse camera still works */ } }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
-  press(code) { this.presses.push({ code, t: performance.now() }); if (this.presses.length > 6) this.presses.shift(); }
-  // Take the newest buffered press of any of these codes made within `ms`.
+  // The buffer runs on the game's clock, slowed with it: a press made while a hit holds the world still is not lost.
+  step(dt) { this.now += dt * 1000; while (this.presses.length && this.now - this.presses[0].t > 700) this.presses.shift(); }
+  press(code) { this.presses.push({ code, t: this.now }); if (this.presses.length > 6) this.presses.shift(); }
+  // Take the newest buffered press of any of these codes made within `ms`; older ones of the same codes go with it, so mashing never queues a second blow.
   take(codes, ms = 260) {
-    const now = performance.now();
-    for (let i = this.presses.length - 1; i >= 0; i--) {
-      const p = this.presses[i];
-      if (now - p.t > ms) { this.presses.splice(i, 1); continue; }
-      if (codes.includes(p.code)) { this.presses.splice(i, 1); return p.code; }
-    }
-    return null;
+    const p = this.presses.findLast((q) => codes.includes(q.code) && this.now - q.t <= ms); if (!p) return null;
+    this.presses = this.presses.filter((q) => !codes.includes(q.code)); return p.code;
   }
   down(c) { return this.keys.has(c); }
   clear() { this.presses.length = 0; this.dx = this.dy = this.wheel = 0; }

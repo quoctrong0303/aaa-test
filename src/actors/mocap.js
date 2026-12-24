@@ -13,7 +13,10 @@ const BIND = { upperR: zrot(-SIDE), foreR: zrot(-SIDE), // the hilt runs from th
 export const moves = {};
 // Per clip: lean the upper body into the cut (radians, for cuts captured too high to land) and seconds around the impact played at true speed
 // cutEnd: when the captured cut is over and the arms only lift the sword away; no trail is drawn after it
-export const TUNE = { light1: { lean: 0.42, linger: 0.06, cutEnd: 0.325 } }, UPPER = ['spine', 'chest', 'neck', 'upperR', 'foreR', 'handR', 'upperL', 'foreL', 'handL'], LEAN = new Q4(), XA = new V3(1, 0, 0);
+export const TUNE = { light1: { lean: 0.42, linger: 0.06, cutEnd: 0.325 } }, UPPER = ['spine', 'chest', 'neck', 'upperR', 'foreR', 'handR', 'upperL', 'foreL', 'handL'], LEAN = new Q4(), EU = new THREE.Euler(), XA = new V3(1, 0, 0);
+
+// How far each part turns with the legs when he runs sideways, and how much of the body's lean it takes
+const TWIST = { hips: 0.6, spine: 0.3, chest: 0.05, ...Object.fromEntries(['thigh', 'shin', 'foot'].flatMap((n) => [[n + 'R', 1], [n + 'L', 1]])) }, SWAY = { hips: 0.4, spine: 0.8, neck: 0.6, head: 0.3, ...Object.fromEntries(['thigh', 'shin', 'foot'].flatMap((n) => [[n + 'R', 0], [n + 'L', 0]])) };
 
 export async function loadMoves() {
   if (!file) return; const d = await (await fetch(file)).json(), i16 = (s) => new Int16Array(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer);
@@ -44,12 +47,13 @@ function warp(m, c, t, d, w = 0) { const hit = c?.hit || (c?.stab && [c.stab, c.
   return t < h ? a + (at - a) * clamp(t / h) : at + (b - at) * Ease.out(clamp((t - h) / (c.len - h))); }
 
 /** Call after rig.apply(). name: the clip wanted now (or null); c: its anims.js entry; t: seconds, or 0..1 when `cycle`. */
-export function overlay(rig, name, c, t, dt, { cycle = false, grip = 1, fade = 0.12 } = {}) {
+export function overlay(rig, name, c, t, dt, { cycle = false, grip = 1, fade = 0.12, carry = null } = {}) {
   const m = moves[name], S = (rig.mo ||= { key: null, k: 1, from: {}, hip: new V3(), now: {}, nh: new V3(), fade }), r = rig.r, d = rig.d; if (!m && S.key === null && S.k >= 1) return false;
-  const key = m ? name : null; if (key !== S.key) { for (const [n] of ORDER) (S.from[n] ||= new Q4()).copy(S.now[n] || r[n].q); S.hip.copy(S.live ? S.nh : r.hips.p); S.key = key; S.k = 0; S.fade = fade; }
+  const back = cycle && carry?.back, key = m ? name + (back ? '<' : '') : null; if (key !== S.key) { for (const [n] of ORDER) (S.from[n] ||= new Q4()).copy(S.now[n] || r[n].q); S.hip.copy(S.live ? S.nh : r.hips.p); S.key = key; S.k = 0; S.fade = fade; }
   S.k = Math.min(1, S.k + dt / S.fade); const k = smooth(0, 1, S.k), want = {}, h = new V3().copy(r.hips.p);
-  if (m) { const f = clamp(cycle ? ((t + (m.lead || 0)) % 1) * m.len : warp(m, c, t, d, TUNE[name]?.linger), 0, m.len) * m.fps; for (const [n] of ORDER) want[n] = turn(m, n, f, new Q4());
+  if (m) { const f = clamp(cycle ? ((back ? 2 - t + (m.lead || 0) : t + (m.lead || 0)) % 1) * m.len : warp(m, c, t, d, TUNE[name]?.linger), 0, m.len) * m.fps; for (const [n] of ORDER) want[n] = turn(m, n, f, new Q4());
     const lean = TUNE[name]?.lean; if (lean && c?.hit) { LEAN.setFromAxisAngle(XA, lean * smooth(0, c.hit[0], t) * (1 - smooth(c.hit[1], c.len * 0.85, t))); for (const n of UPPER) want[n].premultiply(LEAN); }
+    if (carry) { const y = cycle ? carry.legs : 0; for (const [n] of ORDER) { const u = SWAY[n] ?? 1; LEAN.setFromEuler(EU.set(carry.tilt[0] * u, (TWIST[n] ?? 0) * y + (n === 'head' ? 0.65 : n === 'neck' ? 0.3 : 0) * carry.look, carry.tilt[1] * u, 'YXZ')); want[n].premultiply(LEAN); } }
     hip(m, f, h).multiplyScalar(d.hipH); h.y += d.hipH; } else for (const [n] of ORDER) want[n] = r[n].q.clone();
   h.lerpVectors(S.hip, h, k); for (const [n] of ORDER) want[n].slerp(S.from[n], 1 - k);
   const lay = () => { rig.b.hips.position.copy(h); r.hips.p.copy(h); for (const [n, p] of ORDER) rig.set(n, p, want[n]); }; lay();
