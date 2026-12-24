@@ -84,7 +84,14 @@ export function injectWorld(s) {
 // Breaks up tiling, lays ash on top faces and grime in low areas.
 // bond: every row of the texture's tile starts somewhere else, or one tile stacked up a tall wall reads as vertical ribs.
 const shifted = (chunk) => THREE.ShaderChunk[chunk].replace(/texture2D\( (\w+), (v\w+Uv) \)/g, 'textureGrad($1,$2+vec2(gRow,0.),dFdx($2),dFdy($2))');
-function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false, reach = 1, see = 0, tall = 0, grain = false, relief = 0, near = false, whole = false, ribs = false } = {}) { // relief: long smooth things get a second, broader set of furrows // tall: a pole; its nearest point counts, not its foot
+// Old bone: grain and long splits run with it, the shell has flaked off in places over dark spongy marrow, and the foot is stained by the ground.
+const OLD_BONE = `{ vec2 q=vMapUv; float lum=diffuseColor.g/max(textureLod(map,q,7.).g,.004)*.5; float fine=smoothstep(26.,9.,distance(vWP,cameraPosition));
+  float fib=texture2D(uNoise,vec2(q.x*4.,q.y*.22)).r*.6+texture2D(uNoise,vec2(q.x*9.,q.y*.5+.3)).g*.4, big=texture2D(uNoise,vec2(q.x,q.y*.42)+.17).r, ed=texture2D(uNoise,vec2(q.x*3.,q.y*2.1)).r;
+  float fl=big+(ed-.5)*.30, flake=smoothstep(.635,.675,fl), lip=smoothstep(.57,.635,fl)*(1.-flake);
+  float c1=abs(texture2D(uNoise,vec2(q.x*2.,q.y*.17+.6)).r-.5), c2=abs(texture2D(uNoise,vec2(q.x*5.+.4,q.y*.6)).g-.5), crack=max(smoothstep(.022,.004,c1),.7*smoothstep(.024,.004,c2)*smoothstep(.45,.6,ed))*(.35+.65*fine);
+  float foot=smoothstep(5.,-.4,vWP.y+(big-.5)*7.); vec3 b=mix(vec3(.37,.345,.30),vec3(.20,.172,.14),clamp(2.8*(.60-fib),0.,1.)); b=mix(b,vec3(.135,.108,.085)*(.6+.8*ed),flake*.8); b*=(.62+.5*lum)*(1.+.3*lip)*(1.-.75*crack)*mix(vec3(1.),vec3(.58,.54,.50),foot);
+  diffuseColor.rgb=b*diffuse; }`;
+function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false, reach = 1, see = 0, tall = 0, grain = false, relief = 0, near = false, whole = false, ribs = false, old = false } = {}) { // relief: long smooth things get a second, broader set of furrows // tall: a pole; its nearest point counts, not its foot
   // see: long merged things (roots, ribs) open a wide window round the knight
   // whole: a loose stone goes altogether when it crowds the lens or stands between it and the knight; a bitten one looks broken
   // ribs: one rib of the beast on the road goes out whole when it crowds the lens (World.cull says which); its shadow stays
@@ -97,6 +104,7 @@ function weather(mat, { ash = 0.7, wet = 0, sway = 0, laid = false, bond = false
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoose;' + (whole ? 'varying float vWhole; uniform vec3 uKnight;' : '') + (tall ? 'uniform vec3 uKnight;' + SIGHT : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 io=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float ir=length(instanceMatrix[0].xyz)*' + reach.toFixed(2) + '; ' + (tall ? 'vec3 ax=mat3(instanceMatrix)[1]*' + tall.toFixed(2) + '; io+=ax*clamp(dot(cameraPosition-io,ax)/dot(ax,ax),0.,1.); ' : '') + 'vLoose=smoothstep(2.3,2.18,distance(io,cameraPosition)-ir)*step(cameraPosition.y-1.2,io.y+ir);' + (tall ? ' { vec3 ft=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz-cameraPosition; vLoose=max(vLoose,smoothstep(.12,0.,min(sightGap(ft,ax,uKnight+vec3(0.,1.,0.)-cameraPosition,.88,.5),sightGap(ft,ax,uAim.xyz,1.,uAim.w)))); }' : '') + (whole ? ' vWhole=1.; { vec3 kn=uKnight+vec3(0.,1.,0.)-cameraPosition, c=io-cameraPosition; float t=clamp(dot(c,kn)/dot(kn,kn),0.,.86); vLoose=max(vLoose,smoothstep(ir*.95+.3,ir*.95,length(c-kn*t))); }' : '') + '\n#else\n vLoose=0.;' + (whole ? ' vWhole=0.;' : '') + '\n#endif');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform vec3 uKnight; uniform float uFire,uTime,uSee; float gAsh; float gWet; float gRow; float gFar; varying float vLoose;' + (whole ? 'varying float vWhole;' : '') + (ribs ? 'uniform float uRib[16];' : '') + (laid ? CRATER : ''))
       .replace('#include <map_fragment>', `${laid ? 'if(holed(vWP-vec3(0.,.045,0.),.03,-1.)) discard;' : ''}\n${NEAR_LENS}\n${near ? 'if(length((vWP-cameraPosition).xz)+.8*(texture2D(uNoise,vWP.xz*.17+vWP.y*.13).r-.5)<3.3*uSee) discard;' : ''}${ribs ? `if(abs(vWP.x)<15.){ float rz=(62.9-vWP.z)/5.2, ri=floor(rz); if(ri>=0.&&ri<8.&&(rz-ri)*5.2<4.1){ ${IGN} if(uRib[int(ri)*2+(vWP.x>0.?1:0)]*uSee*1.05>ign) discard; } }` : ''}${whole ? 'if(vWhole<.5){' : ''}${see ? seeKnight(see) : ''}${whole ? '}' : ''}\n${bond ? 'gRow=fract(sin(floor(vMapUv.y)*12.9898)*43758.5453);\n' + shifted('map_fragment') : '#include <map_fragment>'}
+${old ? OLD_BONE : ''}
 ${grain ? ` { float g1=texture2D(map,vMapUv*2.7+.31).g, g2=texture2D(map,vMapUv.yx*.61+.17).g; diffuseColor.rgb*=vec3(.93,1.,.97)*(.45+.65*smoothstep(.07,.24,g1)+.55*smoothstep(.08,.22,g2)); } // a finer and a coarser grain over the baked one, or a big facet reads as folded paper` : ''}
 ${relief ? ` { float f=texture2D(map,vMapUv*${relief.toFixed(2)}+.17).g/max(textureLod(map,vMapUv,7.).g,.004), sc=texture2D(uNoise,vWP.xz*.31+vWP.y*.23).r; diffuseColor.rgb*=(.42+1.25*smoothstep(.55,1.35,f))*(.72+.56*sc); }` : ''}
 ${laid ? `       if(vWN.y>.95&&abs(vWP.y-.05)<.02){ vec4 a=texture2D(uNoise,vWP.xz*.21), b=texture2D(uNoise,vWP.xz*.83+.3); float wear=a.r*.62+b.g*.38; if(wear>.53) discard; diffuseColor.rgb*=mix(.62,.26,smoothstep(.38,.53,wear)); } // the inlay of the court: trodden thin, chipped, gone in places` : ''}
@@ -114,7 +122,7 @@ ${bond ? `       gFar=smoothstep(24.,75.,distance(vWP,cameraPosition)); if(gFar>
       .replace('#include <roughnessmap_fragment>', (bond ? shifted('roughnessmap_fragment') : '#include <roughnessmap_fragment>') + '\n roughnessFactor=mix(roughnessFactor,.96,gAsh); roughnessFactor=mix(roughnessFactor,.3,gWet);')
       .replace('#include <normal_fragment_maps>', (bond ? shifted('normal_fragment_maps') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gFar*.65));' : '#include <normal_fragment_maps>') + (relief ? `\n#ifdef USE_NORMALMAP_TANGENTSPACE\n { vec3 bn=texture2D(normalMap,vNormalMapUv*${relief.toFixed(2)}+.17).xyz*2.-1.; normal=normalize(normal+tbn*vec3(bn.xy*2.6,0.)); }\n#endif` : '') + '\n normal=normalize(mix(normal,nonPerturbedNormal,gWet*.85));');
   };
-  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}_${tall}${grain}${relief}${near}${whole}${ribs}${mat.type}`;
+  mat.customProgramCacheKey = () => `w${ash}${wet}${laid}${bond}${reach}${see}_${tall}${grain}${relief}${near}${whole}${ribs}${old}${mat.type}`;
   return mat;
 }
 
@@ -142,7 +150,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   mats.relic = weather(std('rock', { color: 0xfff4e4 }, 0.7), { ash: 0.8, reach: 0.42 }); // the great head: one unit tall, so its reach is a share of its scale
   mats.paving = weather(std('paving'), { ash: 0.45, wet: 0.8 });
   mats.bark = weather(std('bark', {}, 1.2), { ash: 0.25, reach: 0.4, see: 2.6, relief: 0.37 });
-  mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4, see: 1.8, ribs: true });
+  mats.bone = weather(std('rock', { color: 0xf5e6cc }, 0.45), { ash: 0.4, see: 1.8, ribs: true, old: !cheap });
   mats.iron = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, laid: true });
   mats.shield = weather(std('metal', { color: 0x4a2822, metalness: 0.4 }), { ash: 0.18 }); // painted boards: dusted iron lies on sand unseen
   mats.pole = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, reach: 0.3, tall: 5.6 });

@@ -102,6 +102,24 @@ export function tube(pts, seg = 8, sub = 5, ridged = 0) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
+// A rib of a giant, along points [[x,y,z,r],...] that lie near one z: flat like a real rib, with a groove down its inner side, knots, and a torn hollow end if it is broken.
+// UVs: once round (0..1), and metres * .3 along, so the grain of the bone can follow it.
+export function rib(pts, seed, { seg = 16, sub = 9, broken = false } = {}) {
+  const c = new THREE.CatmullRomCurve3(pts.map((p) => V(p[0], p[1], p[2]))), N = (pts.length - 1) * sub, L = c.getLength(), pos = [], idx = [], uv = [], T = V(), O = V(), W = V(), inward = -Math.sign(pts[0][0]) || 1;
+  const ring = (t, k, back) => {
+    const p = c.getPoint(t), f = t * (pts.length - 1), i0 = Math.min(Math.floor(f), pts.length - 2), r = lerp(pts[i0][3], pts[i0 + 1][3], f - i0) * k; c.getTangent(t, T); O.set(T.y, -T.x, 0).normalize().multiplyScalar(inward); W.crossVectors(T, O).normalize();
+    for (let i = 0; i <= seg; i++) {
+      const a = (i % seg) / seg * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), knot = 1 + 0.34 * (vnoise(t * L * 0.55 + seed * 7, ca * 0.8 + seed) - 0.5) + 0.16 * (vnoise(t * L * 1.9 + seed * 3, sa * 1.5 + ca + 9) - 0.5), flat = 0.8 * (1 - 0.34 * Math.exp(-((1 - ca) ** 2) * 14)); // ca = 1: the side towards the road
+      const o = ca * r * knot * flat, w = sa * r * 1.06 * Math.min(knot, 1.06), b = back * (0.35 + 1.5 * vnoise(i % seg * 1.7 + seed, back * 3));
+      pos.push(p.x + O.x * o + W.x * w - T.x * b, p.y + O.y * o + W.y * w - T.y * b, p.z + O.z * o + W.z * w - T.z * b); uv.push(i / seg, t * L * 0.3 - back * 0.3);
+    }
+  };
+  for (let j = 0; j <= N; j++) ring(j / N, 1, broken && j === N ? 0.7 : 0); if (broken) { ring(1, 0.7, 0.75); ring(1, 0.45, 1.5); ring(1, 0.02, 1.7); }
+  const rows = pos.length / 3 / (seg + 1); for (let j = 0; j < rows - 1; j++) for (let i = 0; i < seg; i++) { const a = j * (seg + 1) + i, b = a + 1, d = a + seg + 1; idx.push(a, b, d, b, d + 1, d); }
+  if (inward > 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
 // Blade with central ridge/fuller, along +Y. prof: [y, halfWidth, halfThickness, xOffset]
 export function blade(prof, fuller = 0.45) {
   const pos = [], idx = [];
