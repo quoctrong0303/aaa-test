@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "description": "Executioner model and skill-set prototype",
   "scripts": {
-    "start": "python3 -m http.server 5173 -d viewer"
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node --check server.mjs viewer/play.js viewer/vfx-eclipse.js",
+    "lint": "node --check server.mjs viewer/play.js viewer/vfx-eclipse.js"
   },
   "keywords": [],
   "author": "",
