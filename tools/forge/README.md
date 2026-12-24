@@ -15,7 +15,7 @@ sheet -> cut -> mesh -> marks -> refine -> review -> rig -> motion -> check
 | marks | A vision model finds the same body points on the sheet and on the mesh | `landmarks.mjs` |
 | refine | Bends the mesh to the points, applies the asset's corrections, adds hard parts, repaints from the sheet, makes PBR maps | `refine.py`, `attach.py` |
 | review | Renders six angles, measures the outlines, and a vision model scores them against the sheet | `views.py`, `critic.mjs` |
-| rig, motion | Skeleton, heat-diffused weights, procedural clips | `rig.py`, `motion.py`; humanoids: `../character/blender/hybrid.py` |
+| rig, motion | Skeleton, heat-diffused weights, procedural clips | `rig.py`, `motion.py`, or `wyrm.py` for an asset with `"motion": "wyrm.py"`; humanoids: `../character/blender/hybrid.py` |
 | check | Budget, skin, clips, scale, foot sliding, read from the exported file | `check.py` |
 
 ## Run
@@ -78,7 +78,7 @@ When no generator is available, or the horns and wings must be exact, a creature
 ## Requirements for rigging
 
 - Humanoid: one standing figure, arms clear of the body (A-pose or T-pose), facing forward. The importer measures the joints and stops with a reason if it cannot. 17 bones; idle, walk, run, guard. No fingers and no face.
-- Creature: four legs on the ground, clear of each other; side view on the sheet. 27 bones (more with wings), at most 4 per vertex.
+- Creature: four legs on the ground, clear of each other; side view on the sheet. 27 bones (53 for Veyrath, with neck, tail and wing fingers), at most 4 per vertex. Longer necks and tails are `chains`, wing fingers are `wing` in the asset file.
 - Attack windows, stride and leaps are written into the GLB (`asset.extras.clips`); the game reads them from there, so rebuilt clips stay fair.
 
 ## Results so far (23 December 2026)
@@ -87,7 +87,7 @@ When no generator is available, or the horns and wings must be exact, a creature
 |---|---|---|---|---|---|
 | Pyrehound | large monster | TRELLIS, 3 views | 67.9, 68.7, 69.2, 74.6, 73.2, 75.0, 72.9 | all 18 rules pass | not approved (pass mark 80); in the game only with `?beasts=on` |
 | Sera | humanoid | Blender script | 69.1, 73.8, 74.7, 73.0 | all 14 rules pass | not approved by the critic; the improved model replaces the older one in the game |
-| Veyrath | dragon boss | Blender script | 74.1, 72.0, 75.2, 76.1 | all 18 rules pass; wings, jaw and legs looked at in ten poses | not approved (pass mark 80); in the game as a trial boss (`src/actors/wyrm.js`) |
+| Veyrath | dragon boss | Blender script | 74.1, 72.0, 75.2, 76.1 | all 18 rules pass; 27 clips looked at in the viewer and in the game | not approved (pass mark 80); in the game as a trial boss (`src/actors/wyrm.js`) |
 
 What the numbers say: the first corrections gained about 6 points each, then the scores moved within about 2 points either way. The critic also began to contradict itself (the same collar was "mustard" and then "olive"), so further rounds on the same mesh measure noise. The next real gain needs a better mesh (`tripo` or `trellis2`), and for Sera modelled hair and boots.
 

@@ -12,7 +12,7 @@ There are two rigs. Choose first; everything else follows from it.
 | Runtime | `src/actors/rig.js` `Humanoid`: poses are solved by IK in the browser | `src/actors/beast.js` `ClipRig`: baked clips from the GLB |
 | Skeleton made by | `tools/character/blender/rigging.py` | `tools/forge/rig.py` |
 | Weights | analytic, from joint planes | heat diffusion on a welded copy |
-| Animation | keyframes in JavaScript (`anims.js`), nothing in the GLB | `tools/forge/motion.py`, exported in the GLB |
+| Animation | keyframes in JavaScript (`anims.js`), nothing in the GLB | `tools/forge/motion.py` (Veyrath: `wyrm.py`), exported in the GLB |
 | Example | `sera_dress.py`, `azrael_armor.py` | `sculpt/veyrath.py` |
 
 ## Humanoid
@@ -41,6 +41,8 @@ There are two rigs. Choose first; everything else follows from it.
 - `hock` is the backward-pointing joint of the hind leg, not the knee.
 - `jawhinge` sits below and behind the eye. Too far forward and the mouth opens like a drawer.
 - Wings: `wingbase wingelbow wingwrist wingtip`, and name the bones of a wing skin in its part (`bones`), so it is shared between them by distance.
+- A wing that must open and shut needs its fingers: `wing` in the asset file (`fingers`, `arm`, `parts`) gives `fa1L`…`fd2R` under `wing2`, and each strip of skin is shared between the two fingers it hangs from. One stiff sheet only flaps.
+- A long neck or tail: `chains`, a list of points per chain (`neck` 5 points = 4 bones, `tail` 9 = 8). Two or three bones bend like a broken stick.
 
 **Parts:** horns, claws and teeth are rigid and name their `bone`; without one they follow the skin at their foot. Heat runs on the body only.
 

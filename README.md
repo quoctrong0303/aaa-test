@@ -41,7 +41,7 @@ The game picks a quality level from your graphics card. Change it under Settings
 
 Six echoes are hidden along the way. Your two choices with Sera change lines in the epilogue. Progress is saved at checkpoints in the browser (`localStorage`); Continue appears on the title screen. "Face Azrael" goes straight to the boss.
 
-On the way back to the arch the ember draws down Veyrath, the Unlit Wyrm. "Face Veyrath" on the title screen fights the dragon alone. It bites, pounces, beats its wings, leaps back to breathe fire, and below half health dives from the air. The model is a trial: it scored 76 against the forge's pass mark of 80.
+On the way back to the arch the ember draws down Veyrath, the Unlit Wyrm. "Face Veyrath" on the title screen fights the dragon alone. It bites and snaps, rakes with its claws, sweeps its tail at whoever stands behind it, pounces, rears up and shakes the ground, leaps back to breathe or spit fire. Below half health it dives from the air and flies over with a line of fire. The model is a trial: it scored 76 against the forge's pass mark of 80.
 
 ## Code
 

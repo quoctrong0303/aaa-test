@@ -54,8 +54,21 @@ One pose is a set of controls (`fw up pitch roll yaw spine neck head jaw tail fo
 - **Feet must not slide.** Ground speed = stride / length. The actor sets `timeScale = speed * length / stride`, so the clip fits any speed near its own. Do not play a walk at more than about 1.6 times its speed; change to the run.
 - Loops: the last frame equals the first. `motion.py` samples it that way; keep every sine a whole number of turns.
 - Quaternions of neighbouring keys must have the same sign, or a limb spins the long way round.
-- Baked clips stand on the ground. In flight, fold the legs in code after the mixer (`Wyrm.tuck`).
+- Clips of `motion.py` stand on the ground.
 - Wings stop where they would meet over the back (`ROOM`).
+
+### A large beast: `wyrm.py`
+
+Veyrath's clips come from `wyrm.py`: plain numpy, keyed controls, leg IK in three dimensions, about 25 seconds for all 27 clips (`--only bite,walk` for some).
+
+- **Lag makes it alive.** Every joint along the neck, tail and wing reads the same control a little later than the one before it. One clock for all joints looks like a puppet.
+- The body starts, the head arrives last; in a blow the paws take the weight first. Every attack has a wind-up the player can read, and a recovery he can use.
+- The head holds its line in the world while the body rolls. In the game it also looks at the prey, within the reach of the neck.
+- Fingers fold before the arm on the upstroke and open before the downstroke.
+- Look at the speed of the fastest joint (printed per clip). Above about 40 rad/s something flips; it is seldom a fast move.
+- Tail, wings and jaw must not go through the ground: test the lowest point of each pose, not only the paws.
+- A turned body swings its tail the opposite way. Place the prey where the attack is chosen (behind him, for the tail) and measure the hit; it is easy to sweep the empty side.
+- A flight path over ruins is tested against the colliders, both wing tips included, and the clearest of several is taken.
 
 ## In the actor
 

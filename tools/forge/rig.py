@@ -71,15 +71,19 @@ if 'neckmid' in mk:
 bone('hips', c_hip, c_mid)
 bone('spine', c_mid, c_chest, 'hips')
 bone('chest', c_chest, neck0, 'spine')
-bone('neck1', neck0, n1, 'chest')
-bone('neck2', n1, skull, 'neck1')
-bone('head', skull, [0, *mk['nose']], 'neck2')
+CH = {k: np.array(v) * H for k, v in A.get('chains', {}).items()}  # a long neck or tail may bring its own line of joints
+N_ = CH.get('neck', np.array([neck0, n1, skull]))
+tip['chest'], skull = N_[0], N_[-1]
+for i in range(len(N_) - 1):
+    bone(f'neck{i + 1}', N_[i], N_[i + 1], f'neck{i}' if i else 'chest')
+bone('head', skull, [0, *mk['nose']], f'neck{len(N_) - 1}')
 hinge = np.array([0, *(mk['jawhinge'] * .8 + skull[1:] * .2)])
 bone('jaw', hinge, [0, *mk['chin']], 'head')
 t0, t2, t3 = (np.array([0, *mk[k]] if len(mk[k]) == 2 else mk[k]) if k in mk else None for k in ('tailbase', 'tailmid', 'tailtip'))
 t2 = (t0 + t3) / 2 if t2 is None else t2
 T = [t0 * [1, 1, 1] - [0, 0.02 * H, 0.01 * H], (t0 + t2) / 2, t2, (t2 + t3) / 2, t3]
-for i in range(4):
+T = CH.get('tail', T)
+for i in range(len(T) - 1):
     bone(f'tail{i + 1}', T[i], T[i + 1], f'tail{i}' if i else 'hips')
 S = {}
 S['shoulder'], S['elbow'], S['wrist'] = middle(sh, .08), middle(mk['elbow']), middle(mk['wrist'])
@@ -99,8 +103,12 @@ for s, g in (('L', 1), ('R', -1)):
         bone(n + s, m(h), m(t), q + (s if q not in ('chest', 'hips') else ''))
     if wing:
         w = [middle(mk[k], .05) * [g, 1, 1] for k in ('wingbase', 'wingelbow', 'wingwrist', 'wingtip')]
-        for i in range(3):
+        FG = {k: np.array(v) * H * [g, 1, 1] for k, v in A.get('wing', {}).get('fingers', {}).items()}
+        for i in range(2 if FG else 3):
             bone(f'wing{i + 1}{s}', w[i], w[i + 1], f'wing{i}{s}' if i else 'chest')
+        for k, P in FG.items():                                  # a hand with fingers: the wing can open like a fan
+            for i in range(len(P) - 1):
+                bone(f'f{k}{i + 1}{s}', P[i], P[i + 1], f'f{k}{i}{s}' if i else f'wing2{s}')
 
 arm = bpy.data.objects.new('rig', bpy.data.armatures.new('rig'))
 bpy.context.scene.collection.objects.link(arm)
@@ -140,7 +148,11 @@ bpy.ops.object.select_all(action='DESELECT')
 wo.select_set(True)
 arm.select_set(True)
 bpy.context.view_layer.objects.active = arm
+for b in arm.data.bones:                                         # the fingers move their own shells only, never the flesh
+    b.use_deform = not (b.name[0] == 'f' and b.name[2:3].isdigit())
 bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+for b in arm.data.bones:
+    b.use_deform = True
 names = list(J)
 W = np.zeros((len(q), len(names)))
 ix = {g.index: names.index(g.name) for g in wo.vertex_groups}
@@ -178,10 +190,56 @@ W[:, jaw] += low
 W[:, head] += face - low
 W[:, jaw] *= 1 if A.get('jaw', True) else 0
 W[W.sum(1) < 1e-6, head] = 1
+
+
+def along(P, x):
+    """How far along the line of joints P each point lies (0 to the number of bones), and its distance from the line."""
+    d = []
+    for i in range(len(P) - 1):
+        e = P[i + 1] - P[i]
+        t = np.clip((x - P[i]) @ e / (e @ e), 0, 1)
+        d.append((np.linalg.norm(x - P[i] - t[:, None] * e, axis=1), i + t))
+    d = np.array(d)
+    j = d[:, 0].argmin(0)
+    return d[j, 1, np.arange(len(x))], d[j, 0, np.arange(len(x))]
+
+
+def wing_share(kind, x, s):
+    """Weights of one shell of a fingered wing: a finger bends at its knuckle, a skin is shared by the two edges it hangs between."""
+    K, g = A['wing'], np.array([1 if s == 'L' else -1, 1, 1])
+    G = np.zeros((len(x), len(names)))
+    if kind in names or kind + s in names:
+        G[:, names.index(kind + s if kind + s in names else kind)] = 1
+        return G
+
+    def edge(k):
+        P = np.array(K['arm'] if k == 'arm' else K['fingers'][k]) * H * g
+        u, d = along(P, x)
+        E = np.zeros_like(G)
+        if k == 'arm':
+            at = np.arange(len(P))
+            for n, v in (('wing2' + s, [1, 1, .5, 0, 0]), ('wing1' + s, [0, 0, .5, .55, 0]), ('chest', [0, 0, 0, .45, 1])):
+                E[:, names.index(n)] = np.interp(u, at, v)
+        else:
+            m = ss((u - 1) / .5 + .5)
+            E[:, names.index(f'f{k}1{s}')], E[:, names.index(f'f{k}2{s}')] = 1 - m, m
+        return E, d
+    e = [edge(k) for k in kind.split('-')]
+    if len(e) == 1:
+        return e[0][0]
+    u = (e[0][1] / np.maximum(e[0][1] + e[1][1], 1e-9))[:, None]
+    return e[0][0] * (1 - u) + e[1][0] * u
+
+
 pf = os.path.splitext(a.model)[0] + '-parts.json'
 if wp.any():                                                     # a part moves as one piece with the skin at its foot, or with the bone the asset names
-    body = np.nonzero(wp == 0)[0]
+    body, seen = np.nonzero(wp == 0)[0], {}
     for i, x in enumerate(json.load(open(pf)), 1):
+        if x.get('bones') and 'wing' in A:
+            k = seen.get('wing', 0)
+            seen['wing'] = k + 1                                 # shells come in pairs, left then right
+            W[wp == i] = wing_share(A['wing']['parts'][k // 2], q[wp == i], 'LR'[k % 2])
+            continue
         if x.get('bones'):                                       # a wing skin is shared by the bones it names, by distance
             k = [names.index(n) for n in x['bones']]
             d = 1 / (dist(q[wp == i])[:, k] + 0.012 * H) ** 4

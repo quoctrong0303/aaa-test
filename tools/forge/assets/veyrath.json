@@ -6,24 +6,9 @@
  "height": 5.5,
  "brief": "a majestic boss dragon, the fallen steed of the sun. A heavy-chested four-legged western dragon with a long arched neck, strong hind legs, slimmer forelegs, long tapering tail, and two large wings half folded above the back, clear of the body. Overlapping soot-black scales with midnight-blue sheen, broad pale ash-coloured belly plates. A narrow noble head with a crown of five long horns sweeping back like a broken solar halo, made of aged gilded bone, the horns on the creature's own right side snapped short, as drawn on the sheet. Torn dark wing membranes with thin ember edges. Hollow chest furnace: ember light glowing through cracked plates at the breast. Worn brass harness rings on the neck.",
  "views": {
-  "left": [
-   0,
-   0,
-   0.456,
-   1
-  ],
-  "front": [
-   0.395,
-   0,
-   0.68,
-   1
-  ],
-  "back": [
-   0.69,
-   0,
-   0.98,
-   0.795
-  ]
+  "left": [0, 0, 0.456, 1],
+  "front": [0.395, 0, 0.68, 1],
+  "back": [0.69, 0, 0.98, 0.795]
  },
  "mesh": {
   "provider": "blender",
@@ -37,110 +22,100 @@
   "brightness": 0.68,
   "saturation": 1.2
  },
- "head": [
-  0.1,
-  0.8,
-  0.24
- ],
+ "head": [0.1, 0.8, 0.24],
  "budget": 80000,
  "joints": {
-  "withers": [
-   -0.21,
-   0.56
+  "withers": [-0.21, 0.56],
+  "shoulder": [-0.3, 0.42],
+  "elbow": [-0.245, 0.265],
+  "wrist": [-0.298, 0.1],
+  "forepaw": [-0.4, 0.02],
+  "foreheel": [-0.285, 0.02],
+  "hip": [0.02, 0.37],
+  "knee": [-0.02, 0.215],
+  "hock": [0.1, 0.165],
+  "hindpaw": [-0.02, 0.02],
+  "hindheel": [0.095, 0.02],
+  "tailbase": [0.08, 0.33],
+  "tailmid": [0.018, 0.31, 0.14],
+  "tailtip": [0.192, 0.645, 0.08],
+  "nose": [-0.645, 0.74],
+  "chin": [-0.61, 0.68],
+  "jawhinge": [-0.515, 0.735],
+  "poll": [-0.47, 0.82],
+  "croup": [0.0, 0.458],
+  "neckmid": [-0.4, 0.65],
+  "wingbase": [-0.2, 0.535],
+  "wingelbow": [-0.045, 0.6],
+  "wingwrist": [-0.155, 0.8],
+  "wingtip": [0.41, 0.34]
+ },
+ "chains": {
+  "neck": [
+   [0, -0.33, 0.487],
+   [0, -0.396, 0.555],
+   [0, -0.405, 0.63],
+   [0, -0.42, 0.71],
+   [0, -0.479, 0.782]
   ],
-  "shoulder": [
-   -0.3,
-   0.42
-  ],
-  "elbow": [
-   -0.245,
-   0.265
-  ],
-  "wrist": [
-   -0.298,
-   0.1
-  ],
-  "forepaw": [
-   -0.4,
-   0.02
-  ],
-  "foreheel": [
-   -0.285,
-   0.02
-  ],
-  "hip": [
-   0.02,
-   0.37
-  ],
-  "knee": [
-   -0.02,
-   0.215
-  ],
-  "hock": [
-   0.1,
-   0.165
-  ],
-  "hindpaw": [
-   -0.02,
-   0.02
-  ],
-  "hindheel": [
-   0.095,
-   0.02
-  ],
-  "tailbase": [
-   0.08,
-   0.33
-  ],
-  "tailmid": [
-   0.018,
-   0.31,
-   0.14
-  ],
-  "tailtip": [
-   0.192,
-   0.645,
-   0.08
-  ],
-  "nose": [
-   -0.645,
-   0.74
-  ],
-  "chin": [
-   -0.61,
-   0.68
-  ],
-  "jawhinge": [
-   -0.515,
-   0.735
-  ],
-  "poll": [
-   -0.47,
-   0.82
-  ],
-  "croup": [
-   0.0,
-   0.458
-  ],
-  "neckmid": [
-   -0.4,
-   0.65
-  ],
-  "wingbase": [
-   -0.2,
-   0.535
-  ],
-  "wingelbow": [
-   -0.045,
-   0.6
-  ],
-  "wingwrist": [
-   -0.155,
-   0.8
-  ],
-  "wingtip": [
-   0.41,
-   0.34
+  "tail": [
+   [0.0, 0.045, 0.34],
+   [0.0, 0.1275, 0.285],
+   [0.0, 0.205, 0.208],
+   [0.0089, 0.2825, 0.144],
+   [0.0403, 0.355, 0.118],
+   [0.0847, 0.43, 0.104],
+   [0.1265, 0.5, 0.101],
+   [0.1646, 0.575, 0.099],
+   [0.1908, 0.646, 0.079]
   ]
- }
+ },
+ "wing": {
+  "fingers": {
+   "a": [
+    [0.238, -0.155, 0.798],
+    [0.247, 0.04, 0.645],
+    [0.225, 0.145, 0.47]
+   ],
+   "b": [
+    [0.238, -0.155, 0.798],
+    [0.3, 0.1, 0.66],
+    [0.3, 0.28, 0.41]
+   ],
+   "c": [
+    [0.246, -0.15, 0.8],
+    [0.357, 0.116, 0.683],
+    [0.38, 0.414, 0.33]
+   ],
+   "d": [
+    [0.244, -0.148, 0.806],
+    [0.341, 0.126, 0.722],
+    [0.38, 0.38, 0.458]
+   ]
+  },
+  "arm": [
+   [0.238, -0.155, 0.798],
+   [0.205, -0.085, 0.69],
+   [0.188, -0.045, 0.6],
+   [0.12, -0.075, 0.505],
+   [0.086, -0.06, 0.44]
+  ],
+  "parts": [
+   "a",
+   "a",
+   "b",
+   "b",
+   "c",
+   "c",
+   "d",
+   "d",
+   "wing2",
+   "arm-a",
+   "a-b",
+   "b-c",
+   "c-d",
+   "arm"
+  ]
+ },
+ "motion": "wyrm.py"
 }

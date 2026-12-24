@@ -31,7 +31,8 @@ def acc(i):
     v = G['bufferViews'][x['bufferView']]
     t, w = np.dtype(TYPE[x['componentType']]), WIDE[x['type']]
     o, s = v.get('byteOffset', 0) + x.get('byteOffset', 0), v.get('byteStride', 0) or t.itemsize * w
-    return np.ndarray((x['count'], w), t, B, o, (s, t.itemsize)).copy()
+    q = np.ndarray((x['count'], w), t, B, o, (s, t.itemsize)).copy()
+    return q / np.iinfo(t).max if x.get('normalized') else q     # integers that stand for fractions
 
 
 rows = []

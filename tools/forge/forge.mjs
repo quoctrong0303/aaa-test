@@ -80,8 +80,9 @@ export async function forge(id, o = {}) {
     const dir = join(ROOT, 'tools/character/blender'); mkdirSync(at('human'), { recursive: true });
     if (!await step('rig', sha(model, A.height, join(dir, 'hybrid.py'), join(dir, 'rigging.py'), join(dir, 'anim.py')), [final], async () => { const l = (await blender('hybrid.py', ['--model', model, '--out', at('human'), '--height', A.height], dir)).map((x) => JSON.parse(x)); for (const x of l) if (x.joints) say('  joints', JSON.stringify(x.joints)); copyFileSync(at('human', 'character.glb'), final); })) return S;
   } else {
-    if (!await step('rig', sha(model, A.rig, A.joints, code('rig.py')), [rigged], async () => { writeFileSync(at('asset.json'), JSON.stringify(A)); say(' ', (await blender('rig.py', ['--model', model, '--asset', at('asset.json'), '--marks', at('marks-on-sheet.json'), '--out', rigged])).at(-1)); })) return S;
-    if (!await step('motion', sha(rigged, A.rig, A.motion, code('motion.py')), [final], async () => say(' ', (await blender('motion.py', ['--model', rigged, '--asset', at('asset.json'), '--out', final])).at(-1)))) return S;
+    if (!await step('rig', sha(model, A.rig, A.joints, ...(A.chains || A.wing ? [A.chains, A.wing] : []), code('rig.py')), [rigged], async () => { writeFileSync(at('asset.json'), JSON.stringify(A)); say(' ', (await blender('rig.py', ['--model', model, '--asset', at('asset.json'), '--marks', at('marks-on-sheet.json'), '--out', rigged])).at(-1)); })) return S;
+    const mover = A.motion === 'wyrm.py' ? A.motion : 'motion.py'; // a big winged beast has a script of its own
+    if (!await step('motion', sha(rigged, A.rig, A.motion, A.motion === 'wyrm.py' ? at('asset.json') : 0, code(mover)), [final], async () => say(' ', (await blender(mover, ['--model', rigged, '--asset', at('asset.json'), '--out', final])).at(-1)))) return S;
   }
   await step('check', sha(final, code('check.py')), [at('check.json')], async () => { const l = await blender('check.py', ['--model', final, '--asset', file, '--out', at('check.json')]); for (const x of l) say(' ', x); });
   say('finished:', final); return S;
