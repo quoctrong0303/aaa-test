@@ -32,7 +32,7 @@ export class Cantor extends Husk {
     if (!this.alive) { this.dis += dt; if (this.dis > 0.7) { u.uDis.value = (this.dis - 0.7) * 0.7; } G.vfx.strikes.cremate(this, dt, COLD); if (this.dis > 2.3) { this.rig.group.visible = false; return; } }
     const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, d = Math.hypot(dx, dz), far = d > 62; this.rig.group.visible = !far; if (far) return; const ty = Math.atan2(dx, dz); let spd = 0, mx = 0, mz = 0; this.poise = Math.max(0, this.poise - dt * 12); this.blinkCd -= dt;
     if (this.alive) {
-      if (this.state === 'idle' && d < 17 && !P.dead && this.clearShot()) this.wake(); if (this.state === 'fight' && (d > 40 || P.dead)) this.state = 'idle';
+      if (this.state === 'idle' && d < 17 && !(G.safeT > 0) && !P.dead && this.clearShot()) this.wake(); if (this.state === 'fight' && (d > 40 || P.dead)) this.state = 'idle';
       if (!this.act && this.state === 'fight') {
         this.yaw = turnTo(this.yaw, ty, 4 * dt); this.wait -= dt; this.see = (this.seeT = (this.seeT || 0) - dt) <= 0 ? ((this.seeT = 0.3), this.clearShot()) : this.see; const ux = dx / d, uz = dz / d;
         if (d < 3.6 && this.blinkCd <= 0) this.blink(); else if (d > 13 || !this.see) { spd = 3.4; mx = ux; mz = uz; } else if (d < 6.5) { spd = 2.7; mx = -ux * 0.9 + uz * 0.4 * this.side; mz = -uz * 0.9 - ux * 0.4 * this.side; } else { spd = 1.3; mx = uz * this.side; mz = -ux * this.side; }

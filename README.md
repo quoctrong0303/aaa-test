@@ -18,14 +18,14 @@ The game picks a quality level from your graphics card. Change it under Settings
 | Key | Action |
 |---|---|
 | W A S D, mouse | Move, look |
-| Shift | Dodge or roll, hold to sprint |
+| Shift (or V) | Dodge or roll; hold Shift to sprint. Breath is only spent in a fight |
 | Space | Jump, click in the air to plunge |
 | Left / right click | Light chain / heavy attack |
 | Left, right | Rising cut |
 | Left, left, right | Whirl |
 | Left, left, left, right | Blood crescent: a leaping turn that throws a short wave |
 | Shift, then left | Dash cut; the chain goes on where it was |
-| E | Lock on |
+| E | Lock on; the wheel or Tab passes to the next foe |
 | Q, F, R | Blood Moon Slash, Divine Execution, Eclipse Ascension (when full) |
 | C | Drink an ember (heal) |
 | G | Speak, listen, take |

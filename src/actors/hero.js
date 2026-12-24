@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { shared, SEE_KNIGHT, VEIL, lowCost } from '../gfx/materials.js';
-import { lighten } from '../gfx/geo.js';
+import { lighten, shrink } from '../gfx/geo.js';
 import knight from '../assets/knight.glb?url';
 import azrael from '../assets/azrael.glb?url';
 import sera from '../assets/sera.glb?url';
@@ -32,7 +32,7 @@ export async function loadCantor(id) { return id === 'classic' ? null : (choir =
 
 const KEEP = { [knight]: 0.34, [azrael]: 0.36, [sera]: 0.32, [thrall]: 0.27, [husk]: 0.27, [cantor]: 0.27 };
 async function loadModel(url) {
-  const g = await new GLTFLoader().loadAsync(url), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); }); if (lowCost) await lighten(meshes, KEEP[url] ?? 0.35);
+  const g = await new GLTFLoader().loadAsync(url), root = g.scene, J = {}; root.updateMatrixWorld(true); const meshes = []; root.traverse((o) => { if (o.isBone) J[o.name] = o.getWorldPosition(new V3()); if (o.isSkinnedMesh) meshes.push(o); }); if (lowCost) await Promise.all([lighten(meshes, KEEP[url] ?? 0.35), shrink(root)]);
   const missing = RIG.filter((n) => !J[n]); if (missing.length) throw new Error(`The model lacks the bones ${missing.join(', ')}`);
   const y = (a, b) => J[b].y - J[a].y, d = (a, b) => J[a].distanceTo(J[b]);
   const dims = { hipH: J.hips.y, spine: y('hips', 'spine'), chest: y('spine', 'chest'), neck: y('chest', 'neck'), head: y('neck', 'head'), shW: J.upperL.x, shY: y('chest', 'upperL'), upper: d('upperL', 'foreL'), fore: d('foreL', 'handL'), hipW: J.thighL.x, thigh: d('thighL', 'shinL'), shin: d('shinL', 'footL'), ankle: J.footL.y };

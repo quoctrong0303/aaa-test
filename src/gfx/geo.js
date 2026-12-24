@@ -182,3 +182,7 @@ export async function lighten(meshes, keep, err = 0.012, metres = false) {
     const [idx] = S.simplify(new Uint32Array(g.index.array), P, 3, Math.floor((g.index.count * keep) / 3) * 3, err, metres ? ['ErrorAbsolute'] : []); if (idx.length) g.setIndex(new THREE.BufferAttribute(p.count < 65536 ? new Uint16Array(idx) : idx, 1));
   }
 }
+/** On weak machines a character's pictures come down to `size` before they reach the graphics card: a quarter of the memory, and no difference at the size he is drawn. */
+export async function shrink(root, size = 1024) {
+  const seen = new Set(), jobs = []; root.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) for (const k in m) { const t = m[k], i = t?.isTexture && t.image; if (!i?.width || i.width <= size || seen.has(t.source)) continue; seen.add(t.source); jobs.push(createImageBitmap(i, { resizeWidth: size, resizeHeight: Math.round((i.height * size) / i.width), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((b) => { t.source.data = b; t.source.needsUpdate = true; i.close?.(); }).catch(() => {})); } }); await Promise.all(jobs);
+}

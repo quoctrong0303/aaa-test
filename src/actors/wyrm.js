@@ -4,12 +4,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Beast, ClipRig } from './beast.js';
 import veyrath from '../assets/veyrath.glb?url';
 import { shared, lowCost } from '../gfx/materials.js';
-import { lighten } from '../gfx/geo.js';
+import { lighten, shrink } from '../gfx/geo.js';
 import { clamp, damp, turnTo, rand, wrapPi, Ease } from '../core/utils.js';
 const V3 = THREE.Vector3, HOT = [1, 0.6, 0.3], WHITE = [1, 0.86, 0.62], SUN = [1, 0.34, 0.07], ASH = [0.03, 0.02, 0.022];
 export const LAIR = { x: 7, z: 12, r: 14, yaw: -1.25 }; // the open ground before the arch
 let file = null;
-export async function loadWyrm() { const g = await new GLTFLoader().loadAsync(veyrath), x = g.asset.extras; if (!x?.clips?.breath || !g.animations.length) throw new Error('The wyrm has no clips'); if (lowCost) { const l = []; g.scene.traverse((o) => { if (o.isMesh) l.push(o); }); await lighten(l, 0.4); } file = { scene: g.scene, clips: g.animations, info: x }; }
+export async function loadWyrm() { const g = await new GLTFLoader().loadAsync(veyrath), x = g.asset.extras; if (!x?.clips?.breath || !g.animations.length) throw new Error('The wyrm has no clips'); if (lowCost) { const l = []; g.scene.traverse((o) => { if (o.isMesh) l.push(o); }); await Promise.all([lighten(l, 0.4), shrink(g.scene)]); } file = { scene: g.scene, clips: g.animations, info: x }; }
 export const hasWyrm = () => !!file;
 
 export class Wyrm extends Beast {
@@ -52,7 +52,7 @@ export class Wyrm extends Beast {
     if (!this.alive) { this.dis += dt; this.alt = Math.max(0, this.alt - dt * 9); this.air = damp(this.air, 0, 5, dt); this.ground(); if (this.dis > 3) { R.u.uDis.value = (this.dis - 3) * 0.32; for (let i = 0; i < 2; i++) { R.boneWorld(['chest', 'hips', 'neck2', 'head', 'tail2', 'wing2L', 'wing2R'][(rand() * 7) | 0], this.a); G.vfx.burst(this.a, 2, [1, 0.45, 0.14], { speed: 1.2, grav: 1.8, life: 1.7, size: 0.11, r: 0.9 }); } } if (this.dis > 6.4) { R.group.visible = false; return; } R.mixer.update(dt); return; }
     const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1, ty = Math.atan2(dx, dz), off = wrapPi(ty - this.yaw); this.poise = Math.max(0, this.poise - dt * 9); let spd = 0, turn = 0;
     if (this.state === 'land') this.landing(dt);
-    if (this.state === 'idle' && d < 24 && !P.dead && G.state === 'play') this.wake(); if (this.state === 'fight' && (d > 48 || P.dead)) { this.state = 'idle'; }
+    if (this.state === 'idle' && d < 24 && !P.dead && !(G.safeT > 1.6) && G.state === 'play') this.wake(); if (this.state === 'fight' && (d > 48 || P.dead)) { this.state = 'idle'; }
     if (this.state === 'fight' && !this.act && G.state === 'play') { this.think(dt, d, off); if (!this.act) { if (Math.abs(off) > 0.12) { turn = 1; this.yaw = turnTo(this.yaw, ty, (this.enraged ? 2.3 : 1.8) * dt); } if (Math.abs(off) < 1) spd = d > 12 ? 7.5 : d > 5.4 ? 2.9 : 0; } }
     if (this.act) this.attack(dt, d, ty);
     this.speed = damp(this.speed, spd, 4, dt); if (this.speed > 0.05 && !this.act) this.go(Math.sin(this.yaw) * this.speed * dt, Math.cos(this.yaw) * this.speed * dt);

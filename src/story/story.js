@@ -4,7 +4,7 @@ import { ARENA, CRYPT, inCrypt } from '../world/terrain.js';
 import { NAMES, TITLE, MEET, ARCH, EPILOGUE, HOOK, ECHOES, BARKS, GOALS } from './script.js';
 import { rand, lerp, Ease, damp, wrapPi } from '../core/utils.js';
 const V3 = THREE.Vector3, WARM = [1, 0.66, 0.3], KEY = 'eclipse-chapter1';
-const CPS = { start: [0, 176, Math.PI], camp: [0.5, 160, Math.PI], bridge: [0, 90, Math.PI], temple: [-52, 49, -2.6], crypt: [-62, 19, Math.PI], arch: [0, 3, Math.PI] };
+const CPS = { start: [0, 176, Math.PI], camp: [0.5, 160, Math.PI], bridge: [0, 90, Math.PI], temple: [-52, 49, -2.6], crypt: [-62, 19, Math.PI], lair: [-9, 12, Math.PI / 2], arch: [0, 3, Math.PI] };
 export class Story {
   constructor(G) {
     this.G = G; this.active = false; this.ember = null; this.clear(); this.talk = null;
@@ -17,7 +17,7 @@ export class Story {
   save() { try { localStorage.setItem(KEY, JSON.stringify({ stage: this.stage, cp: this.cp, found: [...this.found], said: [...this.said], choice: this.choice, time: this.G.runT || 0 })); } catch { /* storage blocked */ } }
   static peek() { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && Number.isInteger(s.stage) && s.stage >= 0 && s.stage < GOALS.length && (CPS[s.cp] || s.cp === 'boss') ? s : null; } catch { return null; } }
   static wipe() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }
-  load(s) { this.clear(); this.stage = s.stage; this.cp = s.cp; this.found = new Set(s.found || []); this.said = new Set(s.said || []); this.choice = s.choice || {}; this.G.runT = s.time || 0; }
+  load(s) { this.clear(); this.met = s.cp === 'lair'; /* he is already down there, waiting */ this.stage = s.stage; this.cp = s.cp; this.found = new Set(s.found || []); this.said = new Set(s.said || []); this.choice = s.choice || {}; this.G.runT = s.time || 0; }
   checkpoint(id) { if (this.cp === id) return; this.cp = id; this.save(); this.G.ui.saved(); }
   // ---------- flow ----------
   begin() { this.clear(); Story.wipe(); this.enter(); }
@@ -54,7 +54,7 @@ export class Story {
     if (this.quiet > 1.2) { if (this.stage >= 1 && this.stage < 5) { if (near(0, 90, 5)) this.checkpoint('bridge'); if (this.stage >= 2 && near(-56, 42, 9)) this.checkpoint('temple'); if (this.stage >= 2 && near(-62, 18, 4)) this.checkpoint('crypt'); } if (this.stage === 5 && near(0, 2, 8)) this.checkpoint('arch'); }
     // interactions
     const I = this.nearest(p); G.ui.prompt(I ? I.label : ''); if (I && G.input.take(['KeyG'])) { if (hunted) G.ui.note('NOT WHILE THEY HUNT YOU', 'dim'); else I.run(); } else if (!I) G.input.take(['KeyG'], 0);
-    const g = GOALS[this.stage]; let at = g?.at; if (this.stage === 3) { let b = 1e9; for (const h of this.choir()) if (h.alive) { const d = h.pos.distanceTo(p); if (d < b) { b = d; at = [h.pos.x, h.pos.z]; } } } if (at && this.stage === 2 && !inCrypt(p.x, p.z, 3) && p.z > 21 && Math.abs(p.x + 62) > 9) at = [-73, 30]; if (at) { const v = this.mk || (this.mk = new V3()); v.set(at[0], G.world.height(at[0], at[1]) + 2.5, at[1]); G.ui.marker(v, Math.hypot(p.x - at[0], p.z - at[1])); } else G.ui.marker(null);
+    const g = GOALS[this.stage]; let at = g?.at; if (this.stage === 3) { let b = 1e9; for (const h of this.choir()) if (h.alive) { const d = h.pos.distanceTo(p); if (d < b) { b = d; at = [h.pos.x, h.pos.z]; } } } if (at && this.stage === 2 && !inCrypt(p.x, p.z, 3) && p.z > 21 && Math.abs(p.x + 62) > 9) at = [-73, 30]; if (this.stage === 5 && inCrypt(p.x, p.z, 3)) at = [-62, 24]; /* first out by the ramp */ if (at) { const v = this.mk || (this.mk = new V3()); v.set(at[0], G.world.height(at[0], at[1]) + 2.5, at[1]); G.ui.marker(v, Math.hypot(p.x - at[0], p.z - at[1])); } else G.ui.marker(null);
   }
   nearest(p) {
     const G = this.G, S = G.sera, out = [], d = (x, z) => Math.hypot(p.x - x, p.z - z); if (S.on && d(S.pos.x, S.pos.z) < 2.7) { if (this.stage === 0) out.push({ d: 0, label: 'Speak with Sera', run: () => this.startTalk(MEET, 'meet', () => { S.mode = 'follow'; this.set(1); this.checkpoint('camp'); G.ui.area(TITLE, 'Chapter I'); }) }); else if (this.stage === 5 && d(0, -5) < 14) out.push({ d: 0, label: 'Give the ember to the lantern', run: () => this.startTalk(ARCH, 'arch', () => this.openArch()) }); }

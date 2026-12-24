@@ -9,6 +9,9 @@ export class Audio {
     const nl = c.sampleRate * 2, nb = (this.noise = c.createBuffer(1, nl, c.sampleRate)), nd = nb.getChannelData(0); for (let i = 0; i < nl; i++) nd[i] = Math.random() * 2 - 1; this.curve = (k) => { const n = 512, a = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / n) * 2 - 1; a[i] = Math.tanh(x * k); } return a; }; this.dist = this.curve(5);
     this.ambience(); this.next = c.currentTime + 0.3; this.step = 0; this.timer = setInterval(() => this.sched(), 60);
   }
+  /** Paused: everything steps back. Hidden tab: silence. */
+  quiet(on) { if (this.ctx) this.master.gain.setTargetAtTime(this.vol.master * (on ? 0.3 : 1), this.ctx.currentTime, 0.12); }
+  sleep(on) { if (this.ctx) (on ? this.ctx.suspend() : this.ctx.resume())?.catch?.(() => {}); }
   setVol(k, v) { this.vol[k] = v; if (this.ctx) this[k].gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   env(node, t, a, peak, d, end = 0.0001) { node.gain.setValueAtTime(0.0001, t); node.gain.linearRampToValueAtTime(peak, t + a); node.gain.exponentialRampToValueAtTime(end, t + a + d); }
   n(t, { type = 'bandpass', f0 = 800, f1 = f0, q = 1, a = 0.005, d = 0.2, v = 0.4, out = this.sfx, pan = 0, rate = 1 }) { const c = this.ctx, s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = rate; const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + a + d); const g = c.createGain(); this.env(g, t, a, v, d); let o = s.connect(f).connect(g); if (pan) { const p = c.createStereoPanner(); p.pan.value = pan; o = o.connect(p); } o.connect(out); s.start(t, rand(1.5)); s.stop(t + a + d + 0.05); }

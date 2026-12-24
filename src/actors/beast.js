@@ -39,7 +39,7 @@ export class Beast extends Husk {
     const G = this.G, P = G.player, R = this.rig, C = R.info.clips, f = R.u.uFlash; f.value = Math.max(0, f.value - dt * 6); this.barT -= dt;
     if (!this.alive) { this.dis += dt; if (this.dis > 2.4) { R.u.uDis.value = (this.dis - 2.4) * 0.5; if (Math.random() < 0.8) G.vfx.burst(this.pos.clone().setY(this.pos.y + 0.4), 1, [1, 0.4, 0.12], { speed: 0.9, grav: 1.6, life: 1.3, size: 0.08, r: 1.1 }); } if (this.dis > 4.6) { R.group.visible = false; return; } R.mixer.update(dt); return; }
     const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, d = Math.hypot(dx, dz); R.group.visible = d < 70; if (d >= 70) return; const ty = Math.atan2(dx, dz), off = wrapPi(ty - this.yaw); this.poise = Math.max(0, this.poise - dt * 10); let spd = 0, dir = this.yaw;
-    if (this.state === 'idle' && d < 17 && !P.dead) this.wake(); if (this.state === 'fight' && (d > 42 || P.dead)) this.state = 'idle';
+    if (this.state === 'idle' && d < 17 && !(G.safeT > 0) && !P.dead) this.wake(); if (this.state === 'fight' && (d > 42 || P.dead)) this.state = 'idle';
     if (!this.act && this.state === 'fight') {
       this.wait -= dt; const mine = this.wait <= 0 && G.attackers(this) < 2, near = d < 3.3, leap = d > 4.2 && d < 7.6;
       if (mine && Math.abs(off) < 0.35 && (near || leap)) { this.start(near ? 'bite' : 'pounce'); G.audio.play('grunt', 0.8, 1.25); this.wait = rand(0.9, 1.9); this.side = rand() < 0.5 ? -1 : 1; }
