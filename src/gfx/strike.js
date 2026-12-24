@@ -6,9 +6,9 @@ const V3 = THREE.Vector3, A = new V3(), B = new V3(), C = new V3();
 const U = (v) => ({ value: v }), HOT = [1, 0.6, 0.3], ASH = [0.03, 0.022, 0.024];
 
 // Smoke with a lit side. vL is the light's direction turned into the puff's own frame, so a rolling puff keeps its bright top.
-export const SMOKE = /* glsl */`varying vec2 vUv,vL; varying vec4 vC; varying float vK; varying float vSeed,vHeat,vGl,vFade; uniform sampler2D uNoise;
+export const SMOKE = /* glsl */`varying vec2 vUv,vL; varying vec4 vC; varying float vK; varying float vSeed,vHeat,vGl,vFade; varying vec3 vKn; uniform sampler2D uNoise; // vKn: place against the knight's body, and whether it lies before him
   float D(vec2 u){ vec2 q=u*.35+vSeed*3.7; vec2 w=texture2D(uNoise,q*.7-vL*vK*.10).ra-.5; return texture2D(uNoise,q+w*.10+vK*.05).r*texture2D(uNoise,u*.8+w*.16+vSeed*7.1).r; }
-  void main(){ vec2 p=vUv-.5; float n=D(vUv), r=length(p)+(.25-n)*.22, a=smoothstep(.5,.10,r)*smoothstep(.06+vK*.12,.32+vK*.2,n)*vC.a*smoothstep(0.,.08,vK)*(1.-vK)*(1.-vK*.3)*vFade; if(a<.004) discard;
+  void main(){ vec2 p=vUv-.5; float n=D(vUv), r=length(p)+(.25-n)*.22, a=smoothstep(.5,.10,r)*smoothstep(.06+vK*.12,.32+vK*.2,n)*vC.a*smoothstep(0.,.08,vK)*(1.-vK)*(1.-vK*.3)*vFade; a*=1.-.96*vKn.z*smoothstep(1.35,.6,length(vKn.xy)); if(a<.004) discard;
     float lit=clamp(.42+(n-D(vUv+vL*.05))*3.2+dot(p,vL)*.9,0.,1.); gl_FragColor=vec4(vC.rgb*mix(vec3(.38,.36,.44),vec3(1.95,1.75,1.5),lit*lit*(3.-2.*lit))+vec3(1.,.30,.055)*vGl*pow(1.-vK,3.)*(.10+.90*smoothstep(.10,-.42,dot(p,vL)))*smoothstep(.75,.25,n),a); }`;
 
 // The wound a blade leaves in the air: laid along its stroke, facing the eye. White-hot for a frame, then a torn red line.

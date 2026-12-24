@@ -36,9 +36,9 @@ export class Debris {
     }
   }
   // Flagstones prised up round a crater of radius r, leaning outward.
-  heave(p, r, n, { size = 0.7, heat = 1 } = {}) {
+  heave(p, r, n, { size = 0.7, heat = 1, lens = null } = {}) {
     this.split?.(p, size);
-    for (let i = 0; i < n; i++) { const a = ((i + rand(0.15, 0.85)) / n) * TAU, d = r * rand(0.85, 1.15), e = this.add(this.make(0, size * rand(0.6, 1.2))); e.x.set(p.x + Math.sin(a) * d, 0, p.z + Math.cos(a) * d); e.gy = this.world.height(e.x.x, e.x.z); e.tilt = rand(0.45, 0.95); e.a = a; e.yaw = rand(TAU); e.wait = rand(0, 0.07); e.up = 1; e.heat = heat; }
+    for (let i = 0; i < n; i++) { const a = ((i + rand(0.15, 0.85)) / n) * TAU, d = r * rand(0.85, 1.15); if (lens !== null && Math.cos(a - lens) > 0.6) continue; /* no slab stands up between the lens and the knight */ const e = this.add(this.make(0, size * rand(0.6, 1.2))); e.x.set(p.x + Math.sin(a) * d, 0, p.z + Math.cos(a) * d); e.gy = this.world.height(e.x.x, e.x.z); e.tilt = rand(0.45, 0.95); e.a = a; e.yaw = rand(TAU); e.wait = rand(0, 0.07); e.up = 1; e.heat = heat; }
   }
   update(dt) {
     const W = this.world, L = this.s; if (!L.length && !this.kinds[0].m.visible && !this.kinds[1].m.visible) return; const cnt = [0, 0];
