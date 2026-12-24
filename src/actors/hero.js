@@ -6,6 +6,7 @@ import { shared, SEE_KNIGHT, VEIL } from '../gfx/materials.js';
 import knight from '../assets/knight.glb?url';
 import azrael from '../assets/azrael.glb?url';
 import sera from '../assets/sera.glb?url';
+import seraFace from '../assets/sera-face.glb?url';
 import thrall from '../assets/thrall.glb?url';
 import husk from '../assets/husk.glb?url';
 import cantor from '../assets/cantor.glb?url';
@@ -23,7 +24,11 @@ export async function loadHero(id) {
 /** The last boss (eclipse_knight.py --who azrael); `classic` keeps the stand-in built from primitives. */
 export async function loadIdol(id) { if (id === 'classic') return null; const m = await loadModel(azrael); m.dims.grip = -0.3; return (idol = { cape: true, idol: true, ...m }); }
 /** The lantern-bearer (eclipse_knight.py --who sera). The game keeps her lantern; `classic` keeps the stand-in built from primitives. */
-export async function loadKeeper(id) { return id === 'classic' ? null : (keeper = { cut: true, ...(await loadModel(sera)) }); }
+export async function loadKeeper(id) {
+  if (id === 'classic') return null; const [m, f] = await Promise.all([loadModel(sera), id === 'bare' ? loadModel(seraFace) : null]);
+  if (f) m.meshes = [...m.meshes.filter((o) => o.material.name !== 'mask'), ...f.meshes]; // a trial: the face behind the mask (sera_face.py)
+  return (keeper = { cut: true, ...m });
+}
 /** The common enemy, the thrall in the brass mask (--who thrall), who gets his sword from the game. `burnt` is the burnt soldier (eclipse_knight.py --who husk): he carries his own sword and has a lighter mesh for the distance. Ten walk at once, so they share one mesh and one set of textures. */
 export async function loadThrall(id) { return id === 'classic' ? null : (guard = id === 'burnt' ? { shared: true, armed: true, glow: 'burnt', ...(await loadModel(husk)) } : { shared: true, ...(await loadModel(thrall)) }); }
 /** The singer at range (--who cantor): brings his own bell staff, shares one mesh between the three of them, and his robe moves (`sway`). `classic` keeps the stand-in built from primitives. */
@@ -58,7 +63,8 @@ export function dressRig(rig, H = hero) {
     // Each vertex is skinned once, straight from the pose it was modelled in: every bone of the model follows its rig bone through its own bind matrix.
     const mats = src.map((b) => { const w = to(b.name); if (!w) return null; const k = turn[b.name] || at[b.name] ? b.name : w, r = turn[k] || turn[w] || I, o = at[k] || at[w], j = J[k] || J[w]; return new THREE.Matrix4().compose(o, r, one).multiply(new THREE.Matrix4().makeTranslation(-j.x, -j.y, -j.z)); });
     const to_ = src.map((b, i) => (mats[i] ? names.indexOf(to(b.name)) : 0)), skeleton = new THREE.Skeleton(to_.map((k) => all[k]), to_.map((k, i) => (mats[i] ? inverse[k].clone().multiply(mats[i]) : new THREE.Matrix4())));
-    const g = m.geometry.clone(), drop = new Uint8Array(n), P = new Float32Array(n * 3), N = new Float32Array(n * 3), rest = new THREE.Matrix4().multiplyMatrices(src[0].matrixWorld, m.skeleton.boneInverses[0]).multiply(m.bindMatrix); g.morphAttributes = {};
+    const g = m.geometry.clone(), drop = new Uint8Array(n), P = new Float32Array(n * 3), N = new Float32Array(n * 3), rest = new THREE.Matrix4().multiplyMatrices(src[0].matrixWorld, m.skeleton.boneInverses[0]).multiply(m.bindMatrix), moves = m.geometry.morphAttributes.position; g.morphAttributes = {};
+    if (moves) g.morphAttributes.position = moves.map((d, k) => { const D = new Float32Array(n * 3), e = new THREE.Matrix3().setFromMatrix4(rest), names = Object.keys(m.morphTargetDictionary); for (let i = 0; i < n; i++) p.fromBufferAttribute(d, i).applyMatrix3(e).toArray(D, i * 3); const a = new THREE.BufferAttribute(D, 3); a.name = names[k]; return a; }); // glTF stores them as offsets
     for (let i = 0; i < n; i++) { p.fromBufferAttribute(A.position, i).applyMatrix4(rest).toArray(P, i * 3); p.fromBufferAttribute(A.normal, i).transformDirection(rest).toArray(N, i * 3); for (let k = 0; k < 4; k++) if (A.skinWeight.getComponent(i, k) && !mats[A.skinIndex.getComponent(i, k)]) drop[i] = 1; }
     for (const d in H.drape) { if (H.drape[d].loose) continue; const j = src.findIndex((b) => b.name === d), c = new V3(); for (let i = 0; i < n; i++) if (A.skinIndex.getX(i) === j && A.skinWeight.getX(i) > 0.95) c.add(p.fromArray(P, i * 3).sub(J[d])); c.applyQuaternion(turn[d]); H.drape[d].at ??= Math.atan2(c.x, c.z); } // which way each sleeve hangs from the arm as modelled
     let idx = Array.from(m.geometry.index.array); if (drop.some(Boolean)) { const o = []; for (let i = 0; i < idx.length; i += 3) if (!drop[idx[i]] && !drop[idx[i + 1]] && !drop[idx[i + 2]]) o.push(idx[i], idx[i + 1], idx[i + 2]); idx = o; } if (!idx.length) continue; // its own weapon stays in the studio
@@ -70,7 +76,7 @@ export function dressRig(rig, H = hero) {
   if (H.cape || H.armed) rig.mesh.visible = false; // these bring their own swords along
   return out;
 }
-function skinned(rig, H, g, material, skeleton) { const mesh = new THREE.SkinnedMesh(g, combatMaterial(material, rig.u, H.idol ? 'idol' : H.glow, H.sway || H.cut, H === hero)); mesh.name = 'hero-' + material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (H.sway || H.cut) mesh.customDepthMaterial = clothDepth(H.sway && rig.u, material.roughnessMap); rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); return mesh; }
+function skinned(rig, H, g, material, skeleton) { const live = FACE[material.name], mesh = new THREE.SkinnedMesh(g, live ? live(material, rig.u) : combatMaterial(material, rig.u, H.idol ? 'idol' : H.glow, H.sway || H.cut, H === hero)); mesh.name = 'hero-' + material.name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (live && /eye|wet/.test(material.name)) mesh.castShadow = false; if ((H.sway || H.cut) && mesh.castShadow) mesh.customDepthMaterial = clothDepth(H.sway && rig.u, material.roughnessMap); rig.mesh.parent.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); return mesh; }
 
 // Loose cloth: it drifts by itself and trails behind the wearer. uSway.xyz is how far the hem lags in his own space, w sets him apart from his brothers.
 const swayGLSL = (s, u) => { Object.assign(s.uniforms, { uSway: u.uSway, uTime: shared.uTime }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway; varying float vSway; uniform vec4 uSway; uniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -78,6 +84,23 @@ const swayGLSL = (s, u) => { Object.assign(s.uniforms, { uSway: u.uSway, uTime: 
 // Torn hems, fringes and the gaps between strands of hair are cut out of the cloth: the painter leaves no occlusion there (red channel, never below .35 on cloth).
 const CUT = (tex) => `if(${tex}.r<.2) discard;`;
 const clothDepth = (u, cut) => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { if (u) swayGLSL(s, u); s.uniforms.tCut = { value: cut }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCut;').replace('#include <map_fragment>', '#ifdef USE_MAP\n ' + CUT('texture2D(tCut,vMapUv)') + '\n#endif'); }; m.customProgramCacheKey = () => (u ? 'sway' : 'cut') + '-depth'; return m; };
+
+// A bare face. Skin: light that enters it comes out again a little further on, red furthest, so shadows end softly and warm, and the pores show in the shine more than in the colour.
+const DIFFUSE = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );', GLARE = 'float glare=1./(1.+.22*max(max(max(directLight.color.r,directLight.color.g),directLight.color.b)-2.6,0.));'; // her own lantern hangs very near: a face would burn out where cloth does not
+const DULL = THREE.ShaderChunk.lights_physical_pars_fragment.replace(DIFFUSE, `{ ${GLARE} reflectedLight.directDiffuse += irradiance*glare*.75*diffuseBRDF*(1.-F); }`), SOFT = THREE.ShaderChunk.lights_physical_pars_fragment.replace(DIFFUSE, `{ ${GLARE} vec3 wrap=vec3(.38,.15,.09); vec3 nl=vec3(dot(normalize(vNormal)*faceDirection_,directLight.direction),vec2(dot(normalize(mix(normalize(vNormal)*faceDirection_,geometryNormal,.55)),directLight.direction)));
+  vec3 soft=clamp((nl+wrap)/(1.+wrap),0.,1.); reflectedLight.directDiffuse += soft*soft*(1.+wrap*.5)*directLight.color*glare*diffuseBRDF*(1.-F); }`);
+// Hair and the ball of the eye keep the game's material without most of that outline, and without metal: the compressed sheet bleeds some along every cut edge.
+const quiet = (rim, cut) => (src, u) => { const m = combatMaterial(src, u, false, cut), base = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { base(s, r); s.fragmentShader = s.fragmentShader.replace('uRim*fr*.55', `uRim*fr*${rim}`).replace('#include <lights_physical_pars_fragment>', cut ? '#include <lights_physical_pars_fragment>' : DULL).replace('#include <lights_physical_fragment>', 'metalnessFactor=0.;\n#include <lights_physical_fragment>'); }; m.customProgramCacheKey = () => 'face-' + src.name; return m; };
+const FACE = {
+  hair: quiet('.10', true), eye: quiet('0.', false),
+  skin: (src, u) => { const m = combatMaterial(src, u), base = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { base(s, r); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', 'const float faceDirection_=1.;\n' + SOFT)
+    .replace('#include <map_fragment>', 'if(vMapUv.y<.0125&&length(dFdx(vViewPosition.xy))>.0007) discard;\n#include <map_fragment>') // single lashes and brow hairs only where they are wider than a pixel; the sheet has them painted too
+    .replace('#include <lights_physical_fragment>', 'metalnessFactor=0.;\n#include <lights_physical_fragment>')
+    .replace('uRim*fr*.55', 'uRim*fr*.06') // the outline of light that suits armour makes a face look like wax
+    .replace('#include <aomap_fragment>', '{ float o=clamp((texelRoughness.r-.3)/.7,0.,1.); vec3 o3=pow(vec3(o),vec3(.84,1.,1.05)); reflectedLight.indirectDiffuse*=o3; totalEmissiveRadiance*=o3; reflectedLight.indirectSpecular*=o*o; reflectedLight.directDiffuse*=mix(vec3(1.),o3,.3); if(vMapUv.y<.0125){ reflectedLight.indirectSpecular*=0.; reflectedLight.directSpecular*=0.; } }'); }; m.customProgramCacheKey = () => 'face-skin'; return m; },
+  // The eyeball itself is dull; its shine belongs to the clear shell in front of it (`wet`), which is drawn as light alone. Both are darkened under the lids by their vertex colour.
+  wet: (src, u) => { const m = src.clone(); Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, envMapIntensity: 1.3 }); m.color.set(0); m.onBeforeCompile = (s) => { s.uniforms.uDis = u.uDis; s.uniforms.uVeil = u.uVeil || { value: 0 }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDis,uVeil;').replace('#include <opaque_fragment>', '{ vec3 V=normalize(vViewPosition); float a=max(dot(normal,normalize(V+vec3(-.42,.62,.55))),0.), b=max(dot(normal,normalize(V+vec3(.55,.25,.6))),0.); outgoingLight+=vec3(.95,.92,.88)*smoothstep(.9935,.9965,a)*.55+vec3(1.,.72,.42)*smoothstep(.996,.998,b)*.16; } outgoingLight*=vColor.r*step(uDis,0.)*(1.-clamp(uVeil*1.4,0.,1.));\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'face-wet'; return m; },
+};
 
 // The generated PBR material plus the game's hit flash, dissolve and rim light.
 // What shows between his plates is painted almost black and reads as a hole in an empty shell. Give it the look of riveted mail that takes the light.
