@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import fallen from '../assets/fallen.glb?url';
 import stoneHand from '../assets/colossus-hand.glb?url';
 import stoneHead from '../assets/colossus-head.glb?url';
-import { M, box, loft, shell, tube, rib, blade, xf, erode, boxUV, clean, merge, creased, weld } from '../gfx/geo.js';
+import { M, box, loft, shell, tube, rib, blade, xf, erode, boxUV, clean, merge, creased, weld, lighten } from '../gfx/geo.js';
 import { mats, shared, SUN_DIR, sinkWorld, deadMaterial, NEAR_LENS, SIGHT } from '../gfx/materials.js';
 import { rng, lerp, smooth, TAU, fbm } from '../core/utils.js';
 import { Terrain, ARENA, BRIDGE, CRYPT, bridgeY, inCrypt, groundMaterial } from './terrain.js';
@@ -33,7 +33,7 @@ export class World {
     for (const [k, gs] of this.batches) {
       const [mat, zone] = k.split('|'), far = zone === 'far', cells = new Map();
       for (const g of gs) { g.computeBoundingBox(); const b = g.boundingBox, c = zone !== 'castle' && !far ? `${Math.floor((b.min.x + b.max.x) / 2 / 44)},${Math.floor((b.min.z + b.max.z) / 2 / 44)}` : ''; (cells.get(c) || cells.set(c, []).get(c)).push(g); }
-      for (const l of cells.values()) { const mesh = new THREE.Mesh(weld(merge(l)), mats[mat]); mesh.castShadow = mat !== 'glowWindow' && mat !== 'roseWindow' && !far && !(this.cheap && zone === 'castle'); mesh.receiveShadow = !far; mesh.matrixAutoUpdate = false; this.group.add(mesh); }
+      for (const l of cells.values()) { const mesh = new THREE.Mesh(weld(merge(l)), mats[mat]); mesh.castShadow = mat !== 'glowWindow' && mat !== 'roseWindow' && !far && !(this.cheap && zone === 'castle'); mesh.receiveShadow = !far; mesh.matrixAutoUpdate = false; mesh.userData.zone = zone; this.group.add(mesh); }
     }
     this.batches.clear();
   }
@@ -43,6 +43,10 @@ export class World {
     return out;
   }
 
+  // Weak chips: bevels and roundings that nobody can see at their resolution go. Further off, more may go.
+  async thin() {
+    const near = [], off = []; for (const m of this.group.children) if (m.isMesh && !m.material.isShaderMaterial && !this.terrain.meshes.includes(m)) (['far', 'castle'].includes(m.userData.zone) ? off : near).push(m); await lighten(near, 0.3, 0.02, true); await lighten(off, 0.25, 0.1, true);
+  }
   async build(step) {
     await step('Raising the forgotten kingdom', () => { this.castle(); this.farSilhouettes(); });
     await step('Laying the bridge of pilgrims', () => { this.bridge(); this.arena(); });

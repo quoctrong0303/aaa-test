@@ -136,7 +136,7 @@ export function vanish(mat, c, r) {
   m.customProgramCacheKey = () => 'vanish' + C + r; return m;
 }
 export const deadMaterial = ({ map, normalMap }) => weather(lowCost ? new THREE.MeshLambertMaterial({ map, color: 0xffffff, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), { ash: 0.85 });
-let lowCost = false;
+export let lowCost = false;
 export function initMaterials(renderer, texSize, cheap = false) {
   lowCost = cheap;
   const std = (k, o = {}, ns = 1) => { const c = cheap && !o.metalness, p = { ...T[k], normalScale: new THREE.Vector2(ns, ns), ...o }; if (c) { delete p.roughnessMap; return new THREE.MeshLambertMaterial(p); } return new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...p }); };

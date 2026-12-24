@@ -21,6 +21,10 @@ The game picks a quality level from your graphics card. Change it under Settings
 | Shift | Dodge or roll, hold to sprint |
 | Space | Jump, click in the air to plunge |
 | Left / right click | Light chain / heavy attack |
+| Left, right | Rising cut |
+| Left, left, right | Whirl |
+| Left, left, left, right | Blood crescent: a leaping turn that throws a short wave |
+| Shift, then left | Dash cut; the chain goes on where it was |
 | E | Lock on |
 | Q, F, R | Blood Moon Slash, Divine Execution, Eclipse Ascension (when full) |
 | C | Drink an ember (heal) |

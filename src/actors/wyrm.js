@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Beast, ClipRig } from './beast.js';
 import veyrath from '../assets/veyrath.glb?url';
-import { shared } from '../gfx/materials.js';
+import { shared, lowCost } from '../gfx/materials.js';
+import { lighten } from '../gfx/geo.js';
 import { clamp, damp, turnTo, rand, wrapPi, Ease } from '../core/utils.js';
 const V3 = THREE.Vector3, HOT = [1, 0.6, 0.3], WHITE = [1, 0.86, 0.62], SUN = [1, 0.34, 0.07], ASH = [0.03, 0.02, 0.022];
 export const LAIR = { x: 7, z: 12, r: 14, yaw: -1.25 }; // the open ground before the arch
 let file = null;
-export async function loadWyrm() { const g = await new GLTFLoader().loadAsync(veyrath), x = g.asset.extras; if (!x?.clips?.breath || !g.animations.length) throw new Error('The wyrm has no clips'); file = { scene: g.scene, clips: g.animations, info: x }; }
+export async function loadWyrm() { const g = await new GLTFLoader().loadAsync(veyrath), x = g.asset.extras; if (!x?.clips?.breath || !g.animations.length) throw new Error('The wyrm has no clips'); if (lowCost) { const l = []; g.scene.traverse((o) => { if (o.isMesh) l.push(o); }); await lighten(l, 0.4); } file = { scene: g.scene, clips: g.animations, info: x }; }
 export const hasWyrm = () => !!file;
 
 export class Wyrm extends Beast {
