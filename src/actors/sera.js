@@ -12,7 +12,7 @@ const hold = Object.assign(makePose(), { hip: [0, -0.02, 0], hipR: [0, -0.1, 0],
 const high = copyPose(makePose(), hold); high.rh = [-0.26, 0.12, 0.34]; high.hd = [-0.08, 0, 0];
 export class Sera {
   constructor(G) {
-    this.G = G; this.rig = new Humanoid(keeper ? keeper.dims : { hipH: 0.97, thigh: 0.45, shin: 0.43, shW: 0.165, hipW: 0.08, upper: 0.265, fore: 0.25 }, keeper ? buildLantern : buildSera, characterMaterial({ glow: 0xffa548, glowPower: 5, edge: 0xffc070 })); if (keeper) dressRig(this.rig, keeper); else this.rig.group.scale.setScalar(0.96); G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.32; this.want = makePose(); this.base = copyPose(makePose(), hold); this.vel = new V3(); this.sph = [[new V3(), 0.17], [new V3(), 0.17], [new V3(), 0.2]];
+    this.G = G; this.rig = new Humanoid(keeper ? keeper.dims : { hipH: 0.97, thigh: 0.45, shin: 0.43, shW: 0.165, hipW: 0.08, upper: 0.265, fore: 0.25 }, keeper ? buildLantern : buildSera, characterMaterial({ glow: 0xffa548, glowPower: 5, edge: 0xffc070 })); if (keeper) this.face = dressRig(this.rig, keeper).find((m) => m.morphTargetDictionary && 'blink' in m.morphTargetDictionary); else this.rig.group.scale.setScalar(0.96); G.scene.add(this.rig.group); this.pos = this.rig.group.position; this.radius = 0.32; this.want = makePose(); this.base = copyPose(makePose(), hold); this.vel = new V3(); this.sph = [[new V3(), 0.17], [new V3(), 0.17], [new V3(), 0.2]];
     this.cape = new Cape({ w: 0.36, flare: 1.8, h: 1.05, cols: 7, rows: 10, color: 0x101c30, trim: 0x8a5a20, glow: 0.15 }); G.scene.add(this.cape.mesh); this.flame = { pos: new V3(), s: 0.42 }; G.world.fires.push(this.flame); this.place(0, 0, 0); this.show(false);
   }
   show(on) { this.on = on; this.rig.group.visible = on; this.cape.mesh.visible = on && !keeper; if (!on) this.flame.pos.set(0, -999, 0); }
@@ -21,8 +21,14 @@ export class Sera {
   hop() { // step out of the dark somewhere the camera is not looking
     const G = this.G, P = G.player; for (let i = 0; i < 10; i++) { const a = G.cam.yaw + Math.PI + (i % 2 ? 1 : -1) * i * 0.16, r = 6 - i * 0.25, x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r, y = G.world.height(x, z); if (Math.abs(y - P.pos.y) > 1.5 || G.world.col.solidAt(x, y + 0.8, z, 0.4)) continue; this.place(x, z, Math.atan2(-Math.sin(a), -Math.cos(a)), 'follow'); return; }
   }
+  /** Without the mask: she blinks, and her lips move while her line is being written. */
+  live(dt) {
+    const f = this.face, B = this.lids || (this.lids = { t: 1.5, k: 0, say: 0 }), D = f.morphTargetDictionary, G = this.G, T = G.story?.talk, t = G.time; B.t -= dt; if (B.t < 0) { B.k = 0.0001; B.t = Math.random() < 0.18 ? 0.32 : 2.2 + Math.random() * 3.6; }
+    if (B.k > 0) { B.k += dt; if (B.k > 0.24) B.k = 0; } f.morphTargetInfluences[D.blink] = B.k ? (B.k < 0.08 ? B.k / 0.08 : B.k < 0.11 ? 1 : Math.max(0, 1 - (B.k - 0.11) / 0.13)) : 0; // shut fast, open slower
+    const on = G.state === 'talk' && this.speaking && T && T.shown < T.full.length, open = on ? Math.max(0, 0.42 + 0.34 * Math.sin(t * 17.3) + 0.26 * Math.sin(t * 27.1 + 1.3) + 0.18 * Math.sin(t * 7.1)) : 0; B.say = damp(B.say, open, on ? 26 : 12, dt); f.morphTargetInfluences[D.talk] = B.say;
+  }
   update(dt) {
-    if (!this.on) return; const G = this.G, P = G.player; let sx = 0, sz = 0, top = 0, face = null; const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, d = Math.hypot(dx, dz), talk = G.state === 'talk';
+    if (!this.on) return; if (this.face) this.live(dt); const G = this.G, P = G.player; let sx = 0, sz = 0, top = 0, face = null; const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, d = Math.hypot(dx, dz), talk = G.state === 'talk';
     let foe = null, fd = 11; for (const h of G.husks) if (h.alive && h.state === 'fight') { const q = h.pos.distanceTo(this.pos); if (q < fd) { fd = q; foe = h; } }
     this.flame.k = talk ? 1 : 0.3; // in camp the light is the fire's; on the road she walks behind the lens: her lantern must not paint a pool nobody can explain, nor outshine the braziers
     if (this.mode === 'follow' && !talk) {

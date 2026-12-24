@@ -240,6 +240,13 @@ def main():
     tex, mpt, fill = eclipse_paint.maps(uv, t[:own], parts, off, a.tex, occ)
     say(f'painted: {mpt * 1000:.2f} mm per texel, {fill * 100:.0f}% of the sheet used')
     me.materials.append(material(tex))
+    off_ = getattr(armor, 'OFF', ())                              # parts the game may take off: a mesh of their own on the same sheet
+    if off_:
+        loose = me.materials[0].copy()
+        loose.name = off_[0]
+        me.materials.append(loose)
+        who = np.searchsorted(off, t[:, 0], side='right') - 1
+        me.polygons.foreach_set('material_index', np.isin(who, [i for i, q in enumerate(parts) if q.tag in off_]).astype(np.int32))
     used = {b for b, m in zip(rigging.BONES, w.max(0)) if m > 0} | set(rigging.BODY) | {l + s for s in 'LR' for l in rigging.LIMB}
     for b in list(used):
         while b:

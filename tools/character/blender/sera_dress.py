@@ -36,6 +36,7 @@ def own(p, n, kind, edge, orn, ao, mid, big, fine, dirt, alb, ro, me, h, em):
     strands(np.nonzero(MORE['band'] & (kind == HORN))[0], orn, dirt, LOOK['horn'], alb, ro, me, h)
 
 
+OFF = ('mask', 'inside')                                            # she can be shown without it: sera_face.py
 BAKE = True                                                       # shade the figure by itself (eclipse_knight.occlusion)
 LOOK = {
     'plate': (0.27, 0.180, 0.085), 'worn': (0.56, 0.42, 0.23), 'dirt': (0.050, 0.030, 0.014), 'rough': 0.42, 'grime': 0.8, 'scratch': 0.1, 'cloud': 0.5, 'rust': 0.0,
