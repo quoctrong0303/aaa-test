@@ -125,6 +125,20 @@ export function createEclipseVFX({ scene, palette }) {
     const vec3 cOrange = vec3(${g3(C.eclipse_orange)});
     const vec3 cHot = vec3(${g3(C.ember_white_core)});
     const vec3 cVoid = vec3(${g3(new THREE.Color('#020103'))});
+    // Physically-calibrated Planck blackbody thermal radiance (900K charred cherry -> 2200K molten orange -> 3800K gold -> 6000K actinic core)
+    vec3 blackbody(float t){
+      t = clamp(t, 0.0, 1.0);
+      vec3 c0 = vec3(0.24, 0.012, 0.018);
+      vec3 c1 = vec3(0.88, 0.065, 0.025);
+      vec3 c2 = vec3(1.18, 0.34, 0.045);
+      vec3 c3 = vec3(1.42, 0.84, 0.28);
+      vec3 c4 = vec3(1.88, 1.72, 1.48);
+      vec3 col = mix(c0, c1, smoothstep(0.0, 0.28, t));
+      col = mix(col, c2, smoothstep(0.24, 0.56, t));
+      col = mix(col, c3, smoothstep(0.52, 0.82, t));
+      col = mix(col, c4, smoothstep(0.80, 1.0, t));
+      return col;
+    }
   `;
   const NOISE_TEX = { value: noiseCanvasTexture() }, PUFF_TEX = { value: puffCanvasTexture() };
   const T = { value: 0 };
@@ -136,19 +150,23 @@ export function createEclipseVFX({ scene, palette }) {
     live.push(e);
     return e;
   }
-  const mat = (frag, uniforms, { blend = 'add', side = THREE.DoubleSide, vert = null, depthTest = true, transparent = true, polygonOffset = false } = {}) => new THREE.ShaderMaterial({
-    uniforms: { uTime: T, uNoise: NOISE_TEX, ...uniforms },
-    transparent,
-    depthWrite: !transparent,
-    depthTest,
-    side,
-    polygonOffset,
-    polygonOffsetFactor: polygonOffset ? -1 : 0,
-    polygonOffsetUnits: polygonOffset ? -1 : 0,
-    blending: blend === 'add' ? THREE.AdditiveBlending : THREE.NormalBlending,
-    vertexShader: vert || `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uTime; varying vec2 vUv; varying vec3 vW; ${NOISE} ${PAL} ${frag}`,
-  });
+  const mat = (frag, uniforms, { blend = 'add', side = THREE.DoubleSide, vert = null, depthTest = true, transparent = true, polygonOffset = false, bloom = false } = {}) => {
+    const m = new THREE.ShaderMaterial({
+      uniforms: { uTime: T, uNoise: NOISE_TEX, ...uniforms },
+      transparent,
+      depthWrite: !transparent,
+      depthTest,
+      side,
+      polygonOffset,
+      polygonOffsetFactor: polygonOffset ? -1 : 0,
+      polygonOffsetUnits: polygonOffset ? -1 : 0,
+      blending: blend === 'add' ? THREE.AdditiveBlending : THREE.NormalBlending,
+      vertexShader: vert || `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform float uTime; varying vec2 vUv; varying vec3 vW; ${NOISE} ${PAL} ${frag}`,
+    });
+    if (bloom) m.userData.bloom = true;
+    return m;
+  };
 
   let cam = null;
   const _identityQ = new THREE.Quaternion();
@@ -191,31 +209,32 @@ export function createEclipseVFX({ scene, palette }) {
   emGeo.setAttribute('iP', dynA(eP, 3)); emGeo.setAttribute('iV', dynA(eV, 3)); emGeo.setAttribute('iA', dynA(eA, 4));
   emGeo.instanceCount = EM;
   const emMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: T },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec3 iP, iV; attribute vec4 iA; varying vec2 vQ; varying vec4 vA; varying float vR;
-      void main(){ vA = iA; vQ = position.xy;
+    vertexShader: `attribute vec3 iP, iV; attribute vec4 iA; varying vec2 vQ; varying vec4 vA; varying float vR, vSeed;
+      void main(){ vA = iA; vQ = position.xy; vSeed = fract(sin(dot(iP.xz, vec2(12.9898, 78.233))) * 43758.5453);
         vec4 c = viewMatrix * vec4(iP, 1.0);
         vec3 vv = (viewMatrix * vec4(iV, 0.0)).xyz;
         vec2 d = vv.xy; float sp = length(d); d = sp > 1e-4 ? d / sp : vec2(0.0, 1.0);
         float w = iA.y;
-        float len = w * 1.45 + sp * 0.056;
+        float len = w * 1.45 + sp * 0.058;
         vR = w / (len + w);
         vec2 side = vec2(-d.y, d.x);
         c.xy += side * position.x * 2.0 * w + d * (w - position.y * (len + w));
         gl_Position = projectionMatrix * c; }`,
-    fragmentShader: `${PAL} varying vec2 vQ; varying vec4 vA; varying float vR;
+    fragmentShader: `uniform float uTime; ${PAL} varying vec2 vQ; varying vec4 vA; varying float vR, vSeed;
       void main(){
         float px = vQ.x * 2.0, s = vQ.y, a;
-        if (s < vR) { float py = (vR - s) / max(vR, 1e-4); a = smoothstep(1.0, 0.25, length(vec2(px, py))); }
+        if (s < vR) { float py = (vR - s) / max(vR, 1e-4); a = smoothstep(1.0, 0.22, length(vec2(px, py))); }
         else { float hw = 1.0 - (s - vR) / max(1.0 - vR, 1e-4); a = smoothstep(0.0, 0.65, 1.0 - abs(px) / max(hw, 1e-3)) * pow(max(hw, 0.0), 0.78); }
-        float headGlow = exp(-max(s - vR, 0.0) * 7.0);
+        float headGlow = exp(-max(s - vR, 0.0) * 7.5);
         a *= vA.w;
         if (a < 0.004) discard;
-        float h = clamp(vA.z * (1.0 - vA.x * 0.92), 0.0, 1.0);
-        vec3 col = h > 0.68 ? mix(cGold, cHot, (h - 0.68) / 0.32)
-                 : h > 0.34 ? mix(cOrange, cGold, (h - 0.34) / 0.34)
-                 : mix(cCrimson * 0.95, cOrange, h / 0.34);
-        gl_FragColor = vec4(col * a * (0.62 + 2.35 * h * h) * (0.75 + 0.55 * headGlow), 1.0); }`,
+        // Real hot-metal blackbody cooling + carbon-flake aerodynamic scintillation
+        float h = clamp(vA.z * (1.0 - vA.x * 0.88), 0.0, 1.0);
+        float glint = 0.76 + 0.36 * pow(0.5 + 0.5 * sin(uTime * 34.0 + vSeed * 57.0 + vA.x * 16.0), 3.0);
+        vec3 col = blackbody(clamp(h * 0.92 + headGlow * 0.22, 0.0, 1.0));
+        gl_FragColor = vec4(col * a * (0.58 + 2.25 * h * h) * (0.72 + 0.58 * headGlow) * glint, 1.0); }`,
   });
   const embers = new THREE.Mesh(emGeo, emMat); embers.frustumCulled = false; embers.renderOrder = 8; scene.add(embers);
   const em = Array.from({ length: EM }, () => ({ on: false, t: 0, life: 1, g: 0, drag: 0, att: null, swirl: 0, pull: 0 }));
@@ -237,11 +256,27 @@ export function createEclipseVFX({ scene, palette }) {
         vx += (-dx / r * e.pull - dz / r * e.swirl) * dt;
         vz += (-dz / r * e.pull + dx / r * e.swirl) * dt;
         vy += (e.att.y - eP[k + 1]) * 3.2 * dt;
+      } else if (dt > 0) {
+        // Real aerodynamic curl flutter so cinders & forge sparks dance in rising thermal drafts
+        const ph = simT * 7.8 + i * 1.618;
+        const turb = e.g < 1.5 ? 1.45 : 0.72;
+        vx += Math.sin(ph + eP[k + 1] * 5.2) * turb * dt;
+        vz += Math.cos(ph * 1.13 + eP[k] * 5.2) * turb * dt;
       }
       vy -= e.g * dt;
       const f = Math.exp(-e.drag * dt); vx *= f; vy *= f; vz *= f;
       eP[k] += vx * dt; eP[k + 1] += vy * dt; eP[k + 2] += vz * dt;
-      if (eP[k + 1] < 0.005 && vy < 0) { eP[k + 1] = 0.005; vy *= -0.38; vx *= 0.62; vz *= 0.62; }
+      if (eP[k + 1] < 0.005 && vy < 0) {
+        const hitSp = -vy;
+        eP[k + 1] = 0.005; vy *= -0.36; vx *= 0.64; vz *= 0.64;
+        // Fast hot metal sparks shatter into a tiny secondary floor ricochet spark on stone strike
+        if (hitSp > 2.2 && eA[i * 4 + 2] > 0.72 && Math.random() < 0.28) {
+          const a = Math.random() * TAU, sp = 0.6 + Math.random() * 1.2;
+          ember(V(eP[k], 0.012, eP[k + 2]), V(Math.cos(a) * sp, 0.55 + Math.random() * 0.9, Math.sin(a) * sp), {
+            life: 0.14 + Math.random() * 0.16, size: 0.0055, heat: 0.95, g: 5.5, drag: 1.4
+          });
+        }
+      }
       eV[k] = vx; eV[k + 1] = vy; eV[k + 2] = vz; eA[i * 4] = u;
       eA[i * 4 + 3] = (u < 0.05 ? u / 0.05 : 1) * (1 - u * u);
     }
@@ -258,11 +293,12 @@ export function createEclipseVFX({ scene, palette }) {
   smGeo.instanceCount = SM;
   const smMat = new THREE.ShaderMaterial({
     uniforms: { uTime: T, uNoise: NOISE_TEX, uPuff: PUFF_TEX }, transparent: true, depthWrite: false,
-    vertexShader: `attribute vec3 iP; attribute vec4 iA, iC; varying vec2 vQ; varying vec4 vA, vC;
+    vertexShader: `attribute vec3 iP; attribute vec4 iA, iC; varying vec2 vQ; varying vec4 vA, vC; varying float vDist;
       void main(){ vA = iA; vC = iC; vQ = position.xy; vec4 c = viewMatrix * vec4(iP, 1.0);
+        vDist = length(c.xyz);
         float s = iA.y * (0.48 + 0.88 * sqrt(iA.x)); float r = iA.z * 6.283 + iA.x * 1.05;
         c.xy += mat2(cos(r), -sin(r), sin(r), cos(r)) * position.xy * s; gl_Position = projectionMatrix * c; }`,
-    fragmentShader: `uniform float uTime; uniform sampler2D uPuff; varying vec2 vQ; varying vec4 vA, vC; ${NOISE} ${PAL}
+    fragmentShader: `uniform float uTime; uniform sampler2D uPuff; varying vec2 vQ; varying vec4 vA, vC; varying float vDist; ${NOISE} ${PAL}
       void main(){ vec2 p = vQ * 2.0;
         vec2 q = p * 0.92 + vA.z * 31.0 + vec2(0.0, -vA.x * 1.7);
         vec2 w = vec2(fbm(q + uTime * 0.14), fbm2(q - uTime * 0.12));
@@ -273,11 +309,15 @@ export function createEclipseVFX({ scene, palette }) {
         vec2 c0 = vec2(mod(cell, 2.0), floor(cell / 2.0)) * 0.5;
         vec2 auv = (vQ + 0.5 + (w - 0.5) * 0.09) * 0.5 + c0;
         float shape = texture2D(uPuff, clamp(auv, c0 + 0.004, c0 + 0.496)).a;
-        float body = smoothstep(0.05, 0.92, shape * (0.42 + 1.05 * n));
-        float a = body * vA.w * (1.0 - vA.x * vA.x) * smoothstep(0.0, 0.1, vA.x);
+        float body = smoothstep(0.06, 0.92, shape * (0.42 + 1.05 * n));
+        float nearFade = smoothstep(1.15, 2.25, vDist);
+        float a = body * vA.w * (1.0 - vA.x * vA.x) * smoothstep(0.0, 0.1, vA.x) * nearFade;
         if (a < 0.004) discard;
-        vec3 col = vC.rgb * (0.45 + 1.0 * n * lit);
-        col += mix(cCrimson, cOrange, n) * vC.a * smoothstep(0.35, -0.75, p.y) * (1.0 - vA.x) * 1.35;
+        // Dual-lobe photorealistic pyroclastic smoke: deep obsidian ash body, subtle cool moonlit top scatter, molten blackbody under-glow
+        float topRim = smoothstep(-0.15, 0.85, p.y) * smoothstep(0.32, 0.92, lit) * (1.0 - body * 0.48);
+        float underGlow = pow(smoothstep(0.45, -0.82, p.y), 1.65) * (0.42 + 0.72 * (1.0 - body * 0.52));
+        vec3 col = vC.rgb * (0.28 + 0.82 * n * lit) + vec3(0.09, 0.14, 0.21) * topRim * 0.26;
+        col += blackbody(clamp(0.24 + 0.46 * n, 0.0, 0.82)) * vC.a * underGlow * (1.0 - vA.x) * 1.28;
         gl_FragColor = vec4(col, a); }`,
   });
   const smoke = new THREE.Mesh(smGeo, smMat); smoke.frustumCulled = false; smoke.renderOrder = 5; scene.add(smoke);
@@ -324,10 +364,12 @@ export function createEclipseVFX({ scene, palette }) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeat = iHeat; vLP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vHeat; varying vec3 vLP; ${PAL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        // Heavy charred dark obsidian boulders with subtle glowing magma fissures only along fractured edges
-        float rim = smoothstep(0.84, 1.0, length(vLP.xz)) * smoothstep(0.10, -0.22, vLP.y);
-        float fr = pow(clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.8);
-        totalEmissiveRadiance += mix(cCrimson * 0.85, cOrange * 1.05, vHeat) * (rim * 0.42 + fr * 0.35) * vHeat * vHeat;`);
+        // Per particles/SKILL.md: fractured charred underside with molten slag veins; walked top face stays dark basalt
+        float underside = smoothstep(0.02, -0.26, vLP.y);
+        float fracEdge = smoothstep(0.78, 1.0, length(vLP.xz)) * smoothstep(0.08, -0.18, vLP.y);
+        float slagVein = smoothstep(0.22, 0.84, 0.5 + 0.5 * sin(vLP.x * 24.0 + sin(vLP.z * 19.0) * 2.1) * cos(vLP.z * 22.0 - vLP.y * 16.0));
+        float glowMask = max(underside * (0.28 + 0.72 * slagVein), fracEdge * 0.52 * (0.4 + 0.6 * slagVein));
+        totalEmissiveRadiance += blackbody(clamp(vHeat * (0.58 + 0.36 * slagVein), 0.0, 0.95)) * glowMask * vHeat * vHeat * 0.92;`);
   };
   const rocks = new THREE.InstancedMesh(rkGeo, rkMat, RK);
   rocks.castShadow = true; rocks.frustumCulled = false; rocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -486,6 +528,26 @@ export function createEclipseVFX({ scene, palette }) {
     return g;
   }
 
+  // Per slash-arc/SKILL.md §4: standing curved vertical curtain (r0 == r1) riding the blade path for 3D height from any camera angle
+  function curtainGeo(r, h0, h1, span, { segs = 96, rows = 10, rise = 0, bulge = 0.06, flare = 0.06 } = {}) {
+    const pos = [], uv = [], idx = [];
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= segs; i++) {
+      const u = i / segs, v = j / rows, a = u * span;
+      const rr = r * (1 + bulge * Math.sin(u * Math.PI)) + flare * v * v;
+      const y = rise * (u - 0.5) + h0 + (h1 - h0) * v;
+      pos.push(Math.sin(a) * rr, y, Math.cos(a) * rr); uv.push(u, v);
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < segs; i++) {
+      const a = j * (segs + 1) + i, b = a + segs + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  }
+
   // AAA Calligraphic Crescent Slash: razor-tapered scythe silhouette, obsidian ink negative-space striations,
   // deep velvet blood-crimson body (zero salmon washout), and blazing molten-gold cutting bevel.
   const SLASH_FRAG = /* glsl */`uniform float uHead, uLen, uFade, uBoost;
@@ -505,29 +567,30 @@ export function createEclipseVFX({ scene, palette }) {
       float warp = (fbm2(flow * 1.4 + vec2(3.1, -uTime * 1.3)) - 0.5) * 0.45;
       float n1 = fbm(flow + vec2(warp * 2.0, warp * 1.4));
       float n2 = ridge(vec2(vUv.x * 12.0 - uTime * 4.6, vv * 15.0 + warp * 3.0));
-      // Razor calligraphic speed-lines + dark negative-space ink cuts carving dramatic contrast
-      float speedLines = smoothstep(0.42, 0.90, ridge(vec2(vUv.x * 2.1 - uTime * 3.4, vv * 28.0 + warp * 2.4)));
+      // Razor calligraphic speed-lines + supersonic air-shear micro-filaments + dark ink negative-space cuts
+      float speedLines = smoothstep(0.40, 0.88, ridge(vec2(vUv.x * 2.1 - uTime * 3.4, vv * 28.0 + warp * 2.4)));
+      float microShear = smoothstep(0.50, 0.94, ridge(vec2(vUv.x * 5.2 - uTime * 5.8, vv * 44.0 + warp * 3.0)));
       float inkCut = smoothstep(0.18, 0.54, n2 * 0.55 + speedLines * 0.65);
       float wisps = smoothstep(0.22, 0.88, n1 * 0.44 + n2 * 0.72);
       float brush = smoothstep(0.36, 0.86, fbm(vec2(vv * 14.0 + warp * 2.0, vUv.x * 1.9 - uTime * 2.1)));
 
       float innerCut = smoothstep(0.04, 0.42, vv - (1.0 - tr) * 0.52 + (wisps - 0.5) * 0.44);
-      float body = innerCut * smoothstep(1.0, 0.82, vv) * (0.28 + wisps * 0.62 + brush * 0.52 + speedLines * 0.88) * (0.35 + 0.65 * inkCut);
+      float body = innerCut * smoothstep(1.0, 0.82, vv) * (0.28 + wisps * 0.60 + brush * 0.48 + speedLines * 0.86 + microShear * 0.42) * (0.34 + 0.66 * inkCut);
 
-      // Razor molten-gold leading edge bevel
-      float rimW = 0.018 + 0.022 * tr;
+      // Razor molten-gold leading edge bevel (Planck blackbody hot-steel edge)
+      float rimW = 0.017 + 0.022 * tr;
       float edge = smoothstep(1.0 - rimW * 2.5, 1.0 - rimW * 0.55, vv + (n2 - 0.5) * 0.025) * smoothstep(1.0, 0.986, vv);
       float hotTip = exp(-max(d, 0.0) * 32.0) * smoothstep(0.28, 0.99, vv) * (0.72 + 0.45 * n2);
 
       float erode = smoothstep(uFade - 0.14, uFade + 0.08, wisps * 0.46 + brush * 0.28 + speedLines * 0.22 + tr * 0.54);
       float tailPow = pow(tr, 0.82);
 
-      vec3 deepVelvet = vec3(0.48, 0.02, 0.035);
+      vec3 deepVelvet = vec3(0.46, 0.018, 0.032);
       vec3 col = mix(deepVelvet, cCrimson * 1.28, smoothstep(0.14, 0.74, vv)) * body * tailPow;
-      col += cOrange * 1.02 * body * smoothstep(0.54, 0.95, vv) * (wisps * 0.45 + speedLines * 1.05) * tr;
-      col += cGold * 1.18 * (brush * 0.48 + speedLines * 0.92) * smoothstep(0.76, 0.99, vv) * body * tr * tr;
-      col += mix(cGold * 1.48, cHot * 2.15, smoothstep(0.95, 1.0, vv) * tr) * edge * pow(tr, 0.72) * smoothstep(0.0, 0.2, innerCut);
-      col += mix(cGold, cHot, 0.76) * hotTip * 2.05;
+      col += cOrange * 1.02 * body * smoothstep(0.54, 0.95, vv) * (wisps * 0.42 + speedLines * 1.02 + microShear * 0.55) * tr;
+      col += cGold * 1.18 * (brush * 0.44 + speedLines * 0.88 + microShear * 0.62) * smoothstep(0.76, 0.99, vv) * body * tr * tr;
+      col += blackbody(clamp(0.68 + smoothstep(0.95, 1.0, vv) * 0.32 * tr, 0.0, 1.0)) * 1.32 * edge * pow(tr, 0.72) * smoothstep(0.0, 0.2, innerCut);
+      col += mix(cGold, cHot, 0.76) * hotTip * 2.02;
       col *= erode * uBoost * smoothstep(0.5, 1.2, length(vW - cameraPosition));
       if (dot(col, vec3(1.0)) < 0.004) discard;
       gl_FragColor = vec4(col, 1.0); }`;
@@ -545,10 +608,32 @@ export function createEclipseVFX({ scene, palette }) {
       float wisp = n * 0.48 + n2 * 0.54 + streak * 0.34;
       float a = tr * smoothstep(0.0, 0.18, v) * smoothstep(1.0, 0.18, v)
               * smoothstep(uFade + 0.10, uFade + 0.42, wisp)
-              * uA * smoothstep(0.0, 0.10, vUv.x) * smoothstep(1.0, 0.85, vUv.x);
+              * uA * smoothstep(0.0, 0.10, vUv.x) * smoothstep(1.0, 0.85, vUv.x)
+              * smoothstep(0.55, 1.25, length(vW - cameraPosition));
       if (a < 0.005) discard;
       vec3 col = mix(cVoid, cBlood * 0.22, smoothstep(0.56, 0.96, n2) * tr);
       gl_FragColor = vec4(col, a * 0.98); }`;
+
+  // Vertical standing blade-path air curtain shader: torn crimson flames rising along the leading edge
+  const CURTAIN_FRAG = /* glsl */`uniform float uHead, uLen, uFade, uBoost;
+    void main(){
+      float u = vUv.x, v = vUv.y;
+      float d = uHead - u; if (d < -0.002) discard;
+      float tr = clamp(1.0 - d / uLen, 0.0, 1.0);
+      float ends = smoothstep(0.0, 0.16, u) * smoothstep(1.0, 0.84, u) * smoothstep(0.0, 0.10, d);
+      float n1 = fbm(vec2(u * 8.0 - uTime * 3.8, v * 4.5 - uTime * 4.8));
+      float n2 = ridge(vec2(u * 18.0 - uTime * 6.2, v * 7.5 - uTime * 6.5));
+      float topCut = smoothstep(1.0, 0.18, v + (n1 - 0.5) * 0.55 + (1.0 - tr) * 0.35);
+      float baseRim = exp(-v * 9.0) * smoothstep(0.0, 0.06, v);
+      float grain = smoothstep(0.18, 0.84, n1 * 0.48 + n2 * 0.68);
+      float erode = smoothstep(uFade - 0.12, uFade + 0.08, grain * 0.58 + tr * 0.52);
+      float body = topCut * smoothstep(0.0, 0.10, v) * grain * ends * erode;
+      if (body < 0.006 && baseRim * ends * erode < 0.01) discard;
+      vec3 col = mix(cBlood * 1.1, cCrimson * 1.35, 1.0 - v) * body * pow(tr, 0.75)
+               + cOrange * 1.05 * body * smoothstep(0.55, 0.0, v) * tr
+               + mix(cGold * 1.35, cHot * 2.1, baseRim) * baseRim * ends * erode * tr;
+      col *= uBoost * smoothstep(0.55, 1.25, length(vW - cameraPosition));
+      gl_FragColor = vec4(col, 1.0); }`;
 
   // Ground scorch & energy drag arc skimming across the arena floor beneath S1
   const SLASH_GROUND_FRAG = /* glsl */`uniform float uHead, uLen, uFade, uA;
@@ -606,6 +691,21 @@ export function createEclipseVFX({ scene, palette }) {
     spawn(grp, sweep + fade, (u, t) => {
       U.uHead.value = 1.15 * easeOut(t / sweep, 2.2);
       U.uFade.value = clamp((t - sweep * 0.55) / fade, 0, 1);
+    });
+  }
+
+  function slashCurtain({ center, yaw, r, h0 = -0.02, h1 = 0.24, span, tilt = 0, roll = 0, from = -1, sweep, fade, len = 0.72, boost = 0.78, y = 0.35, shape = {} }) {
+    const grp = new THREE.Group(); grp.position.copy(center); grp.position.y += y;
+    const inner = new THREE.Group(); grp.add(inner);
+    inner.rotation.set(tilt, yaw - span / 2, roll);
+    const U = { uHead: { value: 0 }, uLen: { value: len }, uFade: { value: 0 }, uBoost: { value: boost } };
+    const m = new THREE.Mesh(curtainGeo(r, h0, h1, span, shape), mat(CURTAIN_FRAG, U));
+    m.renderOrder = 7;
+    if (from > 0) m.scale.x = -1;
+    inner.add(m);
+    spawn(grp, sweep + fade, (u, t) => {
+      U.uHead.value = 1.22 * easeOut(t / sweep, 2.2);
+      U.uFade.value = clamp((t - sweep * 0.62) / fade, 0, 1) * 1.18;
     });
   }
 
@@ -672,34 +772,32 @@ export function createEclipseVFX({ scene, palette }) {
     void main(){
       vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
       float w = fbm(p * 3.2 + uSeed) - 0.5;
-      float reach = 0.54 + 0.44 * smoothstep(0.18, 0.78, pFbm2(a, 1.5, 0.0, uSeed));
-      float cell1 = vor(p * 4.4 + w * 0.65, uSeed);
-      float cell2 = vor(p * 10.5 - w * 0.55, uSeed + 17.3);
-      // Concept-art shattered hexagonal cobble trenches: bold molten seams inside the caldera tapering cleanly outward
-      float innerZone = smoothstep(0.68, 0.18, r);
-      float thick = (0.068 + 0.072 * innerZone + 0.060 * fbm2(p * 4.0 - uSeed)) * (1.12 - r * 0.50);
-      float mainC = smoothstep(thick, 0.0, cell1) * smoothstep(reach * 0.96, reach * 0.24, r);
-      float microC = smoothstep(thick * 0.48, 0.0, cell2) * smoothstep(reach * 0.68, reach * 0.14, r) * 0.72;
-      float glowC = smoothstep(thick * 3.8, 0.0, cell1) * smoothstep(reach * 0.98, reach * 0.20, r);
-      // Blazing fractured perimeter ring trench framing the shattered stone tiles (matches concept art!)
-      float rimWave = (pFbm(a * 1.0, 4.0, 1.5, uSeed + 3.1) - 0.5) * 0.09;
-      float rimTrench = exp(-abs(r - (0.52 + rimWave)) * 22.0) * (0.55 + 0.55 * ridge(p * 7.5 - uTime * 1.4));
-      float ang = a * 8.0 + w * 3.4 + uSeed;
-      float fault = smoothstep(0.065, 0.0, abs(sin(ang)) * (0.20 + r * 1.08)) * smoothstep(reach * 1.04, reach * 0.44, r + w * 0.12);
-      // Boiling central caldera magma veins right under the upheaved crater slabs (zero whiteout!)
-      float caldera = smoothstep(0.24, 0.06, r + w * 0.09) * smoothstep(0.30, 0.84, ridge(p * 8.5 - uTime * 2.0));
-      float crack = max(max(max(mainC, microC), max(fault, rimTrench * 0.88)), caldera * 0.65);
-      float front = smoothstep(uReveal, uReveal - 0.16, r + w * 0.20);
+      // Per ground-impacts/SKILL.md: asymmetric per-angle lava reach along joints, ZERO circular border!
+      float reach = 0.36 + 0.62 * smoothstep(0.22, 0.76, pFbm2(a, 1.5, 0.0, uSeed));
+      float cell1 = vor(p * 5.2 + w * 0.72, uSeed);
+      float cell2 = vor(p * 11.2 - w * 0.58, uSeed + 17.3);
+      float innerZone = smoothstep(0.62, 0.14, r);
+      float thick = (0.048 + 0.068 * innerZone + 0.068 * fbm2(p * 4.4 - uSeed)) * (1.08 - r * 0.56);
+      float mainC = smoothstep(thick, 0.0, cell1) * smoothstep(reach * 0.98, reach * 0.22, r);
+      float microC = smoothstep(thick * 0.46, 0.0, cell2) * smoothstep(reach * 0.68, reach * 0.12, r) * 0.76;
+      float glowC = smoothstep(thick * 3.6, 0.0, cell1) * smoothstep(reach * 1.0, reach * 0.18, r);
+      // Long radial fault branches thinning outward with radius (replaces circular rim trench)
+      float ang = a * 6.0 + w * 3.8 + uSeed;
+      float fault = smoothstep(0.058, 0.0, abs(sin(ang)) * (0.18 + r * 1.15)) * smoothstep(reach * 1.06, reach * 0.38, r + w * 0.14);
+      float caldera = smoothstep(0.22, 0.04, r + w * 0.11) * smoothstep(0.28, 0.84, ridge(p * 8.8 - uTime * 2.1));
+      float crack = max(max(mainC, microC), max(fault, caldera * 0.68));
+      float front = smoothstep(uReveal, uReveal - 0.15, r + w * 0.22);
       crack *= front; glowC *= front;
       if (crack < 0.01 && glowC < 0.015) discard;
       float pulse = 0.88 + 0.12 * sin(uTime * 7.2 - r * 12.0 + w * 5.0);
-      float heat = clamp((1.0 - uCool) * smoothstep(1.16, 0.0, r * (0.64 + uCool * 1.2) / max(reach, 0.3)) * pulse, 0.0, 1.0);
-      vec3 col = heat > 0.62 ? mix(cOrange * 1.12, cGold * 1.28, (heat - 0.62) / 0.38)
-               : mix(cCrimson * 1.02, cOrange * 1.12, heat / 0.62);
-      col = mix(col, cHot * 1.26, smoothstep(0.86, 1.0, heat) * smoothstep(0.28, 0.0, r));
-      float core = crack * (0.52 + 1.12 * heat * heat);
-      float halo = glowC * (1.0 - crack * 0.72) * (0.16 + 0.34 * heat);
-      gl_FragColor = vec4((col * core + mix(cCrimson, cOrange, heat * 0.48) * halo) * uA, 1.0); }`;
+      float heat = clamp((1.0 - uCool) * smoothstep(1.14, 0.0, r * (0.62 + uCool * 1.25) / max(reach, 0.3)) * pulse, 0.0, 1.0);
+      // Physical volcanic blackbody cooling + crusted basalt slag islands inside molten fissures
+      float slag = smoothstep(0.38, 0.78, fbm2(p * 17.5 + uSeed));
+      float bHeat = clamp(heat * (0.76 + 0.34 * (1.0 - slag)) + smoothstep(0.42, 0.0, r) * 0.16 * (1.0 - uCool), 0.0, 1.0);
+      vec3 col = blackbody(bHeat);
+      float core = crack * (0.48 + 1.28 * heat * heat) * (0.74 + 0.32 * (1.0 - slag));
+      float halo = glowC * (1.0 - crack * 0.78) * (0.14 + 0.36 * heat);
+      gl_FragColor = vec4((col * core + blackbody(heat * 0.52) * halo) * uA, 1.0); }`;
 
   const SCORCH_FRAG = /* glsl */`uniform float uReveal, uA, uSeed;
     ${CRACK_GLSL}
@@ -735,22 +833,27 @@ export function createEclipseVFX({ scene, palette }) {
     return { U, grp };
   }
 
-  // 3D Flared Volcanic Flame Crown / Erupting Chalice (sculpted fiery tongues — calibrated for zero whiteout!)
+  // 3D Flared Volcanic Flame Crown (Normal-blended volumetric soot + HDR Planck blackbody combustion — ZERO additive whiteout!)
   const FLAME_CROWN_FRAG = /* glsl */`uniform float uA, uSeed;
     void main(){
       float a = vUv.x * 6.2831853, y = vUv.y;
-      float lick = pRidge(a, 6.2, y * 4.8 - uTime * 6.4, uSeed);
-      float turb = pFbm(a + y * 1.4, 3.4, y * 3.4 - uTime * 4.5, uSeed + 4.1);
-      float crest = smoothstep(0.96, 0.16, y + (lick - 0.5) * 0.58 + (turb - 0.5) * 0.32);
-      float base = smoothstep(0.0, 0.09, y);
-      float veins = smoothstep(0.26, 0.84, lick);
-      float f = crest * base * (0.42 + 0.85 * veins);
-      if (f < 0.01) discard;
-      float heat = clamp((1.0 - y * 0.72) * (0.48 + 0.65 * veins), 0.0, 1.0);
-      vec3 col = heat > 0.82 ? mix(cGold * 1.04, cHot * 1.12, (heat - 0.82) / 0.18)
-               : heat > 0.32 ? mix(cOrange * 1.18, cGold * 1.04, (heat - 0.32) / 0.50)
-               : mix(cCrimson * 1.32, cOrange * 1.18, heat / 0.32);
-      gl_FragColor = vec4(col * f * uA * 0.92, 1.0); }`;
+      float lick = pRidge(a, 6.4, y * 4.9 - uTime * 6.4, uSeed);
+      float turb = pFbm(a + y * 1.45, 3.6, y * 3.5 - uTime * 4.5, uSeed + 4.1);
+      float billow = pFbm2(a - y * 1.1, 4.8, y * 4.0 - uTime * 3.6, uSeed + 9.2);
+      float crest = smoothstep(0.98, 0.14, y + (lick - 0.5) * 0.56 + (turb - 0.5) * 0.34);
+      float base = smoothstep(0.0, 0.08, y);
+      float veins = smoothstep(0.24, 0.84, lick);
+      float density = crest * base * smoothstep(0.14, 0.78, turb * 0.55 + lick * 0.55 + billow * 0.30);
+      if (density < 0.015) discard;
+      // Real pyrotechnic combustion: hot blackbody fuel cores wrapped inside dark billowing volcanic charcoal soot!
+      float heat = clamp((1.0 - y * 0.82) * (0.36 + 0.78 * veins) * (0.76 + 0.38 * billow), 0.0, 1.0);
+      float fireCore = smoothstep(0.26, 0.72, heat) * smoothstep(0.90, 0.12, y);
+      vec3 sootCol = mix(vec3(0.018, 0.011, 0.014), vec3(0.075, 0.024, 0.018), smoothstep(0.10, 0.42, heat));
+      vec3 flameCol = blackbody(clamp(heat * 0.96, 0.0, 1.0)) * (1.16 + 0.52 * smoothstep(0.55, 0.96, heat));
+      vec3 col = mix(sootCol, flameCol, fireCore);
+      float al = clamp(density * (0.64 + 0.36 * fireCore) * uA, 0.0, 0.94);
+      if (al < 0.01) discard;
+      gl_FragColor = vec4(col, al); }`;
 
   function flameCrown({ pos, r0 = 0.2, r1 = 0.72, h = 0.58, dur = 0.52 }) {
     const g = new THREE.CylinderGeometry(r1, r0, h, 48, 8, true);
@@ -763,64 +866,73 @@ export function createEclipseVFX({ scene, palette }) {
       p.setXYZ(i, p.getX(i) * flare, p.getY(i), p.getZ(i) * flare);
     }
     const U = { uA: { value: 0 }, uSeed: { value: rnd(0, 30) } };
-    const m = new THREE.Mesh(g, mat(FLAME_CROWN_FRAG, U));
+    const m = new THREE.Mesh(g, mat(FLAME_CROWN_FRAG, U, { blend: 'normal', bloom: true }));
     m.position.copy(pos).setY(0.02); m.renderOrder = 7;
     spawn(m, dur, (u, t) => {
       const grow = easeOut(t / 0.12, 2.4);
-      m.scale.set(0.35 + 0.85 * grow, 0.25 + 0.95 * grow * (1 - 0.22 * u), 0.35 + 0.85 * grow);
+      // Per fire-volumes/SKILL.md: 23 Hz flame-crown height flicker as it burns and gutters
+      const flick = 0.90 + 0.10 * Math.sin(t * 23 * TAU + U.uSeed.value);
+      m.scale.set(0.35 + 0.85 * grow, (0.25 + 0.95 * grow * (1 - 0.22 * u)) * flick, 0.35 + 0.85 * grow);
       m.rotation.y = u * 0.8;
       U.uA.value = smooth01(t / 0.035) * (1 - smooth01((u - 0.28) / 0.72));
     });
   }
 
-  // Organic multi-tongue volcanic flame geyser (rich sculpted fire tongues, calibrated below white-clip!)
+  // Organic multi-tongue volcanic flame geyser (Normal-blended real-world soot + Planck blackbody gas, zero whiteout!)
   const FLAME_FRAG = /* glsl */`uniform float uA, uSeed, uRise, uWrap;
     void main(){
       vec2 p = vUv; float x = uWrap > 0.5 ? 0.0 : (p.x - 0.5) * 2.0;
       float xs = uWrap > 0.5 ? p.x * 24.0 : x * 2.2;
-      float w = (fbm2(vec2(xs * 1.4 + uSeed, p.y * 3.2 - uTime * uRise * 0.9)) - 0.5) * 0.54;
+      float w = (fbm2(vec2(xs * 1.4 + uSeed, p.y * 3.2 - uTime * uRise * 0.9)) - 0.5) * 0.56;
       float n = fbm(vec2(xs + uSeed + w, p.y * 3.0 - uTime * uRise));
-      float n2 = ridge(vec2(xs * 2.5 - uSeed, p.y * 5.2 - uTime * uRise * 1.55));
-      float width = mix(0.88, 0.08, pow(max(p.y, 0.0), 0.72)) * (0.62 + 0.72 * n);
-      float tongue = uWrap > 0.5 ? 1.0 : smoothstep(width, width * 0.12, abs(x + (n2 - 0.5) * 0.52 * p.y));
+      float n2 = ridge(vec2(xs * 2.6 - uSeed, p.y * 5.2 - uTime * uRise * 1.55));
+      float width = mix(0.92, 0.12, pow(max(p.y, 0.0), 0.70)) * (0.62 + 0.70 * n);
+      float tongue = uWrap > 0.5 ? 1.0 : smoothstep(width, width * 0.14, abs(x + (n2 - 0.5) * 0.52 * p.y));
       float top = smoothstep(1.0, 0.14, p.y + (n - 0.5) * 0.52 + (uWrap > 0.5 ? (n2 - 0.5) * 0.55 : 0.0));
-      float f = tongue * top * smoothstep(0.0, 0.07, p.y) * smoothstep(0.14, 0.80, n2 * 0.68 + n * 0.52);
-      if (f < 0.01) discard;
-      float heat = clamp(f * (1.0 - p.y * 0.62) * (0.52 + 0.68 * n2), 0.0, 1.0);
-      vec3 col = heat > 0.84 ? mix(cGold * 1.04, cHot * 1.12, (heat - 0.84) / 0.16)
-               : heat > 0.30 ? mix(cOrange * 1.18, cGold * 1.04, (heat - 0.30) / 0.54)
-               : mix(cCrimson * 1.32, cOrange * 1.18, heat / 0.30);
-      gl_FragColor = vec4(col * f * (0.68 + 0.52 * heat) * uA, 1.0); }`;
+      float density = tongue * top * smoothstep(0.0, 0.07, p.y) * smoothstep(0.14, 0.76, n2 * 0.64 + n * 0.56);
+      if (density < 0.015) discard;
+      // Inner turbulent gas burns at Planck blackbody temperatures; cooler outer & upper eddies condense into dark charcoal smoke!
+      float heat = clamp(density * (1.0 - p.y * 0.78) * (0.42 + 0.76 * n2), 0.0, 1.0);
+      float fireCore = smoothstep(0.24, 0.68, heat) * smoothstep(0.92, 0.16, p.y);
+      vec3 sootCol = mix(vec3(0.020, 0.012, 0.014), vec3(0.085, 0.026, 0.016), smoothstep(0.08, 0.38, heat));
+      vec3 flameCol = blackbody(clamp(heat * 0.95, 0.0, 1.0)) * (1.14 + 0.54 * smoothstep(0.54, 0.95, heat));
+      vec3 col = mix(sootCol, flameCol, fireCore);
+      float al = clamp(density * (0.68 + 0.32 * fireCore) * uA, 0.0, 0.94);
+      if (al < 0.01) discard;
+      gl_FragColor = vec4(col, al); }`;
 
   function firePlume({ pos, h = 1.2, w = 0.52, dur = 0.85, layers = 4, delay = 0 }) {
     for (let k = 0; k < layers; k++) setTimeoutGame(delay + k * 0.02, () => {
       const U = { uA: { value: 0 }, uSeed: { value: rnd(0, 30) }, uRise: { value: rnd(4.2, 6.4) }, uWrap: { value: 0 } };
       const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0);
-      const m = new THREE.Mesh(g, mat(FLAME_FRAG, U)); m.renderOrder = 8; m.position.copy(pos);
+      const m = new THREE.Mesh(g, mat(FLAME_FRAG, U, { blend: 'normal', bloom: true })); m.renderOrder = 8; m.position.copy(pos);
       const hh = h * (1 - k * 0.12), ww = w * (1 - k * 0.1), off = (k / layers) * Math.PI + rnd(-0.18, 0.18);
       spawn(m, dur, (u, t) => {
         m.rotation.y = camYaw(m.position) + off * 0.72;
         const grow = easeOut(t / 0.11, 2.2);
         m.scale.set(ww * (0.62 + 0.52 * grow), Math.max(0.001, hh * grow * (1 - 0.28 * u)), 1);
-        U.uA.value = smooth01(t / 0.04) * (1 - smooth01((u - 0.34) / 0.66)) * (0.76 - k * 0.08);
+        U.uA.value = smooth01(t / 0.04) * (1 - smooth01((u - 0.34) / 0.66)) * (0.88 - k * 0.08);
       });
     });
   }
 
-  // Slender sculpted volcanic flame spire (zero central whiteout!)
+  // Per fire-volumes/SKILL.md §2: Needle of fire from a planted blade — 3 nested falloffs (white-gold core, torn gold-orange sheath, crimson halo) leaning in its own updraft
   const SHAFT_FRAG = /* glsl */`uniform float uA, uSeed, uH;
     void main(){ float y = vUv.y, x = (vUv.x - 0.5) * 2.0;
-      float prof = pow(max(1.0 - y, 0.0), 0.75) * (0.62 + 0.32 * exp(-7.5 * y)) * uH;
-      float n = fbm(vec2(x * 3.8 + uSeed, y * 9.0 - uTime * 9.8));
-      float r = ridge(vec2(x * 6.5 - uSeed, y * 5.5 - uTime * 7.8));
-      float ax = abs(x - 0.12 * y * y + (n - 0.5) * 0.24 * y) / max(prof, 1e-3);
-      float edge = 1.0 - smoothstep(0.38 + 0.52 * r, 1.0, ax);
-      float core = exp(-ax * ax * 30.0) * (1.0 - 0.6 * y) * (0.55 + 0.45 * r);
-      float sheath = exp(-ax * ax * 3.4) * edge;
-      float base = smoothstep(0.0, 0.06, y) * smoothstep(1.0, 0.52, y + (n - 0.5) * 0.38);
-      vec3 flame = mix(cGold * 0.92, mix(cOrange * 1.08, cCrimson * 1.25, smoothstep(0.20, 0.80, ax)), smoothstep(0.08, 0.65, ax + y * 0.4));
-      vec3 col = mix(cGold, cHot, 0.28) * core * 0.46 + flame * sheath * (0.58 + 0.45 * r);
-      float f = (core + sheath) * base; if (f < 0.005) discard;
+      float prof = pow(max(1.0 - y, 0.0), 0.55) * (0.78 + 0.22 * exp(-5.0 * y)) * uH;
+      float n = fbm(vec2(x * 3.4 + uSeed, y * 3.0 - uTime * 5.0));
+      float r = ridge(vec2(x * 6.2 - uSeed, y * 5.8 - uTime * 8.2));
+      float ax = abs(x - 0.18 * y * y + (n - 0.5) * 0.20 * y) / max(prof, 1e-3);
+      float edge = 1.0 - smoothstep(0.36 + 0.54 * r, 1.02, ax);
+      float core = exp(-ax * ax * 14.0) * (1.0 - 0.55 * y) * (0.62 + 0.38 * r);
+      float sheath = exp(-ax * ax * 2.2) * edge;
+      float halo = exp(-ax * 1.4) * 0.24 * (1.0 - 0.45 * y);
+      float base = smoothstep(0.0, 0.05, y) * smoothstep(1.0, 0.48, y + (n - 0.5) * 0.36);
+      vec3 flame = mix(cGold * 1.08, cOrange * 1.18, smoothstep(0.12, 0.72, ax + y * 0.35));
+      vec3 col = mix(cGold * 1.25, cHot * 1.85, 0.65) * core * 0.62
+               + flame * sheath * (0.58 + 0.46 * r)
+               + cCrimson * 1.22 * halo;
+      float f = (core + sheath + halo) * base; if (f < 0.005) discard;
       gl_FragColor = vec4(col * base * uA, 1.0); }`;
 
   function lightShaft({ pos, h = 1.45, w = 0.44, dur = 0.72 }) {
@@ -829,9 +941,9 @@ export function createEclipseVFX({ scene, palette }) {
     const m = new THREE.Mesh(g, mat(SHAFT_FRAG, U)); m.renderOrder = 9; m.position.copy(pos).setY(0.01);
     spawn(m, dur, (u, t) => {
       m.rotation.y = camYaw(m.position);
-      const up = easeOut(t / 0.075, 3);
-      m.scale.set(w * (1 - 0.28 * u) * (0.85 + 0.15 * up), Math.max(0.001, h * up * (1 + 0.08 * u)), 1);
-      U.uA.value = smooth01(t / 0.03) * (1 - smooth01((u - 0.28) / 0.72)) * (0.82 + 0.1 * Math.sin(t * 61));
+      const up = easeOut(t / 0.07, 3);
+      m.scale.set(w * (1 - 0.25 * u) * (0.85 + 0.15 * up), Math.max(0.001, h * up * (1 + 0.08 * u)), 1);
+      U.uA.value = smooth01(t / 0.03) * (1 - smooth01((u - 0.3) / 0.7)) * (0.88 + 0.12 * Math.sin(t * 61));
     });
   }
 
@@ -940,21 +1052,21 @@ export function createEclipseVFX({ scene, palette }) {
       if (al < 0.005) discard;
       gl_FragColor = vec4(cShadow * (0.4 + 0.7 * n), al * 0.94); }`;
 
+  // Spiral floor drag wisps without any clean geometric rim circle (per fire-volumes/SKILL.md: no neon floor ring)
   const VORTEX_FLOOR_FRAG = /* glsl */`uniform float uA, uRot, uSeed;
     void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
-      float sp = a + log(max(r, 0.06)) * 3.8 - uRot;
-      float arms = pow(max(0.5 + 0.5 * cos(sp * 3.0), 0.0), 3.0);
+      float sp = a + log(max(r, 0.06)) * 3.9 - uRot;
+      float arms = pow(max(0.5 + 0.5 * cos(sp * 3.0), 0.0), 3.4);
       float s1 = pRidge(a + r * 5.2 - uRot, 3.0, r * 3.8 - uTime * 2.6, uSeed);
       float s2 = pFbm2(a + r * 3.6 - uRot, 4.6, r * 5.4, uSeed + 3.1);
-      float ring = smoothstep(0.22, 0.46, r) * smoothstep(0.98, 0.56, r);
-      float rim = exp(-abs(r - 0.84) * 34.0) * (0.55 + 0.55 * s1);
-      float streaks = (smoothstep(0.38, 0.88, s1) * (0.42 + 0.65 * s2) + arms * 0.45 * s1) * ring;
-      if (streaks + rim < 0.01) discard;
-      vec3 col = mix(cBlood * 1.1, cCrimson * 1.35, streaks) * streaks
-               + cOrange * 0.9 * pow(clamp(streaks, 0.0, 1.0), 1.8)
-               + cGold * (pow(clamp(streaks, 0.0, 1.0), 3.2) * 0.75 + rim * 0.72);
-      col += cCrimson * rim * 0.9;
-      gl_FragColor = vec4(col * uA * 0.72, 1.0); }`;
+      float reach = 0.78 + 0.22 * pFbm(a - uRot * 0.4, 2.2, 0.0, uSeed);
+      float ring = smoothstep(0.24, 0.46, r) * smoothstep(reach, reach * 0.52, r);
+      float streaks = (smoothstep(0.42, 0.90, s1) * (0.38 + 0.65 * s2) + arms * 0.48 * s1) * ring;
+      if (streaks < 0.012) discard;
+      vec3 col = mix(cBlood * 1.15, cCrimson * 1.38, streaks) * streaks
+               + cOrange * 0.85 * pow(clamp(streaks, 0.0, 1.0), 2.0)
+               + cGold * pow(clamp(streaks, 0.0, 1.0), 3.6) * 0.85;
+      gl_FragColor = vec4(col * uA * 0.58, 1.0); }`;
 
   function mistRing({ center, r, dur, rot, r0 = 0.24 }) {
     const U = { uA: { value: 0 }, uRot: { value: 0 }, uR0: { value: r0 }, uR1: { value: 1.0 } };
@@ -975,7 +1087,7 @@ export function createEclipseVFX({ scene, palette }) {
   }
 
   // ------------------------------------------------------------------ Skill 4: Boss-Ultimate Multi-Layer Eclipse
-  const VOIDSPHERE_FRAG = /* glsl */`void main(){ gl_FragColor = vec4(cVoid, 1.0); }`;
+  const VOIDSPHERE_FRAG = /* glsl */`void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }`;
 
   // Tight Fresnel molten-gold rim on the pitch-black void sphere (center stays 100% pitch-black!)
   const SHELL_FRAG = /* glsl */`uniform float uA, uRim; varying vec3 vN, vV;
@@ -987,48 +1099,67 @@ export function createEclipseVFX({ scene, palette }) {
       col += cHot * pow(f, 12.5) * 1.28 * uRim;
       gl_FragColor = vec4(col * rim * uA, 1.0); }`;
 
-  // Seamless Anti-Aliased Solar Corona + Whipping Solar Prominences + Diamond-Ring Glint (razor dark inner edge!)
+  // Photorealistic Total Solar Eclipse + Interstellar Gravitational-Lensing Photon Arches + NASA K-Corona + H-Alpha Chromosphere + Baily's Beads + 6-Blade Diamond Ring
   const CORONA_FRAG = /* glsl */`uniform float uA, uR, uBurst;
     void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
       float d = r - uR, dp = max(d, 0.0);
-      float outMask = smoothstep(uR - 0.008, uR + 0.008, r);
+      float outMask = smoothstep(uR - 0.001, uR + 0.007, r);
       if (outMask < 0.002) discard;
-      float swirl = pFbm(a + dp * 6.8 - uTime * 1.5, 2.6, dp * 4.8 - uTime * 2.2, 2.3);
-      float flares = pRidge(a - dp * 3.8 + uTime * 0.95, 4.8, dp * 5.6 - uTime * 3.4, 9.7);
-      float prom = pow(max(pRidge(a * 1.0 + dp * 4.4 - uTime * 1.75, 6.2, dp * 6.5 - uTime * 4.4, 13.7), 0.0), 2.1);
-      float fine = pFbm2(a + uTime * 0.4, 8.0, dp * 6.4 - uTime * 4.2, 4.1);
-      float limb = exp(-abs(d) * 74.0) * outMask;
-      float einstein = exp(-abs(d - 0.012) * 140.0) * outMask;
-      float inner = exp(-dp * 22.0) * outMask;
-      float tongueMask = smoothstep(0.34, 0.88, flares * 0.70 + prom * 0.52 + swirl * 0.32);
-      float tongue = exp(-dp * (7.2 - 2.0 * uBurst)) * tongueMask * smoothstep(0.0, 0.016, d);
-      float halo = exp(-dp * (12.5 - 2.4 * uBurst)) * outMask * (0.45 + 0.55 * fine);
-      // Iconic diamond-ring bead + delicate 4-point flare on the upper-right solar limb
-      vec2 bead = vec2(cos(0.78), sin(0.78)) * uR;
+      float swirl1 = pFbm(a + dp * 4.6 - uTime * 0.95, 2.4, dp * 3.4 - uTime * 1.1, 2.3);
+      float swirl2 = pFbm2(a - dp * 2.8 + uTime * 0.65, 4.8, dp * 4.0 - uTime * 1.6, 9.7);
+      // High-frequency radial magnetic polar plumes & equatorial helmet streamers
+      float plumes = 0.52 + 0.68 * pow(max(pRidge(a + dp * 0.65, 13.5, dp * 1.9 - uTime * 0.42, 4.1), 0.0), 1.6);
+      float eqStream = 0.66 + 0.48 * pow(abs(cos(a - 0.22)), 1.8);
+      float streamers = (0.58 + 0.42 * swirl1) * (0.72 + 0.36 * swirl2) * plumes * eqStream;
+      // Interstellar-style gravitational lensing: light from behind the accretion disk bends tightly OVER the north pole and UNDER the south pole
+      float topBend = smoothstep(0.02, 0.72, sin(a));
+      float botBend = smoothstep(0.02, 0.72, -sin(a));
+      float doppL = 0.52 + 0.74 * (0.5 + 0.5 * cos(a + 0.68));
+      float lensFlow = 0.56 + 0.68 * pRidge(a * 1.5 - uTime * 1.8, 5.4, dp * 6.8, 6.3);
+      float upperLens = exp(-abs(d - (0.012 + 0.044 * topBend)) * (54.0 - 18.0 * topBend)) * topBend * outMask * lensFlow * doppL;
+      float lowerLens = exp(-abs(d - (0.008 + 0.028 * botBend)) * (68.0 - 16.0 * botBend)) * botBend * outMask * lensFlow * doppL * 0.68;
+      float lensGlow = (upperLens + lowerLens);
+      float limb = exp(-abs(d) * 86.0) * outMask;
+      float chromo = exp(-dp * 128.0) * outMask * (0.65 + 0.55 * pRidge(a, 7.0, uTime * 0.5, 1.9));
+      float einstein = exp(-abs(d - 0.007) * 165.0) * outMask;
+      float inner = exp(-dp * 18.0) * outMask;
+      float halo = exp(-dp * (9.2 - 3.0 * uBurst)) * outMask * streamers;
+      // Primary Diamond Ring + 6-blade cinema aperture diffraction spikes + 2 tiny lunar-valley Baily's Beads
+      vec2 bead = vec2(cos(0.76), sin(0.76)) * uR;
       vec2 bd = p - bead;
-      float glint = exp(-dot(bd, bd) * 720.0) * 1.55 + (exp(-abs(bd.y) * 110.0 - abs(bd.x) * 8.5) + exp(-abs(bd.x) * 110.0 - abs(bd.y) * 8.5)) * 0.62;
-      glint *= outMask * (0.75 + 0.25 * sin(uTime * 13.0));
-      vec3 col = cHot * (limb * 1.38 + einstein * 0.95 + glint * 1.08)
-               + cGold * (inner * 0.92 + tongue * 0.98)
-               + mix(cGold, cOrange * 1.15, smoothstep(0.0, 0.22, dp)) * (halo * 0.30 + tongue * 0.82)
-               + cCrimson * exp(-dp * 5.6) * (swirl * 0.24 + prom * 0.38);
-      float f = limb + einstein + inner + halo + tongue + glint; if (f < 0.01) discard;
-      gl_FragColor = vec4(col * uA * smoothstep(1.0, 0.78, r) * smoothstep(0.0, 0.24, vW.y), 1.0); }`;
+      float s0 = exp(-abs(bd.y) * 128.0 - abs(bd.x) * 7.2);
+      float b60 = bd.x * 0.5 + bd.y * 0.866025, b60p = -bd.x * 0.866025 + bd.y * 0.5;
+      float b120 = -bd.x * 0.5 + bd.y * 0.866025, b120p = -bd.x * 0.866025 - bd.y * 0.5;
+      float s60 = exp(-abs(b60) * 138.0 - abs(b60p) * 9.5);
+      float s120 = exp(-abs(b120) * 138.0 - abs(b120p) * 9.5);
+      float glint = exp(-dot(bd, bd) * 760.0) * 2.15 + (s0 + (s60 + s120) * 0.58) * 0.72;
+      vec2 b2 = p - vec2(cos(0.96), sin(0.96)) * uR;
+      vec2 b3 = p - vec2(cos(0.57), sin(0.57)) * uR;
+      float baily = (exp(-dot(b2, b2) * 1950.0) * 1.15 + exp(-dot(b3, b3) * 2200.0) * 0.92);
+      glint = (glint + baily) * outMask * (0.82 + 0.18 * sin(uTime * 13.0));
+      vec3 col = cHot * (limb * 2.25 + einstein * 1.35 + glint * 1.42)
+               + blackbody(clamp(0.42 * doppL + lensGlow * 0.45, 0.0, 1.0)) * lensGlow * 1.05
+               + vec3(1.55, 0.11, 0.22) * chromo * 0.94
+               + cGold * (inner * 1.10 + halo * 0.40)
+               + mix(cGold, cOrange * 1.12, smoothstep(0.0, 0.24, dp)) * halo * 0.58
+               + cCrimson * exp(-dp * 5.4) * swirl1 * swirl2 * 0.26 * outMask;
+      float f = limb + chromo + einstein + inner + halo + glint + lensGlow; if (f < 0.01) discard;
+      gl_FragColor = vec4(col * uA * smoothstep(1.0, 0.78, r) * smoothstep(0.0, 0.30, vW.y), 1.0); }`;
 
-  // Tilted 3D Relativistic Accretion Halo orbiting cleanly OUTSIDE the pitch-black eclipse void
+  // Tilted 3D Relativistic Accretion Halo with strong Kerr Doppler Beaming (blistering white-gold approaching plasma, molten crimson-amber receding side)
   const ACCRETION_FRAG = /* glsl */`uniform float uA, uSeed;
     void main(){
       vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
-      float band = smoothstep(0.74, 0.82, r) * smoothstep(0.99, 0.83, r);
+      float band = smoothstep(0.73, 0.81, r) * smoothstep(0.99, 0.83, r);
       if (band < 0.005) discard;
-      float streak = pRidge(a * 1.0 + r * 5.2 - uTime * 4.4, 3.6, r * 4.8 - uTime * 2.2, uSeed);
-      float fine = pFbm2(a - uTime * 2.8, 6.0, r * 7.2, uSeed + 3.7);
-      float core = exp(-abs(r - 0.83) * 38.0) * (0.58 + 0.58 * streak);
-      float filaments = smoothstep(0.36, 0.90, streak * 0.72 + fine * 0.44) * band;
-      vec3 col = cCrimson * filaments * 0.62
-               + cOrange * filaments * 0.78
-               + mix(cGold, cHot, core) * core * 0.86;
-      gl_FragColor = vec4(col * uA * 0.62, 1.0); }`;
+      float streak = pRidge(a * 1.0 + r * 5.6 - uTime * 4.6, 4.0, r * 5.2 - uTime * 2.4, uSeed);
+      float fine = pFbm2(a - uTime * 3.0, 6.8, r * 7.8, uSeed + 3.7);
+      float core = exp(-abs(r - 0.825) * 44.0) * (0.60 + 0.62 * streak);
+      float filaments = smoothstep(0.34, 0.88, streak * 0.74 + fine * 0.46) * band;
+      float doppler = 0.42 + 0.82 * (0.5 + 0.5 * cos(a + 0.72));
+      float temp = clamp(0.42 * doppler + core * 0.62, 0.0, 1.0);
+      vec3 col = blackbody(temp) * (filaments * 0.98 + core * 0.98) * doppler;
+      gl_FragColor = vec4(col * uA * 0.74, 1.0); }`;
 
   // Crisp Sculpted Eclipse God-Rays strictly outside the black void (zero muddy haze over the black sun!)
   const GODRAYS_FRAG = /* glsl */`uniform float uA, uR, uSeed;
@@ -1090,42 +1221,21 @@ export function createEclipseVFX({ scene, palette }) {
     return g;
   }
 
-  // Intricate Arcane Eclipse Clockwork Seal on the floor during Compression phase
+  // Intricate Arcane Eclipse Seal on the floor during Compression phase (broken by periodic angular flame noise)
   const SEAL_FRAG = /* glsl */`uniform float uA, uR;
     void main(){
       vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
       float n = pFbm(a - uTime * 0.9, 3.2, r * 3.0, 2.7);
-      float r1 = exp(-abs(r - uR) * 54.0);
-      float r2 = exp(-abs(r - uR * 0.74) * 64.0) * 0.78;
-      float r3 = exp(-abs(r - uR * 0.48) * 72.0) * 0.55;
-      float ticks = smoothstep(0.93, 0.995, cos((a + uTime * 0.55) * 16.0)) * smoothstep(uR * 0.74, uR * 0.78, r) * smoothstep(uR * 1.02, uR * 0.96, r);
-      float spokes = smoothstep(0.97, 0.998, cos((a - uTime * 0.35) * 8.0)) * smoothstep(uR * 0.48, uR * 0.52, r) * smoothstep(uR * 0.75, uR * 0.71, r) * 0.72;
-      float f = (r1 + r2 + r3 + ticks * 0.7 + spokes) * (0.68 + 0.45 * n);
+      float rn = r + (n - 0.5) * 0.042;
+      float r1 = exp(-abs(rn - uR) * 48.0);
+      float r2 = exp(-abs(rn - uR * 0.74) * 58.0) * 0.74;
+      float r3 = exp(-abs(rn - uR * 0.48) * 66.0) * 0.52;
+      float ticks = smoothstep(0.92, 0.995, cos((a + uTime * 0.55) * 16.0)) * smoothstep(uR * 0.74, uR * 0.78, rn) * smoothstep(uR * 1.02, uR * 0.96, rn);
+      float spokes = smoothstep(0.96, 0.998, cos((a - uTime * 0.35) * 8.0)) * smoothstep(uR * 0.48, uR * 0.52, rn) * smoothstep(uR * 0.75, uR * 0.71, rn) * 0.68;
+      float f = (r1 + r2 + r3 + ticks * 0.7 + spokes) * (0.58 + 0.55 * n);
       if (f < 0.01) discard;
       vec3 col = mix(cCrimson * 1.25, cOrange * 1.12, r1) + cGold * (r1 * 0.72 + ticks * 0.55 + r3 * 0.45);
       gl_FragColor = vec4(col * f * uA * smoothstep(1.0, 0.88, r), 1.0); }`;
-
-  // Concept-Faithful Blazing Floor Fire Corona Ring (sculpted golden fire on dark stone — zero peach-white washout!)
-  const ECLIPSE_RING_FRAG = /* glsl */`uniform float uR, uA, uSeed;
-    void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
-      float w = pFbm(a + r * 2.8, 3.0, r * 4.5 - uTime * 3.0, uSeed);
-      float tongues = pRidge(a - r * 3.4, 5.8, r * 6.4 - uTime * 4.2, uSeed + 6.4);
-      float d1 = r - uR;
-      // Sculpted roaring golden-orange fire ring
-      float goldCore = exp(-abs(d1) * 72.0);
-      float goldFlames = exp(-max(d1, 0.0) * 16.5) * smoothstep(-0.024, 0.012, d1) * smoothstep(0.32, 0.90, tongues * 0.78 + w * 0.42);
-      float innerLick = exp(-max(-d1, 0.0) * 26.0) * smoothstep(0.025, -0.01, d1) * smoothstep(0.28, 0.86, w * 0.65 + tongues * 0.45);
-      // Outer deep crimson resonance ring + delicate harmonic rune ticks
-      float d2 = r - uR * 1.66;
-      float outerRing = exp(-abs(d2) * 32.0) * (0.48 + 0.68 * tongues);
-      float ticks = smoothstep(0.94, 0.996, cos((a - uTime * 0.45) * 24.0)) * exp(-abs(r - uR * 1.32) * 38.0) * 0.42;
-      vec3 col = cHot * goldCore * 1.05
-               + cGold * (goldCore * 0.72 + goldFlames * 0.92 + innerLick * 0.52 + ticks * 0.55)
-               + cOrange * (goldFlames * 0.76 + innerLick * 0.42)
-               + mix(cCrimson * 1.28, cOrange * 0.78, tongues * 0.34) * (outerRing * 0.78 + ticks * 0.38);
-      float edgeFade = smoothstep(1.0, 0.86, r);
-      if (dot(col, vec3(1.0)) * edgeFade < 0.005) discard;
-      gl_FragColor = vec4(col * edgeFade * uA * 0.78, 1.0); }`;
 
   const ECLIPSE_DARK_FRAG = /* glsl */`uniform float uR, uA;
     void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
@@ -1134,22 +1244,26 @@ export function createEclipseVFX({ scene, palette }) {
       if (al < 0.01) discard;
       gl_FragColor = vec4(cVoid, al * 0.94); }`;
 
-  // Totality execution slash beam: deep razor blood-crimson blade with hair-thin scorching gold needle core
+  // Totality execution space-time fracture: jagged tearing obsidian void rift edged in blistering blackbody gold-crimson!
   const BLADE_FRAG = /* glsl */`uniform float uDraw, uA;
     void main(){ float x = vUv.x, y = vUv.y * 2.0 - 1.0;
       if (x > uDraw) discard;
-      float prof = pow(max(sin(3.14159 * x), 0.0), 0.68);
-      float ay = abs(y) / max(prof, 1e-3); if (ay > 1.0) discard;
-      float n = ridge(vec2(x * 18.0 - uTime * 8.5, y * 2.8));
-      float body = smoothstep(1.0, 0.36, ay);
-      float inner = smoothstep(0.56, 0.14, ay);
-      float core = smoothstep(0.14, 0.0, ay);
-      float tip = exp(-(uDraw - x) * 34.0) * smoothstep(0.38, 0.0, ay);
-      vec3 col = cBlood * 1.25 * body * (0.45 + 0.65 * n)
-               + cCrimson * 1.48 * inner * (0.60 + 0.52 * n)
-               + mix(cOrange * 1.15, cGold * 1.48, core) * core * 0.85
-               + cHot * tip * 1.45;
-      gl_FragColor = vec4(col * uA * 0.88, 1.0); }`;
+      float prof = pow(max(sin(3.14159 * x), 0.0), 0.62);
+      float jag = (fbm(vec2(x * 11.5, 2.3)) - 0.5) * 0.22 + (ridge(vec2(x * 22.0 - uTime * 3.0, 0.9)) - 0.5) * 0.10;
+      float ay = abs(y + jag * prof) / max(prof, 1e-3); if (ay > 1.0) discard;
+      float n = ridge(vec2(x * 18.0 - uTime * 7.0, y * 3.0));
+      // Pitch-black abyssal tear down the center, blistering Planck blackbody gold-white scorched rim right on the torn lip!
+      float voidTear = smoothstep(0.28, 0.08, ay);
+      float rim = exp(-pow((ay - 0.29) / 0.13, 2.0)) * (0.68 + 0.58 * n);
+      float aura = smoothstep(1.0, 0.26, ay) * smoothstep(1.0, 0.82, ay) * (0.48 + 0.60 * n);
+      float tip = exp(-(uDraw - x) * 28.0) * smoothstep(0.52, 0.0, ay);
+      vec3 edgeCol = blackbody(clamp(0.48 + rim * 0.52, 0.0, 1.0)) * (1.28 + 0.52 * rim);
+      vec3 col = mix(cBlood * 1.1 + cCrimson * 1.38 * aura, edgeCol, smoothstep(0.18, 0.70, rim));
+      col = mix(col, vec3(0.006, 0.003, 0.007), voidTear * 0.96);
+      col += cHot * tip * 1.65;
+      float al = clamp(max(max(voidTear * 0.96, rim * 0.95), aura * 0.68) * uA, 0.0, 0.98);
+      if (al < 0.01) discard;
+      gl_FragColor = vec4(col, al); }`;
 
   const GASH_FRAG = /* glsl */`uniform float uDraw, uA;
     void main(){ float x = vUv.x, y = vUv.y * 2.0 - 1.0;
@@ -1197,10 +1311,133 @@ export function createEclipseVFX({ scene, palette }) {
     });
   }
 
+  // Telegraph & Contact Shaders (Anticipation Glint, Ground-Zero Slam Warning Ring, Equatorial Lensing Shock, Directional Hit Cut)
+  const GLINT_RING_FRAG = /* glsl */`uniform float uU, uA; uniform vec3 uC;
+    void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
+      float targetR = mix(0.76, 0.12, uU);
+      float ring = exp(-abs(r - targetR) * 42.0) * (0.55 + 0.45 * sin(a * 6.0 + uTime * 12.0));
+      float cross = (exp(-abs(p.x) * 32.0 - abs(p.y) * 2.6) + exp(-abs(p.y) * 32.0 - abs(p.x) * 2.6)) * smoothstep(1.0, 0.14, r);
+      float core = exp(-r * r * 54.0);
+      float f = ring * 0.62 + cross * (0.48 + 0.85 * sin(uU * 3.14159)) + core * 1.05;
+      if (f < 0.01) discard;
+      vec3 col = mix(cOrange * 1.15, mix(cGold * 1.35, cHot * 1.55, core), clamp(core + cross * 0.55, 0.0, 1.0));
+      gl_FragColor = vec4(col * f * uA, 1.0); }`;
+
+  // Broken noise-warped ground-zero magma fracture warning sigil (never a clean compass circle!)
+  const TARGET_RING_FRAG = /* glsl */`uniform float uU, uA;
+    void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
+      float an = pFbm(a - uTime * 1.4, 2.8, r * 2.4, 5.1);
+      float jag = pRidge(a + uTime * 1.1, 5.5, r * 3.6, 11.3);
+      float rOut = 0.84 + (an - 0.5) * 0.14;
+      float outer = exp(-abs(r - rOut) * 32.0) * smoothstep(0.24, 0.78, jag + an * 0.35);
+      float shrinkR = mix(0.82, 0.16, uU) + (jag - 0.5) * 0.08;
+      float inner = exp(-abs(r - shrinkR) * 40.0) * (0.65 + 0.65 * jag);
+      float fissures = smoothstep(0.86, 0.99, cos((a + (an - 0.5) * 0.6 + uTime * 1.8) * 6.0)) * smoothstep(shrinkR, rOut, r) * smoothstep(rOut + 0.06, rOut - 0.04, r);
+      float f = (outer * 0.68 + inner * 1.15 + fissures * 0.58) * smoothstep(1.0, 0.88, r);
+      if (f < 0.01) discard;
+      vec3 col = mix(cCrimson * 1.25, cOrange * 1.38, clamp(inner, 0.0, 1.0)) + cGold * (inner * 0.92 + fissures * 0.45);
+      gl_FragColor = vec4(col * f * uA * 0.82, 1.0); }`;
+
+  // Noise-warped relativistic gravitational-lensing equatorial wave with Doppler beaming
+  const ECLIPSE_LENS_FRAG = /* glsl */`uniform float uR, uA, uSeed;
+    void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
+      float warp = (pFbm(a + uTime * 1.2, 2.2, r * 2.0, uSeed) - 0.5) * 0.09;
+      float d = r - (uR + warp);
+      float n = pRidge(a * 1.0 - uTime * 3.4, 5.2, r * 4.5, uSeed);
+      float doppler = 0.72 + 0.42 * cos(a - 0.85);
+      float razor = exp(-abs(d) * 62.0) * (0.58 + 0.62 * n) * doppler;
+      float trail = exp(-max(-d, 0.0) * 15.0) * smoothstep(0.02, -0.02, d) * smoothstep(0.28, 0.88, n);
+      float f = (razor * 1.22 + trail * 0.52) * smoothstep(1.0, 0.86, r);
+      if (f < 0.01) discard;
+      vec3 col = cHot * razor * 1.35 + cGold * (razor * 0.88 + trail * 0.52) + cCrimson * trail * 0.72;
+      gl_FragColor = vec4(col * uA * 0.78, 1.0); }`;
+
+  const HIT_SLASH_FRAG = /* glsl */`uniform float uU, uA; uniform vec3 uC;
+    void main(){ vec2 p = vUv * 2.0 - 1.0;
+      float len = mix(0.25, 1.0, min(1.0, uU * 4.0));
+      float prof = pow(max(1.0 - abs(p.x) / len, 0.0), 0.75);
+      if (prof < 0.01) discard;
+      float ay = abs(p.y) / max(prof * 0.22, 1e-3);
+      if (ay > 1.0) discard;
+      float core = smoothstep(0.32, 0.0, ay);
+      float body = smoothstep(1.0, 0.25, ay);
+      vec3 col = mix(uC * 1.35, cHot * 1.75, core);
+      gl_FragColor = vec4(col * body * uA, 1.0); }`;
+
   // ------------------------------------------------------------------ the 4 SUPER-VFX skills
   const api = {};
   const fwdOf = (yaw, a) => V(Math.sin(yaw + a), 0, Math.cos(yaw + a));
   const tangentOf = (yaw, a) => V(Math.cos(yaw + a), 0, -Math.sin(yaw + a));
+
+  // Anticipation: crisp 4-point calligraphic sword glint + collapsing ember gather at peak windup
+  api.bladeGlint = ({ pos, size = 0.46, dur = 0.18, col = C.eclipse_gold_hot }) => {
+    const U = { uU: { value: 0 }, uA: { value: 1 }, uC: { value: col.clone() } };
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat(GLINT_RING_FRAG, U, { depthTest: false }));
+    m.position.copy(pos); m.renderOrder = 10;
+    spawn(m, dur, (u) => {
+      m.quaternion.copy(camQ());
+      m.rotateZ(0.35 + u * 0.45);
+      m.scale.setScalar(0.75 + 0.55 * Math.sin(u * Math.PI));
+      U.uU.value = easeOut(u, 2.2);
+      U.uA.value = smooth01(u / 0.15) * (1 - smooth01((u - 0.55) / 0.45));
+    });
+    light({ pos: pos.clone(), color: col, intensity: 2.4, dist: 1.8, dur: dur * 1.1, atk: 0.02 });
+    const att = pos.clone();
+    for (let k = 0; k < 12; k++) {
+      const a = rnd(0, TAU), b = rnd(-0.6, 0.6), r = rnd(0.22, 0.44);
+      const p = V(pos.x + Math.cos(a) * Math.cos(b) * r, pos.y + Math.sin(b) * r, pos.z + Math.sin(a) * Math.cos(b) * r);
+      ember(p, V().subVectors(att, p).multiplyScalar(3.6), { life: dur * rnd(0.65, 1.05), size: rnd(0.005, 0.009), heat: 1, g: 0, drag: 0.2, att, pull: 8.5, swirl: 2.5 });
+    }
+  };
+
+  // Anticipation: inward suction crimson filaments & foot dust swirl during S2 crouch windup
+  api.spinWindup = ({ pos, radius = 1.4, dur = 0.22 }) => {
+    const c = V(pos.x, 0, pos.z);
+    groundRing({ center: c, r1: radius * 0.92, dur, width: 0.22, col: C.crimson_core, heat: 0.36, y: 0.015 });
+    const att = V(c.x, 0.26, c.z);
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * TAU + rnd(-0.1, 0.1), r = radius * rnd(0.78, 1.18);
+      const p = V(c.x + Math.sin(a) * r, rnd(0.04, 0.28), c.z + Math.cos(a) * r);
+      ember(p, V(Math.cos(a), 0.1, -Math.sin(a)).multiplyScalar(rnd(2.2, 3.8)), {
+        life: dur * rnd(0.85, 1.25), size: rnd(0.006, 0.011), heat: rnd(0.6, 0.95), g: 0, drag: 0.3, att, swirl: 11, pull: 10
+      });
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU, d = V(Math.sin(a), 0, Math.cos(a));
+      darkSmoke(V(c.x, 0.06, c.z).addScaledVector(d, radius * 0.55), V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(1.4), {
+        life: 0.45, size: rnd(0.28, 0.42), alpha: 0.62, glow: 0.2, att, swirl: 5.5
+      });
+    }
+  };
+
+  // Anticipation: explosive takeoff burst + contracting magma ground-zero sigil for S3 somersault slam
+  api.leapBurst = ({ pos, yaw = 0, targetPos, radius = 1.15 }) => {
+    const c = V(pos.x, 0, pos.z);
+    groundRing({ center: c, r1: 0.78, dur: 0.32, width: 0.22, delay: 0, y: 0.015, dark: true });
+    groundRing({ center: c, r1: 0.62, dur: 0.24, width: 0.16, col: C.eclipse_orange, heat: 0.45, y: 0.017 });
+    for (let k = 0; k < 22; k++) {
+      const a = rnd(0, TAU), s = rnd(0.9, 2.4);
+      ember(V(c.x, 0.05, c.z), V(Math.sin(a) * s, rnd(0.8, 2.6), Math.cos(a) * s), {
+        life: rnd(0.28, 0.62), size: rnd(0.006, 0.011), heat: rnd(0.68, 1.0), g: 3.4, drag: 1.3
+      });
+    }
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * TAU, d = V(Math.sin(a), 0, Math.cos(a));
+      darkSmoke(V(c.x, 0.07, c.z).addScaledVector(d, 0.22), d.clone().multiplyScalar(rnd(0.9, 1.7)).add(V(0, 0.25, 0)), {
+        life: 0.55, size: rnd(0.28, 0.45), alpha: 0.64, glow: 0.22
+      });
+    }
+    // Contracting crimson-gold ground-zero targeting sigil warning where the Broad-Dao will strike
+    if (targetPos) {
+      const TU = { uU: { value: 0 }, uA: { value: 0 } };
+      const tm = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2.1, radius * 2.1), mat(TARGET_RING_FRAG, TU, { polygonOffset: true }));
+      tm.rotation.x = -Math.PI / 2; tm.position.set(targetPos.x, 0.019, targetPos.z); tm.renderOrder = 4;
+      spawn(tm, 0.36, (u) => {
+        TU.uU.value = easeOut(u, 1.6);
+        TU.uA.value = smooth01(u / 0.15) * (1 - smooth01((u - 0.82) / 0.18));
+      });
+    }
+  };
 
   // ================================================================== I · NGUYỆT TRẢM (6-Layer AAA Crescent Cleave)
   api.crescentCleave = ({ pos, yaw, radius, spanDeg, sweep, perfect }) => {
@@ -1215,6 +1452,8 @@ export function createEclipseVFX({ scene, palette }) {
     // Layer 3b: Razor-thin outer leading-edge golden filament & echoing lower plasma under-arc
     setTimeoutGame(0.018, () => slashArc({ center: pos, yaw, r0: radius * 0.92, r1: radius * 1.04, span: span * 0.96, tilt: -0.03, roll: 0.22, from: -1, sweep: sweep * 0.92, fade: 0.28, len: 0.48, boost: boost * 0.78, y: 0.39, shadow: false, shape: { ...shape, cone: 0.14 } }));
     setTimeoutGame(0.032, () => slashArc({ center: pos, yaw, r0: radius * 0.60, r1: radius * 0.84, span: span * 0.92, tilt: -0.10, roll: 0.16, from: -1, sweep, fade: 0.38, len: 0.72, boost: boost * 0.44, y: 0.24, shadow: false, shape: { ...shape, rise: -0.06 } }));
+    // Layer 3c (per slash-arc/SKILL.md §4): Low standing vertical flame curtain riding the blade path for 3D height from any angle!
+    slashCurtain({ center: pos, yaw, r: radius * 0.94, h0: -0.04, h1: 0.26, span: span * 0.98, tilt: -0.05, roll: 0.21, from: -1, sweep, fade: 0.38, len: 0.82, boost: boost * 0.72, y: 0.48, shape: { rise: -0.05, bulge: 0.06, flare: 0.08 } });
     // Layer 4: Ground heat-scorch & glowing floor energy drag wake directly beneath the slash
     slashGroundWake({ center: pos, yaw, r0: radius * 0.60, r1: radius * 1.02, span: span * 0.96, sweep, fade: 0.56 });
 
@@ -1262,8 +1501,8 @@ export function createEclipseVFX({ scene, palette }) {
           });
         }
         if (k % 3 === 0) {
-          darkSmoke(V(pos.x, 0.28, pos.z).addScaledVector(dir, radius * rnd(0.35, 0.68)), tan.clone().multiplyScalar(0.65).add(dir.multiplyScalar(0.35)).add(V(0, 0.14, 0)), {
-            size: rnd(0.44, 0.64), alpha: 0.48, glow: 0.26
+          darkSmoke(V(pos.x, 0.28, pos.z).addScaledVector(dir, radius * rnd(0.35, 0.72)), tan.clone().multiplyScalar(0.75).add(dir.multiplyScalar(0.38)).add(V(0, 0.18, 0)), {
+            size: rnd(0.42, 0.66), alpha: 0.52, glow: 0.22
           });
         }
       });
@@ -1290,9 +1529,13 @@ export function createEclipseVFX({ scene, palette }) {
     vortexRibbon({ center: pos, dur: dur * 1.04, spin: 18, dark: true, phase: 1.05, r0: R * 0.62, r1: R * 0.86, y0: 0.20, y1: 0.42, turns: 0.98, w: 0.34, twist: 0.1, tilt: [0.2, -0.07] });
     vortexRibbon({ center: pos, dur: dur * 1.0, spin: 21, dark: true, phase: 3.6, r0: R * 0.72, r1: R * 0.94, y0: 0.30, y1: 0.52, turns: 0.9, w: 0.22, twist: -0.06, tilt: [-0.15, 0.12] });
 
-    // Layer 5: Pulsing suction shock rings skimming the floor
-    groundRing({ center: pos, r1: R * 1.15, dur: 0.36, width: 0.24, col: C.crimson_core, heat: 0.42, y: 0.016 });
-    groundRing({ center: pos, r1: R * 1.28, dur: 0.44, width: 0.32, delay: 0.14, y: 0.015, dark: true });
+    // Layer 5 (per fire-volumes/SKILL.md): NO flat geometric floor ring — rolling foot-level soot-and-dust vortex skirt only
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * TAU, d = V(Math.sin(a), 0, Math.cos(a));
+      darkSmoke(V(pos.x, 0.05, pos.z).addScaledVector(d, R * rnd(0.55, 0.98)), V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(rnd(2.2, 3.4)).addScaledVector(d, 0.45), {
+        life: dur * 0.95, size: rnd(0.32, 0.52), alpha: 0.68, drag: 1.8, glow: 0.24, rise: 0.08
+      });
+    }
 
     // Layer 6 + 7: Orbiting spark curtain, inward-pulled embers & fire-lit swirling dark smoke
     for (let k = 0; k < (perfect ? 220 : 170); k++) setTimeoutGame(rnd(0.02, dur * 0.95), () => {
@@ -1333,15 +1576,15 @@ export function createEclipseVFX({ scene, palette }) {
 
   // ================================================================== III · PHÁN QUYẾT TRẦM TRỌNG (8-Layer Zero-Whiteout Volcanic Slam)
   api.slamCleave = ({ pos, yaw, sweep, perfect }) => {
-    const c = pos.clone().add(V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(-0.22));
-    // Sleek tapered fiery overhead scythe-arc curving cleanly down into ground zero
+    const c = pos.clone().add(V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(-0.18));
+    // Sweeping overhead somersault scythe-arc wrapping around the leaping Executioner down into ground zero
     slashArc({
-      center: c, yaw: yaw + 0.14, r0: 0.70, r1: 1.14, span: Math.PI * 0.90, tilt: Math.PI / 2,
-      from: 1, sweep, fade: 0.42, len: 0.86, boost: perfect ? 1.38 : 1.18, y: 0.84, vertical: true, shadow: true
+      center: c, yaw: yaw + 0.14, r0: 0.72, r1: 1.24, span: Math.PI * 1.04, tilt: Math.PI / 2,
+      from: 1, sweep, fade: 0.44, len: 0.88, boost: perfect ? 1.42 : 1.20, y: 0.98, vertical: true, shadow: true
     });
     setTimeoutGame(0.012, () => slashArc({
-      center: c, yaw: yaw + 0.138, r0: 0.82, r1: 1.17, span: Math.PI * 0.86, tilt: Math.PI / 2,
-      from: 1, sweep: sweep * 0.94, fade: 0.32, len: 0.64, boost: perfect ? 0.78 : 0.64, y: 0.85, vertical: true, shadow: false
+      center: c, yaw: yaw + 0.138, r0: 0.86, r1: 1.28, span: Math.PI * 1.0, tilt: Math.PI / 2,
+      from: 1, sweep: sweep * 0.94, fade: 0.34, len: 0.66, boost: perfect ? 0.82 : 0.66, y: 0.99, vertical: true, shadow: false
     }));
   };
 
@@ -1354,21 +1597,43 @@ export function createEclipseVFX({ scene, palette }) {
       r0: 0.26, r1: 1.34, span: Math.PI * 0.54, from: -1, sweep: 0.06, fade: 0.26, len: 0.88, boost: perfect ? 0.92 : 0.78, y: 0.04, vertical: true, shadow: false
     });
 
-    // Layer 2: Dual Sculpted 3D Erupting Volcanic Flame Crowns + Tall Fire Plumes + Slender Flame Spire (ZERO whiteout!)
-    flameCrown({ pos: c, r0: 0.20, r1: radius * 0.56, h: perfect ? 0.78 : 0.66, dur: 0.58 });
-    flameCrown({ pos: c, r0: 0.34, r1: radius * 0.86, h: perfect ? 0.46 : 0.38, dur: 0.48 });
-    firePlume({ pos: c, h: perfect ? 1.56 : 1.34, w: 0.56, dur: 0.90, layers: 4 });
-    firePlume({ pos: c, h: 0.64, w: 0.94, dur: 0.54, layers: 2, delay: 0.016 });
-    lightShaft({ pos: c, h: perfect ? 1.52 : 1.30, w: 0.22, dur: perfect ? 0.72 : 0.62 });
+    // Layer 2: Dual Sculpted 3D Erupting Volcanic Flame Crowns + Tall Fire Plumes + Slender Flame Spire (Planck blackbody combustion)
+    flameCrown({ pos: c, r0: 0.20, r1: radius * 0.58, h: perfect ? 0.86 : 0.74, dur: 0.74 });
+    flameCrown({ pos: c, r0: 0.34, r1: radius * 0.88, h: perfect ? 0.52 : 0.44, dur: 0.62 });
+    firePlume({ pos: c, h: perfect ? 1.68 : 1.44, w: 0.60, dur: 1.08, layers: 4 });
+    firePlume({ pos: c, h: 0.72, w: 0.98, dur: 0.66, layers: 2, delay: 0.016 });
+    lightShaft({ pos: c, h: perfect ? 1.62 : 1.40, w: 0.24, dur: perfect ? 0.84 : 0.74 });
     impactStar(V(c.x, 0.14, c.z), { size: perfect ? 0.38 : 0.32, dur: 0.09, col: C.eclipse_gold_hot });
 
-    // Layer 3: Triple-Stage Radial Shockwave (Gold pressure + Jagged Flame Crest + Dark Ash Blast Ring)
-    groundRing({ center: c, r1: radius * 1.58, dur: 0.52, width: 0.32, col: C.eclipse_orange, heat: 0.64, y: 0.016 });
-    groundRing({ center: c, r1: radius * 1.28, dur: 0.68, width: 0.44, col: C.crimson_core, heat: 0.48, delay: 0.045, y: 0.019 });
-    groundRing({ center: c, r1: radius * 1.72, dur: 0.78, width: 0.44, delay: 0.03, y: 0.014, dark: true });
+    // Layer 3 (per ground-impacts/SKILL.md): Force reads through cracks, lava fissure, soot skirt & debris — NO stacked neon circles!
+    groundRing({ center: c, r1: radius * 1.48, dur: 0.40, width: 0.22, col: C.eclipse_orange, heat: 0.40, y: 0.016 });
+    {
+      // Rolling ground-hugging volcanic ash & dust blast skirt (high drag 3.0 brakes outward rush cleanly)
+      const DUST_SLAM = new THREE.Color(0.11, 0.08, 0.07);
+      for (let k = 0; k < (perfect ? 38 : 28); k++) {
+        const a = (k / (perfect ? 38 : 28)) * TAU + rnd(-0.08, 0.08), d = V(Math.sin(a), 0, Math.cos(a));
+        puff(c.clone().addScaledVector(d, rnd(0.28, 0.56)).setY(rnd(0.04, 0.10)), d.clone().multiplyScalar(rnd(2.4, 3.8)).setY(rnd(0.12, 0.36)), {
+          life: rnd(0.85, 1.45), size: rnd(0.42, 0.72), col: DUST_SLAM, alpha: rnd(0.38, 0.54), drag: 3.1, glow: rnd(0.22, 0.42), rise: 0.06
+        });
+      }
+      // Forward jagged lava fissure splitting out from the Broad-Dao strike point along the strike axis
+      const fwd = fwdOf(yaw, 0.18), ang = Math.atan2(fwd.z, fwd.x), L = radius * 1.45, W = 0.46;
+      const mid = c.clone().addScaledVector(fwd, L * 0.46);
+      const FU = { uDraw: { value: 0 }, uA: { value: 1 }, uSeed: { value: rnd(0, 40) } };
+      const fm = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(FISSURE_FRAG, FU, { polygonOffset: true }));
+      fm.rotation.set(-Math.PI / 2, 0, -ang); fm.position.copy(mid).setY(0.026); fm.renderOrder = 6;
+      spawn(fm, 1.75, (u, t) => {
+        FU.uDraw.value = easeOut(t / 0.11, 2) * 1.02;
+        FU.uA.value = 0.95 * (t < 0.25 ? 1 : Math.max(0, 1 - (t - 0.25) / 1.5) ** 1.35) * (0.92 + 0.08 * Math.sin(t * 37));
+      });
+      const GU = { uDraw: FU.uDraw, uA: { value: 1 } };
+      const gm = new THREE.Mesh(new THREE.PlaneGeometry(L * 1.03, W * 0.62), mat(GASH_FRAG, GU, { blend: 'normal', polygonOffset: true }));
+      gm.rotation.copy(fm.rotation); gm.position.copy(mid).setY(0.018); gm.renderOrder = 3;
+      spawn(gm, 2.25, (u, t) => { GU.uA.value = t < 1.0 ? 1 : Math.max(0, 1 - (t - 1.0) / 1.25); });
+    }
 
-    // Layer 4: Concept-Art Shattered Hexagonal Magma Caldera + Perimeter Shock-Trench Network
-    light({ pos: V(c.x, 0.44, c.z), color: C.eclipse_orange, intensity: perfect ? 3.2 : 2.6, dist: 4.4, dur: 0.85, atk: 0.02 });
+    // Layer 4: Asymmetric Voronoi Molten Caldera + Long Radial Fault Network
+    light({ pos: V(c.x, 0.44, c.z), color: C.eclipse_orange, intensity: perfect ? 3.8 : 3.0, dist: 4.6, dur: 0.88, atk: 0.02 });
     const mc = moltenCracks({ center: c, radius: radius * 1.96, dur: 2.2, hold: perfect ? 2.0 : 0.48 });
 
     // Layer 5: 12 Upheaved Tilted Basalt Crater Slabs ringing ground zero (signature concept-art silhouette!)
@@ -1556,7 +1821,7 @@ export function createEclipseVFX({ scene, palette }) {
       spawn(new THREE.Group(), 1.65, (u, t) => {
         const c2 = clamp((t - 1.25) / 0.35, 0, 1), k = Math.max(0.001, E.radius * (1 - easeOut(c2, 2.2)));
         E.sphere.scale.setScalar(k); E.shell.scale.setScalar(k);
-        E.SU.uA.value = (1 - c2) * 0.94; E.SU.uRim.value = 0.9 * (1 - c2);
+        E.SU.uA.value = (1 - c2) * 0.94; E.SU.uRim.value = 0;
         E.CU.uBurst.value = Math.min(1, t / 0.32); E.CU.uR.value = 0.52;
         E.CU.uA.value = (1 - c2) * (0.98 - 0.16 * Math.min(1, t / 0.35));
         E.accretion.scale.setScalar(Math.max(0.001, k * (3.95 + 0.75 * easeOut(t / 0.35, 2.4))));
@@ -1570,50 +1835,41 @@ export function createEclipseVFX({ scene, palette }) {
     light({ pos: V(c.x, 0.65, c.z), color: C.eclipse_gold_hot, intensity: totality ? 3.2 : 2.6, dist: 5.0, dur: 1.05, atk: 0.015 });
     impactStar(V(c.x, 0.42, c.z), { size: totality ? 0.64 : 0.50, dur: 0.12, col: C.eclipse_gold_hot });
 
-    // Layer 1 + 2: Pitch-Black Abyssal Floor Domain + Blazing Solar-Gold Corona Ring + Outer Crimson Resonance Ring
+    // Layer 0b: Horizontal Relativistic Gravitational-Lensing Shock Ring snapping across the Black Sun equator
+    {
+      const LU = { uR: { value: 0.20 }, uA: { value: 1 }, uSeed: { value: rnd(0, 30) } };
+      const lensSize = radius * 3.8 * sc;
+      const lensMesh = new THREE.Mesh(new THREE.PlaneGeometry(lensSize, lensSize), mat(ECLIPSE_LENS_FRAG, LU));
+      lensMesh.position.set(c.x, 0.92, c.z);
+      lensMesh.rotation.set(Math.PI / 2 - 0.18, 0, 0.14);
+      lensMesh.renderOrder = 8;
+      spawn(lensMesh, totality ? 0.88 : 0.68, (u, t) => {
+        LU.uR.value = 0.22 + 0.72 * easeOut(t / (totality ? 0.52 : 0.42), 2.8);
+        LU.uA.value = smooth01(t / 0.025) * (1 - smooth01((u - 0.35) / 0.65)) * (totality ? 1.0 : 0.82);
+      });
+    }
+
+    // Layer 1 + 2 (per eclipse-totality/SKILL.md): Pitch-Black Abyssal Floor Domain + Broken Solar Heat Front (NO flame-wall cylinders!)
     {
       const ringSize = radius * 3.15 * sc;
       const DU = { uR: { value: 0.32 }, uA: { value: 1 } };
       const darkFloor = new THREE.Mesh(new THREE.PlaneGeometry(ringSize, ringSize), mat(ECLIPSE_DARK_FRAG, DU, { blend: 'normal', polygonOffset: true }));
       darkFloor.rotation.x = -Math.PI / 2; darkFloor.position.set(c.x, 0.012, c.z); darkFloor.renderOrder = 3;
       spawn(darkFloor, 1.6, (u, t) => {
-        DU.uR.value = 0.15 + 0.32 * easeOut(t / 0.24, 2.5);
+        DU.uR.value = 0.15 + 0.34 * easeOut(t / 0.24, 2.5);
         DU.uA.value = smooth01(t / 0.06) * (1 - smooth01((u - 0.55) / 0.45));
-      });
-
-      const RU = { uR: { value: 0.14 }, uA: { value: 1 }, uSeed: { value: rnd(0, 40) } };
-      const ringMesh = new THREE.Mesh(new THREE.PlaneGeometry(ringSize, ringSize), mat(ECLIPSE_RING_FRAG, RU, { polygonOffset: true }));
-      ringMesh.rotation.x = -Math.PI / 2; ringMesh.position.set(c.x, 0.022, c.z); ringMesh.renderOrder = 6;
-      spawn(ringMesh, totality ? 1.6 : 1.25, (u, t) => {
-        RU.uR.value = 0.15 + 0.32 * easeOut(t / 0.26, 2.8) + 0.03 * u;
-        RU.uA.value = smooth01(t / 0.04) * (1 - smooth01((u - 0.45) / 0.55)) * (totality ? 1.06 : 0.92);
-      });
-
-      // Layer 2b: 3D Vertical Ring of Solar Fire Flames rising around the golden corona perimeter (matches concept art!)
-      const wallR = ringSize * 0.235;
-      const wallGeo = new THREE.CylinderGeometry(wallR * 1.06, wallR * 0.95, 0.46, 64, 6, true);
-      wallGeo.translate(0, 0.22, 0);
-      const WU = { uA: { value: 0 }, uSeed: { value: rnd(0, 40) } };
-      const wallMesh = new THREE.Mesh(wallGeo, mat(FLAME_CROWN_FRAG, WU));
-      wallMesh.position.set(c.x, 0.02, c.z); wallMesh.renderOrder = 7;
-      spawn(wallMesh, totality ? 1.45 : 1.15, (u, t) => {
-        const expd = 0.42 + 0.64 * easeOut(t / 0.26, 2.6) + 0.06 * u;
-        wallMesh.scale.set(expd, 0.35 + 0.85 * easeOut(t / 0.18, 2.2) * (1 - 0.30 * u), expd);
-        wallMesh.rotation.y = u * 0.45;
-        WU.uA.value = smooth01(t / 0.04) * (1 - smooth01((u - 0.38) / 0.62)) * (totality ? 0.40 : 0.32);
       });
     }
 
-    // Secondary fiery shockwave + outer dark-ash ring
-    groundRing({ center: c, r1: radius * 1.5 * sc, dur: 0.56, width: 0.32, col: C.eclipse_orange, heat: 0.42, delay: 0.015, y: 0.017 });
-    groundRing({ center: c, r1: radius * 1.82 * sc, dur: 0.72, width: 0.38, delay: 0.04, y: 0.014, dark: true });
+    // One short broad broken heat front fading within 0.55 s (per eclipse-totality/SKILL.md §2.2)
+    groundRing({ center: c, r1: radius * 1.62 * sc, dur: 0.54, width: 0.36, col: C.eclipse_orange, heat: 0.56, delay: 0.01, y: 0.018 });
 
-    const DUST_SOOT = new THREE.Color(0.11, 0.075, 0.065);
-    const N = totality ? 60 : 44;
+    const DUST_SOOT = new THREE.Color(0.032, 0.022, 0.024);
+    const N = totality ? 44 : 34;
     for (let k = 0; k < N; k++) {
-      const a = (k / N) * TAU + rnd(-0.08, 0.08), dir = V(Math.cos(a), 0, Math.sin(a)), r0 = radius * rnd(0.38, 0.68);
-      puff(c.clone().addScaledVector(dir, r0).setY(rnd(0.04, 0.12)), dir.multiplyScalar(rnd(2.6, 4.0)).setY(rnd(0.16, 0.52)), {
-        life: rnd(1.0, 1.7), size: rnd(0.5, 0.88), col: DUST_SOOT, alpha: rnd(0.34, 0.48), drag: 3.0, glow: rnd(0.2, 0.34), rise: 0.05
+      const a = (k / N) * TAU + rnd(-0.08, 0.08), dir = V(Math.cos(a), 0, Math.sin(a)), r0 = radius * rnd(0.48, 0.78);
+      puff(c.clone().addScaledVector(dir, r0).setY(rnd(0.04, 0.09)), dir.multiplyScalar(rnd(2.6, 4.0)).setY(rnd(0.10, 0.34)), {
+        life: rnd(0.95, 1.55), size: rnd(0.42, 0.70), col: DUST_SOOT, alpha: rnd(0.15, 0.24), drag: 3.3, glow: rnd(0.14, 0.24), rise: 0.03
       });
     }
     moltenCracks({ center: c, radius: totality ? radius * 1.15 : radius * 0.85, dur: 2.5, hold: 0.75 });
@@ -1644,7 +1900,7 @@ export function createEclipseVFX({ scene, palette }) {
         const p = tipP.clone().addScaledVector(toCam, rnd(0.0, L * 0.8)).setY(0.04);
         ember(p, V(rnd(-0.3, 0.3), rnd(0.7, 2.0), rnd(-0.3, 0.3)), { life: rnd(0.5, 1.05), size: rnd(0.007, 0.012), heat: rnd(0.68, 0.98), g: 2, drag: 1.4 });
       });
-      lightShaft({ pos: tipP, h: 0.62, w: 0.34, dur: 1.0 });
+      lightShaft({ pos: tipP, h: 0.46, w: 0.24, dur: 0.92 });
     }
 
     // Zero-gravity levitating basalt fragments + explosive ember storm
@@ -1654,10 +1910,10 @@ export function createEclipseVFX({ scene, palette }) {
         life: rnd(0.52, 1.45), size: rnd(0.01, 0.018), heat: rnd(0.72, 1), g: 3.0, drag: 1.08
       });
     }
-    for (let k = 0; k < 28; k++) {
+    for (let k = 0; k < 22; k++) {
       const a = rnd(0, TAU), d = V(Math.sin(a), 0, Math.cos(a));
-      puff(V(c.x, 0.1, c.z).addScaledVector(d, 0.44), d.multiplyScalar(rnd(2.1, 3.9)).add(V(0, 0.24, 0)), {
-        life: rnd(1.0, 1.8), size: rnd(0.52, 0.88), col: C.shadow_void, alpha: 0.8, drag: 2.35, glow: 0.16
+      puff(V(c.x, 0.08, c.z).addScaledVector(d, 0.52), d.multiplyScalar(rnd(2.1, 3.8)).add(V(0, 0.20, 0)), {
+        life: rnd(0.95, 1.6), size: rnd(0.44, 0.72), col: C.shadow_void, alpha: 0.48, drag: 2.75, glow: 0.14
       });
     }
     for (let k = 0; k < 14; k++) {
@@ -1688,7 +1944,7 @@ export function createEclipseVFX({ scene, palette }) {
         const L = reach * rnd(1.55, 1.92), W = rnd(0.14, 0.22), flip = Math.random() < 0.5;
 
         const U = { uDraw: { value: 0 }, uA: { value: 1 } };
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(BLADE_FRAG, U, { polygonOffset: true }));
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(L, W * 1.24), mat(BLADE_FRAG, U, { blend: 'normal', bloom: true, polygonOffset: true }));
         m.rotation.set(-Math.PI / 2, 0, -ang);
         m.position.copy(mid).setY(0.034 + k * 0.0012);
         m.renderOrder = 8;
@@ -1704,19 +1960,19 @@ export function createEclipseVFX({ scene, palette }) {
         if (flip) gm.scale.x = -1;
         spawn(gm, 1.65, (u, t) => { GU.uA.value = t < 0.65 ? 1 : Math.max(0, 1 - (t - 0.65) / 1.0); });
 
-        // 6 Aerial 3D Dimensional Cuts flanking the left & right horizon of the black eclipse
+        // 6 Aerial 3D Dimensional Rifts flanking the left & right horizon of the black eclipse (clean behind black core!)
         if (k % 2 === 0) {
-          const U2 = { uDraw: U.uDraw, uA: { value: 0.88 } };
-          const m2 = new THREE.Mesh(new THREE.PlaneGeometry(L * 0.72, W * 1.25), mat(BLADE_FRAG, U2));
-          m2.rotation.set(rnd(-0.42, 0.42), -ang, rnd(-0.38, 0.38));
-          m2.position.copy(center).addScaledVector(nrm, sideSign * ringOff * rnd(1.35, 1.85)).setY(rnd(0.45, 1.15));
-          m2.renderOrder = 8;
+          const U2 = { uDraw: U.uDraw, uA: { value: 0.92 } };
+          const m2 = new THREE.Mesh(new THREE.PlaneGeometry(L * 0.72, W * 1.38), mat(BLADE_FRAG, U2, { blend: 'normal', bloom: true }));
+          m2.rotation.set(rnd(-0.38, 0.38), -ang, rnd(-0.35, 0.35));
+          m2.position.copy(center).addScaledVector(nrm, sideSign * ringOff * rnd(1.58, 2.05)).setY(rnd(0.45, 1.15));
+          m2.renderOrder = 6;
           if (flip) m2.scale.x = -1;
           spawn(m2, 0.62, (u, t) => { U2.uA.value = t < 0.12 ? 0.88 : Math.max(0, 1 - (t - 0.12) / 0.5) ** 1.8; });
 
           const GU2 = { uDraw: U.uDraw, uA: { value: 0.9 } };
-          const gm2 = new THREE.Mesh(new THREE.PlaneGeometry(L * 0.75, W * 2.1), mat(GASH_FRAG, GU2, { blend: 'normal' }));
-          gm2.rotation.copy(m2.rotation); gm2.position.copy(m2.position); gm2.renderOrder = 7;
+          const gm2 = new THREE.Mesh(new THREE.PlaneGeometry(L * 0.75, W * 2.05), mat(GASH_FRAG, GU2, { blend: 'normal' }));
+          gm2.rotation.copy(m2.rotation); gm2.position.copy(m2.position); gm2.renderOrder = 5;
           if (flip) gm2.scale.x = -1;
           spawn(gm2, 0.72, (u, t) => { GU2.uA.value = t < 0.16 ? 0.86 : Math.max(0, 1 - (t - 0.16) / 0.56); });
         }
@@ -1743,8 +1999,23 @@ export function createEclipseVFX({ scene, palette }) {
   };
 
   api.hitSpark = ({ p, dir, strength = 1 }) => {
-    impactStar(p, { size: 0.36 * strength, dur: 0.14, col: strength > 1.2 ? C.eclipse_gold_hot : C.eclipse_orange });
-    const n = Math.round(28 * strength);
+    const col = strength > 1.2 ? C.eclipse_gold_hot : C.eclipse_orange;
+    impactStar(p, { size: 0.36 * strength, dur: 0.14, col });
+    // Razor directional anime-ARPG hit-cut streak across the contact point
+    {
+      const HU = { uU: { value: 0 }, uA: { value: 1 }, uC: { value: col.clone() } };
+      const hm = new THREE.Mesh(new THREE.PlaneGeometry(0.68 * strength, 0.14 * strength), mat(HIT_SLASH_FRAG, HU, { depthTest: false }));
+      hm.position.copy(p); hm.renderOrder = 10;
+      const roll = rnd(-0.65, 0.65);
+      spawn(hm, 0.13, (u) => {
+        hm.quaternion.copy(camQ());
+        hm.rotateZ(roll);
+        hm.scale.set(0.75 + 0.55 * easeOut(u, 2.5), 1 - 0.55 * u, 1);
+        HU.uU.value = u;
+        HU.uA.value = Math.pow(1 - u, 1.6);
+      });
+    }
+    const n = Math.round(30 * strength);
     for (let k = 0; k < n; k++) {
       const s = rnd(1.8, 4.8) * strength;
       const d = dir.clone().multiplyScalar(s).add(V(rnd(-1.7, 1.7), rnd(-0.2, 2.0), rnd(-1.7, 1.7)));
@@ -1763,6 +2034,99 @@ export function createEclipseVFX({ scene, palette }) {
       });
     }
     light({ pos: p.clone(), color: C.eclipse_gold_hot, intensity: 3.5 + stacks * 1.8, dist: 2.6, dur: 0.38 });
+  };
+
+  // Helical martial rhythm-chain ribbon: obsidian-ink shadow core with blazing solar-gold leading filaments
+  const COMBO_RIBBON_FRAG = /* glsl */`uniform float uA, uDraw, uStage, uSeed;
+    void main(){
+      float u = vUv.x, v = vUv.y, across = clamp(1.0 - abs(v * 2.0 - 1.0), 0.0, 1.0);
+      float lead = smoothstep(uDraw + 0.02, uDraw - 0.14, u);
+      float tail = smoothstep(max(0.0, uDraw - 0.78), uDraw - 0.18, u);
+      float w = (fbm2(vec2(u * 14.0 - uTime * 8.5 + uSeed, v * 3.5)) - 0.5) * 0.22;
+      float r = ridge(vec2(u * 30.0 - uTime * 15.0 + uSeed, (v + w) * 5.2));
+      float n = fbm(vec2(u * 18.0 - uTime * 10.0, v * 2.8));
+      float core = exp(-pow((v - 0.54 + w * 0.14) / 0.048, 2.0)) * (0.72 + 0.48 * r);
+      float sub = exp(-pow((v - 0.28 - w * 0.12) / 0.036, 2.0)) * 0.45 * r;
+      float stN = clamp((uStage - 1.0) / 2.0, 0.0, 1.0);
+      float mask = lead * tail * smoothstep(0.0, 0.26, across) * smoothstep(0.18, 0.72, n * 0.48 + r * 0.70 + core * 0.45);
+      float al = clamp(mask * uA * (0.78 + 0.22 * core), 0.0, 1.0);
+      if (al < 0.01) discard;
+      vec3 body = mix(cVoid * 1.1, mix(cCrimson * 1.45, cOrange * 1.55, stN * 0.65), smoothstep(0.08, 0.62, across * (0.6 + 0.5 * r)));
+      vec3 edge = mix(cGold * 1.75, cHot * 2.35, clamp(core * 0.85 + stN * 0.35, 0.0, 1.0));
+      vec3 col = body + edge * (core * 1.25 + sub * 0.65);
+      gl_FragColor = vec4(col, al); }`;
+
+  // Perfect Rhythm Chain Transition VFX (1->2, 2->3, 3->4): helical kinetic bridge, obsidian shadow-step wake, resonance halo & swirling sparks
+  api.comboBridge = ({ pos, prevPos, yaw = 0, stage = 1, tip, perfect = true }) => {
+    const c = pos.clone().setY(0);
+    const st = clamp(stage, 1, 3);
+    const colHot = st >= 3 ? C.ember_white_core : C.eclipse_gold_hot;
+    const colRing = st >= 2 ? C.eclipse_gold_hot : C.eclipse_orange;
+
+    // 1. Ascending helical solar-gold & obsidian-ink kinetic ribbon wrapping the warrior's pivot
+    {
+      const U = { uA: { value: 1 }, uDraw: { value: 0 }, uStage: { value: st }, uSeed: { value: rnd(0, 30) } };
+      const g = helixGeo({
+        r0: 0.56, r1: 0.94 + st * 0.14,
+        y0: 0.12, y1: 0.96 + st * 0.14,
+        turns: 0.86 + st * 0.08, w: 0.16 + st * 0.025, twist: 0.35, segs: 56
+      });
+      const m = new THREE.Mesh(g, mat(COMBO_RIBBON_FRAG, U, { blend: 'normal', bloom: true }));
+      m.position.copy(c); m.rotation.y = yaw - 0.7; m.renderOrder = 8;
+      spawn(m, 0.42, (u, t) => {
+        m.rotation.y = yaw - 0.7 + t * (5.6 + st * 1.2);
+        U.uDraw.value = easeOut(u, 1.7) * 1.28;
+        U.uA.value = smooth01(u / 0.10) * Math.pow(1 - smooth01((u - 0.48) / 0.52), 1.35);
+      });
+    }
+
+    // 2. Trailing obsidian ink counter-helix for rich dark silhouette contrast
+    vortexRibbon({
+      center: c, dur: 0.38, spin: 4.8 + st * 0.9, tilt: [rnd(-0.1, 0.1), rnd(-0.1, 0.1)], phase: yaw + 1.4, dark: true,
+      r0: 0.64, r1: 1.04 + st * 0.12, y0: 0.08, y1: 0.76 + st * 0.10, turns: 0.68, w: 0.15, twist: 0.3, segs: 44
+    });
+
+    // 3. Expanding golden resonance shock halo on the wet stone + dynamic warm-gold puddle illumination
+    groundRing({ center: c, r1: 1.05 + st * 0.30, dur: 0.38, width: 0.22, col: colRing, heat: 0.76 + st * 0.07, y: 0.024 });
+    light({ pos: V(c.x, 0.62, c.z), color: colRing, intensity: 4.2 + st * 1.3, dist: 3.4, dur: 0.34 });
+
+    // 4. Blade-tip resonance star flash
+    if (tip) impactStar(tip.clone(), { size: 0.34 + st * 0.09, dur: 0.20, col: colHot });
+
+    // 5. Shadow-step obsidian afterimage wisp at pivot origin + ascending vortex embers
+    const anchor = prevPos ? prevPos.clone() : c;
+    for (let k = 0; k < 4; k++) {
+      darkSmoke(V(anchor.x + rnd(-0.14, 0.14), 0.16 + k * 0.18, anchor.z + rnd(-0.14, 0.14)),
+        V(rnd(-0.4, 0.4), 0.6 + k * 0.2, rnd(-0.4, 0.4)),
+        { size: 0.22 + k * 0.04, life: 0.42, alpha: 0.58, glow: 0.28 + st * 0.08 });
+    }
+    const nSparks = perfect ? 24 + st * 8 : 14;
+    for (let k = 0; k < nSparks; k++) {
+      const a = (k / nSparks) * TAU + yaw, rr = rnd(0.32, 0.72);
+      const tang = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(rnd(2.0, 3.8));
+      const out = V(Math.cos(a), 0, Math.sin(a)).multiplyScalar(rnd(0.5, 1.5));
+      ember(V(c.x + Math.cos(a) * rr, rnd(0.10, 0.72), c.z + Math.sin(a) * rr),
+        tang.add(out).setY(rnd(1.1, 2.8)),
+        { life: rnd(0.32, 0.68), size: rnd(0.008, 0.015), heat: rnd(0.80, 1.0), g: 2.2, drag: 1.5 });
+    }
+  };
+
+  // Escalating combo-heat blade sparks emitted continuously off the Broad-Dao during chained swings (stage 1..3+)
+  api.comboFlowSpark = ({ root, tip, vel, stage = 1 }) => {
+    const count = Math.min(4, Math.max(1, Math.round(stage * 1.2)));
+    const spd = vel ? Math.min(vel.length(), 14) : 4;
+    for (let k = 0; k < count; k++) {
+      const f = rnd(0.45, 1.0);
+      const p = root.clone().lerp(tip, f);
+      const v = vel ? vel.clone().multiplyScalar(rnd(0.08, 0.18)) : V();
+      v.x += rnd(-0.85, 0.85); v.y += rnd(0.35, 1.35); v.z += rnd(-0.85, 0.85);
+      ember(p, v, {
+        life: rnd(0.24, 0.52),
+        size: rnd(0.007, 0.013) * (0.9 + Math.min(stage, 3) * 0.12),
+        heat: clamp(0.76 + stage * 0.08 + spd * 0.01, 0.76, 1.0),
+        g: 2.6, drag: 1.4
+      });
+    }
   };
 
   api.ember = ember; api.puff = puff; api.light = light; api.darkSmoke = darkSmoke;
@@ -1790,6 +2154,18 @@ export function createEclipseVFX({ scene, palette }) {
       }
     }
     updateEmbers(dt); updateSmoke(dt); updateRocks(dt); updatePebbles(dt); updateLights(dt);
+  };
+  api.getFireRadiance = () => {
+    let best = null, sum = 0;
+    for (const s of lightPool) {
+      if (s.l.intensity > 0.02) {
+        sum += s.l.intensity;
+        if (!best || s.l.intensity > best.l.intensity) best = s;
+      }
+    }
+    return best
+      ? { pos: best.l.position, color: best.l.color, intensity: Math.min(4.5, sum) }
+      : { pos: null, color: null, intensity: 0 };
   };
   return api;
 }

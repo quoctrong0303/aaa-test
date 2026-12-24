@@ -62,44 +62,77 @@ float vborder(vec2 x){ vec2 n = floor(x), f = fract(x), mg, mr; float md = 8.0;
   return md; }`;
 
 // ---------------------------------------------------------------- arena floor
-// Wet obsidian-basalt flagstones: deep slate bevel joints, micro-grain, glossy moonlit rain puddles that mirror VFX fire
-const FU = { uTime: { value: 0 } };
+// Wet obsidian-basalt flagstones: 3D chiseled bevel normals, micro-pitted rock, glossy moonlit rain puddles mirroring VFX fire & eclipse sky
+const FU = { uTime: { value: 0 }, uFirePos: { value: new THREE.Vector3(0, 0.6, 0) }, uFireCol: { value: new THREE.Color(1.0, 0.44, 0.14) }, uFireInt: { value: 0 }, uDark: { value: 0 } };
+const SKY_U = { uTime: FU.uTime, uDark: FU.uDark };
 const floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.84, metalness: 0.04 });
 floorMat.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, FU);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
     .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\nuniform float uTime;' + NOISE)
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\nuniform float uTime, uFireInt, uDark;\nuniform vec3 uFirePos, uFireCol;' + NOISE)
     .replace('#include <color_fragment>', `#include <color_fragment>
       vec2 fp = vW.xz * 1.55;
       float vb = vborder(fp);
       float joint = smoothstep(0.0, 0.052, vb);
-      float bevel = smoothstep(0.045, 0.14, vb);
+      float bevel = smoothstep(0.042, 0.145, vb);
       float tone = fbm(vec3(vW.xz * 2.4, 0.0));
-      float micro = fbm(vec3(vW.xz * 11.5, 2.3));
+      float micro = fbm(vec3(vW.xz * 12.5, 2.3));
       float stoneId = h22(floor(fp + 0.5)).x;
-      diffuseColor.rgb *= mix(0.50, 1.18, tone) * mix(0.84, 1.12, stoneId) * (0.86 + 0.24 * micro);
-      diffuseColor.rgb *= mix(0.24, 1.0, joint) * mix(0.76, 1.0, bevel);
+      diffuseColor.rgb *= mix(0.48, 1.20, tone) * mix(0.82, 1.14, stoneId) * (0.84 + 0.28 * micro);
+      diffuseColor.rgb *= mix(0.20, 1.0, joint) * mix(0.72, 1.0, bevel);
       float wetField = fbm(vec3(vW.xz * 0.62 + 3.1, 1.0));
-      float wet = smoothstep(0.54, 0.66, wetField);
-      float puddleRim = smoothstep(0.49, 0.56, wetField) * (1.0 - wet);
-      diffuseColor.rgb *= mix(1.0, 0.48, wet) * mix(1.0, 0.76, puddleRim);`)
+      float wet = smoothstep(0.53, 0.65, wetField);
+      float puddleRim = smoothstep(0.47, 0.55, wetField) * (1.0 - wet);
+      diffuseColor.rgb *= mix(1.0, 0.44, wet) * mix(1.0, 0.72, puddleRim);`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        // Silky-smooth analytic world-space heightfield normal (ZERO 2x2 pixel quad aliasing!): crisp chiseled basalt bevels on dry rock, glassy mirror in puddles
+        float e = 0.022;
+        float h0 = smoothstep(0.0, 0.135, vb) * 0.56 + tone * 0.10;
+        float hx = smoothstep(0.0, 0.135, vborder(fp + vec2(e * 1.55, 0.0))) * 0.56 + fbm(vec3((vW.xz + vec2(e, 0.0)) * 2.4, 0.0)) * 0.10;
+        float hz = smoothstep(0.0, 0.135, vborder(fp + vec2(0.0, e * 1.55))) * 0.56 + fbm(vec3((vW.xz + vec2(0.0, e)) * 2.4, 0.0)) * 0.10;
+        float gx = (hx - h0) / e;
+        float gz = (hz - h0) / e;
+        float rxW = sin(vW.x * 15.0 + uTime * 3.1) * cos(vW.z * 13.0 - uTime * 2.4) * 0.016;
+        float rzW = cos(vW.x * 12.0 - uTime * 2.7) * sin(vW.z * 16.0 + uTime * 3.3) * 0.016;
+        float bAmt = mix(0.065, 0.0, wet * joint);
+        vec3 nWorld = normalize(vec3(-gx * bAmt + rxW * wet * joint, 1.0, -gz * bAmt + rzW * wet * joint));
+        normal = normalize((viewMatrix * vec4(nWorld, 0.0)).xyz);
+      }`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      float rip = sin(length(vW.xz * 5.5) - uTime * 2.2) * 0.015;
-      roughnessFactor = mix(roughnessFactor, 0.24 + rip, wet * joint);
-      roughnessFactor = mix(roughnessFactor, 0.48, puddleRim * joint);`)
+      float rip = sin(length(vW.xz * 5.5) - uTime * 2.2) * 0.012;
+      roughnessFactor = mix(roughnessFactor, 0.14 + rip, wet * joint);
+      roughnessFactor = mix(roughnessFactor, 0.42, puddleRim * joint);`)
     .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-      metalnessFactor = mix(metalnessFactor, 0.08, wet * joint);`)
+      metalnessFactor = mix(metalnessFactor, 0.12, wet * joint);`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      // Subtle silvery moonlight sheen trapped in wet rain puddles
-      float moonSpec = pow(clamp(1.0 - abs(normalize(cameraPosition - vW).y), 0.0, 1.0), 2.8) * wet * joint;
-      totalEmissiveRadiance += vec3(0.045, 0.075, 0.12) * moonSpec * smoothstep(10.0, 1.5, length(vW.xz));`);
+      // Crisp sky/moon/eclipse Fresnel mirror sheen + physical rippled fire specular reflections in wet rain puddles
+      vec3 viewDirW = normalize(cameraPosition - vW);
+      float fresSky = pow(clamp(1.0 - max(viewDirW.y, 0.0), 0.0, 1.0), 3.0);
+      vec3 skyReflCol = mix(vec3(0.055, 0.092, 0.148), vec3(0.18, 0.042, 0.022), uDark);
+      totalEmissiveRadiance += skyReflCol * fresSky * wet * joint * smoothstep(11.0, 1.2, length(vW.xz));
+      if (uFireInt > 0.01) {
+        vec3 toF = uFirePos - vW;
+        float dist2 = dot(toF, toF) + 0.30;
+        vec3 lDir = normalize(toF);
+        float rx = sin(vW.x * 16.0 + uTime * 3.1) * cos(vW.z * 14.0 - uTime * 2.4) * 0.018;
+        float rz = cos(vW.x * 13.0 - uTime * 2.7) * sin(vW.z * 17.0 + uTime * 3.3) * 0.018;
+        vec3 nWet = normalize(vec3(rx, 1.0, rz));
+        vec3 refl = reflect(-viewDirW, nWet);
+        float specTight = pow(max(dot(refl, lDir), 0.0), 42.0);
+        float specBroad = pow(max(dot(refl, lDir), 0.0), 7.5);
+        float fresWet = 0.28 + 0.72 * pow(clamp(1.0 - max(viewDirW.y, 0.0), 0.0, 1.0), 3.0);
+        float atten = uFireInt / (1.0 + dist2 * 0.62);
+        totalEmissiveRadiance += uFireCol * (specTight * 1.22 + specBroad * 0.32) * fresWet * wet * joint * atten;
+        totalEmissiveRadiance += uFireCol * puddleRim * specBroad * 0.18 * atten;
+        totalEmissiveRadiance += uFireCol * (1.0 - joint) * 0.10 * atten;
+      }`);
 };
 const floor = new THREE.Mesh(new THREE.CircleGeometry(26, 96), floorMat);
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
 // Nocturnal moonlit sanctuary sky dome (deep midnight indigo, moody storm clouds, subtle lunar glow; blood-shifts during Skill IV)
-const SKY_U = { uTime: FU.uTime, uDark: { value: 0 } };
 const skyDome = new THREE.Mesh(
   new THREE.SphereGeometry(28, 48, 28),
   new THREE.ShaderMaterial({
@@ -196,9 +229,10 @@ function stoneMaterial(extra, U = SU) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec3 vNl;\nuniform float uHit, uCrack, uTime, uCharge, uCut;' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float g = fbm(vL * 9.0);
-        diffuseColor.rgb *= mix(0.6, 1.25, g);
+        float strata = sin(vL.y * 140.0 + g * 6.0);
+        diffuseColor.rgb *= mix(0.58, 1.24, g);
         // chisel marks: fine horizontal strata
-        diffuseColor.rgb *= 0.92 + 0.08 * sin(vL.y * 140.0 + g * 6.0);`)
+        diffuseColor.rgb *= 0.91 + 0.09 * strata;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${extra ? `
         // carved rune band: glyph ticks around the shaft, they breathe and flare when struck
@@ -357,48 +391,48 @@ const STANCE = { hand: [0.178, 0.392, 0.112], dir: [0.42, -0.34, 0.84], handR: [
 const tr = {
   rootZ: track([[0, 0], [1.08, 0], [1.26, 0.45, 'o'], [1.85, 0.45], [2.25, 0.65, 'l'], [2.88, 0.65], [3.45, 1.0, 'l'], [3.9, 1.0], [4.22, 0.55, 'o'], [4.468, 0.55], [4.594, 0.62, 'o'], [9, 0.62]]),
   rootX: track([[0, 0], [9, 0]]),
-  rootYaw: track([[0, 0], [1.86, 0], [2.24, -TAU, 'io'], [9, -TAU]]),
-  rootPitch: track([[0, 0], [9, 0]]),
-  hipsOff: track([[0, [0, -0.03, 0]], [0.7, [0, -0.03, 0]], [1.0, [0, -0.085, -0.02]], [1.08, [0, -0.085, -0.02]], [1.2, [0, -0.06, 0.03], 'cr'], [1.36, [0, -0.1, 0]],
-    [1.65, [0, -0.03, 0]], [1.82, [0, -0.13, 0]], [1.92, [0, -0.19, 0.02], 'o'], [2.27, [0, -0.21, 0.02], 'o'], [2.47, [0, -0.06, 0]], [2.55, [0, -0.04, 0]], [2.64, [0, -0.24, -0.02], 'o'], [2.76, [0, -0.28, -0.04]], [2.86, [0, -0.29, -0.04]],
-    [2.91, [0, 0.0, 0], 'o'], [3.42, [0, -0.01, 0]], [3.5, [0, -0.25, 0.04], 'o'], [3.66, [0, -0.24, 0.04]], [3.85, [0, -0.08, 0]], [4.24, [0, -0.09, 0], 'o'], [4.295, [0, -0.04, 0]], [4.36, [0, -0.05, 0]],
-    [4.45, [0, -0.02, 0]], [4.54, [0, -0.1, 0.03], 'i'], [4.63, [0, -0.27, 0.02], 'o'], [4.738, [0, -0.24, 0.02]], [5.98, [0, -0.245, 0.02]], [6.128, [0, -0.15, 0.01]], [6.301, [0, -0.03, 0]], [9, [0, -0.03, 0]]]),
-  hipsRot: track([[0, [0.04, 0.15, 0]], [0.7, [0.04, 0.15, 0]], [1.0, [0.12, 0.35, 0]], [1.08, [0.12, 0.35, 0]], [1.2, [0.2, -0.25, 0.05], 'cr'], [1.4, [0.25, -0.2, 0]],
-    [1.65, [0.05, 0.1, 0]], [1.82, [0.22, 0.45, 0]], [1.95, [0.3, -0.1, 0], 'cr'], [2.27, [0.32, 0, 0]], [2.55, [0.06, 0.1, 0]], [2.64, [0.5, 0.15, 0], 'o'], [2.76, [0.55, 0.1, 0]], [2.86, [0.55, 0.08, 0]], [2.91, [0, 0, 0], 'o'],
-    [3.42, [0.15, 0, 0]], [3.5, [0.45, 0, 0], 'o'], [3.85, [0.14, 0, 0]], [4.24, [0.15, 0.1, 0]], [4.295, [-0.05, 0.15, 0]], [4.36, [-0.08, 0.1, 0]], [4.45, [-0.04, 0.05, 0]],
-    [4.558, [0.25, 0, 0], 'i'], [4.648, [0.38, -0.05, 0], 'o'], [5.98, [0.33, -0.05, 0]], [6.177, [0.15, 0.05, 0]], [6.325, [0.04, 0.15, 0]], [9, [0.04, 0.15, 0]]]),
-  chest: track([[0, [0.06, -0.05, 0]], [0.7, [0.06, -0.05, 0]], [1.0, [0.15, 0.55, 0.05]], [1.1, [0.1, 0.45, 0]], [1.2, [0.35, -0.45, -0.08], 'cr'], [1.3, [0.42, -0.55, -0.1], 'cr'], [1.52, [0.4, -0.5, -0.08]],
-    [1.58, [0.08, -0.1, 0]], [1.82, [0.22, 0.6, 0]], [1.97, [0.25, -0.3, 0], 'cr'], [2.27, [0.28, -0.05, 0]], [2.64, [0.62, 0.1, 0], 'o'], [2.76, [0.7, 0.05, 0]], [2.86, [0.7, 0.04, 0]], [2.96, [-0.15, 0, 0], 'o'], [3.2, [0.3, 0, 0]],
-    [3.42, [0.2, 0, 0]], [3.5, [0.5, 0, 0], 'o'], [3.85, [0.12, 0, 0]], [4.295, [-0.25, 0.1, 0]], [4.36, [-0.3, 0.05, 0]], [4.45, [-0.32, 0.05, 0]], [4.54, [0.2, 0, 0], 'i'],
-    [4.63, [0.42, 0, 0], 'o'], [4.793, [0.3, 0, 0]], [5.98, [0.26, 0, 0]], [6.177, [0.15, 0, 0]], [6.325, [0.06, -0.05, 0]], [9, [0.06, -0.05, 0]]]),
-  hand: track([[0, STANCE.hand], [0.7, STANCE.hand], [0.95, [0.2, 0.5, 0.14]], [1.08, [0.24, 0.66, 0.02]], [1.14, [0.12, 0.6, 0.22], 'cr'], [1.19, [-0.06, 0.5, 0.3], 'cr'],
-    [1.25, [-0.24, 0.46, 0.24], 'cr'], [1.36, [-0.32, 0.46, 0.16], 'o'], [1.52, [-0.3, 0.45, 0.16]], [1.6, STANCE.hand], [1.82, [0.22, 0.4, -0.14]], [1.92, [0.26, 0.36, 0.05], 'cr'], [2.2, [0.26, 0.34, 0.08], 'cr'],
-    [2.32, [0.16, 0.3, 0.2]], [2.55, STANCE.hand], [2.64, [0.26, 0.0, 0.3], 'cr'], [2.76, [0.28, -0.06, 0.34]], [2.86, [0.28, -0.07, 0.35]], [2.96, [0.3, 0.72, 0.05], 'cr'], [3.2, [0.32, 0.74, 0.04]], [3.3, [0.1, 0.86, 0.05], 'cr'], [3.36, [0.06, 0.7, 0.2], 'cr'],
-    [3.45, [0.04, 0.5, 0.22], 'cr'], [3.52, [0.03, 0.42, 0.22], 'o'], [3.85, [0.03, 0.42, 0.22]], [3.97, [0.18, 0.55, 0.14]], [4.28, [0.12, 0.84, 0.04]], [4.36, [0.12, 0.85, 0.04]],
-    [4.45, [0.08, 0.88, 0.0]], [4.522, [0.05, 0.72, 0.22], 'i'], [4.594, [0.03, 0.36, 0.3], 'cr'], [4.648, [0.03, 0.31, 0.3], 'o'], [5.98, [0.03, 0.32, 0.3]],
-    [6.153, [0.05, 0.5, 0.24]], [6.35, STANCE.hand], [9, STANCE.hand]]),
-  dir: track([[0, STANCE.dir], [0.7, STANCE.dir], [0.95, [0.1, 0.97, 0.2]], [1.08, [0.15, 0.8, -0.55]], [1.14, [-0.1, 0.6, 0.8], 'cr'], [1.19, [-0.65, 0.05, 0.75], 'cr'],
-    [1.25, [-0.95, -0.15, 0.25], 'cr'], [1.36, [-0.9, -0.2, -0.05], 'o'], [1.52, [-0.9, -0.22, -0.05]], [1.6, STANCE.dir], [1.82, [0.75, 0.0, -0.65]], [1.92, [1, 0.05, 0.25], 'cr'], [2.2, [0.95, 0.05, 0.3], 'cr'],
-    [2.32, [0.35, -0.35, 0.86]], [2.55, STANCE.dir], [2.64, [0.2, -0.4, 0.9], 'cr'], [2.76, [0.15, -0.45, 0.88]], [2.86, [0.15, -0.45, 0.88]], [2.96, [0.35, -0.85, 0.25], 'cr'], [3.2, [0.3, -0.9, 0.2]], [3.3, [0.05, 0.9, -0.4], 'cr'], [3.36, [0, 0.2, 1], 'cr'],
-    [3.45, [0, -0.85, 0.5], 'cr'], [3.52, [0, -0.9, 0.42], 'o'], [3.85, [0, -0.9, 0.42]], [3.97, [0.3, -0.3, 0.9]], [4.28, [0.05, 1, 0.08]], [4.36, [0.05, 1, 0.08]],
-    [4.45, [0.02, 0.9, -0.43]], [4.522, [0, 0.4, 0.92], 'i'], [4.594, [0, -0.93, 0.36], 'cr'], [4.648, [0, -0.97, 0.24], 'o'], [5.98, [0, -0.97, 0.24]],
+  rootYaw: track([[0, 0], [1.84, 0], [2.04, -Math.PI * 1.08, 'cr'], [2.25, -TAU, 'o'], [9, -TAU]]),
+  rootPitch: track([[0, 0], [2.89, 0], [2.98, 0.92, 'cr'], [3.17, Math.PI, 'cr'], [3.34, Math.PI * 1.86, 'cr'], [3.43, TAU, 'o'], [9, TAU]]),
+  hipsOff: track([[0, [0, -0.03, 0]], [0.7, [0, -0.03, 0]], [1.0, [0, -0.125, -0.035]], [1.08, [0, -0.135, -0.04]], [1.2, [0, -0.075, 0.045], 'cr'], [1.36, [0, -0.115, 0.015]],
+    [1.65, [0, -0.03, 0]], [1.82, [0, -0.16, -0.02]], [1.92, [0, -0.245, 0.035], 'o'], [2.25, [0, -0.255, 0.035], 'o'], [2.47, [0, -0.06, 0]], [2.55, [0, -0.04, 0]], [2.64, [0, -0.26, -0.03], 'o'], [2.76, [0, -0.31, -0.05]], [2.86, [0, -0.32, -0.05]],
+    [2.91, [0, 0.02, 0], 'o'], [3.42, [0, -0.01, 0]], [3.5, [0, -0.30, 0.055], 'o'], [3.66, [0, -0.27, 0.045]], [3.85, [0, -0.08, 0]], [4.24, [0, -0.11, 0], 'o'], [4.45, [0, 0.02, -0.02]], [4.75, [0, 0.04, -0.02]],
+    [4.98, [0, 0.04, -0.02]], [5.06, [0, -0.14, 0.04], 'i'], [5.14, [0, -0.30, 0.03], 'o'], [5.26, [0, -0.265, 0.025]], [5.98, [0, -0.265, 0.025]], [6.128, [0, -0.15, 0.01]], [6.301, [0, -0.03, 0]], [9, [0, -0.03, 0]]]),
+  hipsRot: track([[0, [0.04, 0.15, 0]], [0.7, [0.04, 0.15, 0]], [1.0, [0.16, 0.50, -0.05]], [1.08, [0.18, 0.54, -0.06]], [1.2, [0.25, -0.36, 0.08], 'cr'], [1.4, [0.28, -0.28, 0.04]],
+    [1.65, [0.05, 0.1, 0]], [1.82, [0.26, 0.58, -0.06]], [1.95, [0.36, -0.16, -0.14], 'cr'], [2.25, [0.38, -0.08, -0.12]], [2.55, [0.06, 0.1, 0]], [2.64, [0.54, 0.18, 0], 'o'], [2.76, [0.60, 0.12, 0]], [2.86, [0.60, 0.08, 0]], [2.91, [0.08, 0, 0], 'o'],
+    [3.18, [0.32, 0, 0]], [3.42, [0.18, 0, 0]], [3.5, [0.52, 0, 0], 'o'], [3.85, [0.14, 0, 0]], [4.24, [0.18, 0.12, 0]], [4.45, [-0.10, 0.14, 0]], [4.75, [-0.16, 0.08, 0]], [4.98, [-0.12, 0.04, 0]],
+    [5.06, [0.28, 0, 0], 'i'], [5.14, [0.44, -0.06, 0], 'o'], [5.98, [0.38, -0.06, 0]], [6.177, [0.16, 0.05, 0]], [6.325, [0.04, 0.15, 0]], [9, [0.04, 0.15, 0]]]),
+  chest: track([[0, [0.06, -0.05, 0]], [0.7, [0.06, -0.05, 0]], [1.0, [0.18, 0.72, 0.08]], [1.08, [0.14, 0.78, 0.09]], [1.2, [0.40, -0.62, -0.12], 'cr'], [1.3, [0.48, -0.74, -0.14], 'cr'], [1.52, [0.42, -0.58, -0.10]],
+    [1.58, [0.08, -0.1, 0]], [1.82, [0.28, 0.76, 0.06]], [1.97, [0.34, -0.42, -0.16], 'cr'], [2.25, [0.36, -0.22, -0.14]], [2.64, [0.68, 0.12, 0], 'o'], [2.76, [0.76, 0.06, 0]], [2.86, [0.76, 0.04, 0]], [2.96, [0.28, 0, 0], 'o'], [3.18, [0.48, 0, 0]],
+    [3.38, [-0.18, 0, 0], 'cr'], [3.5, [0.58, 0, 0], 'o'], [3.85, [0.12, 0, 0]], [4.45, [-0.28, 0.1, 0]], [4.75, [-0.36, 0.05, 0]], [4.98, [-0.38, 0.04, 0]], [5.06, [0.26, 0, 0], 'i'],
+    [5.14, [0.48, 0, 0], 'o'], [5.28, [0.34, 0, 0]], [5.98, [0.30, 0, 0]], [6.177, [0.15, 0, 0]], [6.325, [0.06, -0.05, 0]], [9, [0.06, -0.05, 0]]]),
+  hand: track([[0, STANCE.hand], [0.7, STANCE.hand], [0.95, [0.24, 0.54, 0.10]], [1.08, [0.29, 0.69, -0.06]], [1.14, [0.14, 0.62, 0.24], 'cr'], [1.19, [-0.08, 0.50, 0.34], 'cr'],
+    [1.25, [-0.28, 0.44, 0.26], 'cr'], [1.36, [-0.36, 0.44, 0.14], 'o'], [1.52, [-0.32, 0.44, 0.16]], [1.6, STANCE.hand], [1.82, [0.24, 0.38, -0.18]], [1.92, [0.32, 0.34, 0.08], 'cr'], [2.2, [0.32, 0.32, 0.10], 'cr'],
+    [2.32, [0.18, 0.30, 0.22]], [2.55, STANCE.hand], [2.64, [0.28, -0.02, 0.32], 'cr'], [2.76, [0.30, -0.08, 0.36]], [2.86, [0.30, -0.09, 0.36]], [2.98, [0.28, 0.68, 0.06], 'cr'], [3.18, [0.22, 0.78, -0.02], 'cr'], [3.30, [0.08, 0.88, 0.02], 'cr'], [3.38, [0.05, 0.72, 0.22], 'cr'],
+    [3.45, [0.04, 0.46, 0.26], 'cr'], [3.52, [0.03, 0.38, 0.25], 'o'], [3.85, [0.03, 0.39, 0.24]], [3.97, [0.18, 0.56, 0.14]], [4.45, [0.10, 0.84, 0.04]], [4.75, [0.09, 0.88, 0.02]],
+    [4.98, [0.06, 0.91, -0.01]], [5.05, [0.04, 0.72, 0.24], 'i'], [5.10, [0.03, 0.32, 0.31], 'cr'], [5.15, [0.03, 0.28, 0.31], 'o'], [5.98, [0.03, 0.29, 0.31]],
+    [6.153, [0.05, 0.50, 0.24]], [6.35, STANCE.hand], [9, STANCE.hand]]),
+  dir: track([[0, STANCE.dir], [0.7, STANCE.dir], [0.95, [0.16, 0.94, 0.14]], [1.08, [0.24, 0.72, -0.65]], [1.14, [-0.12, 0.55, 0.82], 'cr'], [1.19, [-0.70, 0.02, 0.72], 'cr'],
+    [1.25, [-0.96, -0.18, 0.20], 'cr'], [1.36, [-0.90, -0.22, -0.10], 'o'], [1.52, [-0.88, -0.24, -0.06]], [1.6, STANCE.dir], [1.82, [0.72, -0.06, -0.68]], [1.92, [0.99, -0.04, 0.18], 'cr'], [2.2, [0.96, -0.04, 0.24], 'cr'],
+    [2.32, [0.35, -0.35, 0.86]], [2.55, STANCE.dir], [2.64, [0.2, -0.4, 0.9], 'cr'], [2.76, [0.15, -0.45, 0.88]], [2.86, [0.15, -0.45, 0.88]], [2.98, [0.32, -0.78, 0.45], 'cr'], [3.18, [0.18, 0.42, -0.88], 'cr'], [3.30, [0.04, 0.92, -0.38], 'cr'], [3.38, [0, 0.22, 0.98], 'cr'],
+    [3.45, [0, -0.88, 0.48], 'cr'], [3.52, [0, -0.92, 0.40], 'o'], [3.85, [0, -0.92, 0.40]], [3.97, [0.3, -0.3, 0.9]], [4.45, [0.04, 1.0, 0.06]], [4.75, [0.04, 0.98, -0.12]],
+    [4.98, [0.02, 0.88, -0.46]], [5.05, [0, 0.42, 0.91], 'i'], [5.10, [0, -0.95, 0.32], 'cr'], [5.15, [0, -0.98, 0.20], 'o'], [5.98, [0, -0.98, 0.20]],
     [6.153, [0.1, -0.6, 0.8]], [6.35, STANCE.dir], [9, STANCE.dir]]),
-  handR: track([[0, STANCE.handR], [0.7, STANCE.handR], [1.0, [-0.2, 0.55, 0.18]], [1.2, [-0.27, 0.48, -0.1], 'cr'], [1.6, STANCE.handR], [1.92, [-0.24, 0.4, 0.06]],
-    [2.32, STANCE.handR], [2.64, [-0.26, 0.3, 0.12]], [2.76, [-0.28, 0.28, 0.14]], [2.86, [-0.28, 0.28, 0.14]], [2.96, [-0.1, 0.88, 0.03], 'cr'], [3.2, [-0.12, 0.88, 0.04]], [3.3, [-0.36, 0.7, 0.06]], [3.4, [-0.05, 0.68, 0.18], 'i'], [3.45, [-0.02, 0.52, 0.21], 'cr'],
-    [3.85, [-0.02, 0.45, 0.21]], [3.97, STANCE.handR], [4.28, [-0.15, 0.62, 0.22]], [4.36, [-0.12, 0.66, 0.24]], [4.45, [-0.04, 0.88, 0.0]], [4.522, [-0.04, 0.73, 0.22], 'i'], [4.594, [-0.03, 0.4, 0.3], 'cr'], [4.648, [-0.03, 0.35, 0.3], 'o'],
-    [5.98, [-0.03, 0.36, 0.3]], [6.153, [-0.15, 0.48, 0.18]], [6.35, STANCE.handR], [9, STANCE.handR]]),
+  handR: track([[0, STANCE.handR], [0.7, STANCE.handR], [1.0, [-0.24, 0.56, 0.24]], [1.08, [-0.25, 0.55, 0.26]], [1.2, [-0.32, 0.46, -0.18], 'cr'], [1.42, [-0.28, 0.42, -0.12]], [1.6, STANCE.handR], [1.82, [-0.26, 0.44, 0.22]], [1.94, [-0.33, 0.42, -0.14], 'cr'], [2.22, [-0.32, 0.40, -0.12]],
+    [2.36, STANCE.handR], [2.64, [-0.28, 0.28, 0.14]], [2.76, [-0.30, 0.26, 0.16]], [2.86, [-0.30, 0.26, 0.16]], [2.98, [-0.14, 0.72, 0.10], 'cr'], [3.18, [-0.12, 0.82, 0.02], 'cr'], [3.30, [-0.04, 0.88, 0.02], 'cr'], [3.38, [-0.04, 0.73, 0.22], 'cr'], [3.45, [-0.03, 0.49, 0.25], 'cr'],
+    [3.52, [-0.03, 0.42, 0.24], 'o'], [3.85, [-0.03, 0.43, 0.23]], [3.97, STANCE.handR], [4.45, [-0.14, 0.68, 0.22]], [4.75, [-0.08, 0.78, 0.16]], [4.98, [-0.03, 0.90, -0.01]], [5.05, [-0.03, 0.73, 0.24], 'i'], [5.10, [-0.03, 0.36, 0.31], 'cr'], [5.15, [-0.03, 0.33, 0.31], 'o'],
+    [5.98, [-0.03, 0.34, 0.31]], [6.153, [-0.15, 0.48, 0.18]], [6.35, STANCE.handR], [9, STANCE.handR]]),
   // feet: world positions while planted (ankle height 0.049), blended to a root-space tuck while airborne
   footL: track([[0, [0.11, 0.049, -0.06]], [1.12, [0.11, 0.049, -0.06]], [1.24, [0.11, 0.1, 0.2], 'cr'], [1.32, [0.11, 0.049, 0.39], 'cr'], [3.42, [0.11, 0.049, 0.39]],
-    [3.45, [0.13, 0.049, 0.9]], [4.2, [0.13, 0.049, 0.9]], [4.22, [0.11, 0.049, 0.49]], [4.486, [0.11, 0.049, 0.49]], [4.54, [0.13, 0.1, 0.66], 'cr'], [4.603, [0.14, 0.049, 0.84], 'cr'], [6.153, [0.14, 0.049, 0.84]],
+    [3.45, [0.13, 0.049, 0.9]], [4.2, [0.13, 0.049, 0.9]], [4.22, [0.11, 0.049, 0.49]], [4.98, [0.11, 0.049, 0.49]], [5.05, [0.13, 0.1, 0.66], 'cr'], [5.11, [0.14, 0.049, 0.84], 'cr'], [6.153, [0.14, 0.049, 0.84]],
     [6.236, [0.13, 0.1, 0.7], 'cr'], [6.316, [0.11, 0.049, 0.55], 'cr'], [9, [0.11, 0.049, 0.55]]]),
   footR: track([[0, [-0.11, 0.049, 0.08]], [1.02, [-0.11, 0.049, 0.08]], [1.12, [-0.11, 0.11, 0.33], 'cr'], [1.2, [-0.11, 0.049, 0.55], 'cr'], [3.42, [-0.11, 0.049, 0.55]],
-    [3.45, [-0.11, 0.049, 1.12]], [4.2, [-0.11, 0.049, 1.12]], [4.22, [-0.11, 0.049, 0.63]], [4.63, [-0.11, 0.049, 0.63]], [4.684, [-0.12, 0.075, 0.3], 'o'], [6.153, [-0.12, 0.075, 0.3]], [6.276, [-0.11, 0.08, 0.5], 'cr'], [6.35, [-0.11, 0.049, 0.66], 'cr'], [9, [-0.11, 0.049, 0.66]]]),
-  air: track([[0, 0], [1.86, 0], [1.9, 1, 'l'], [2.2, 1], [2.25, 0, 'l'], [2.89, 0], [2.94, 1, 'l'], [3.41, 1], [3.45, 0, 'l'], [3.92, 0], [3.97, 1, 'l'], [4.18, 1], [4.22, 0, 'l']]),
-  look: track([[0, 1], [4.504, 1], [4.558, 0.25], [5.98, 0.25], [6.276, 0.7]]),
+    [3.45, [-0.11, 0.049, 1.12]], [4.2, [-0.11, 0.049, 1.12]], [4.22, [-0.11, 0.049, 0.63]], [5.08, [-0.11, 0.049, 0.63]], [5.15, [-0.12, 0.075, 0.3], 'o'], [6.153, [-0.12, 0.075, 0.3]], [6.276, [-0.11, 0.08, 0.5], 'cr'], [6.35, [-0.11, 0.049, 0.66], 'cr'], [9, [-0.11, 0.049, 0.66]]]),
+  air: track([[0, 0], [1.86, 0], [1.9, 1, 'l'], [2.2, 1], [2.25, 0, 'l'], [2.89, 0], [2.94, 1, 'l'], [3.41, 1], [3.45, 0, 'l'], [3.92, 0], [3.97, 1, 'l'], [4.18, 1], [4.22, 0, 'l'], [4.42, 0], [4.54, 0.55, 'io'], [4.98, 0.55], [5.10, 0, 'o']]),
+  look: track([[0, 1], [2.92, 1], [3.05, 0.15], [3.36, 0.15], [3.48, 1], [4.45, 1], [4.65, 0.25], [5.04, 0.4], [5.12, 0.25], [5.98, 0.25], [6.276, 0.7]]),
 };
 // ballistic hops: [take-off, apex, landing, height]; rising and falling halves are parabolas with
 // zero vertical speed at the apex (rise: g = 2h/t^2 = 9.4 m/s^2 for the leap; the plunge is driven faster)
-const HOPS = [[1.86, 2.05, 2.24, 0.07], [2.91, 3.2, 3.45, 1.0], [3.92, 4.06, 4.22, 0.12]];
+const HOPS = [[1.86, 2.05, 2.24, 0.08], [2.91, 3.18, 3.45, 0.96], [3.92, 4.06, 4.22, 0.12], [4.42, 4.78, 5.10, 0.24]];
 function rootY(t) {
   for (const [a, p, b, h] of HOPS) if (t > a && t < b) { const u = t < p ? (t - p) / (p - a) : (t - p) / (b - p); return h * (1 - u * u); }
   return 0;
@@ -670,45 +704,64 @@ const trail = (() => {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aAge', new THREE.BufferAttribute(age, 1)); g.setAttribute('aV', new THREE.BufferAttribute(vv, 1));
   const idx = []; for (let i = 0; i < TK - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: new THREE.Color(0.72, 0.11, 0.14) }, uHot: { value: new THREE.Color(1.0, 0.85, 0.56) }, uCue: { value: 0 } },
+    uniforms: { uCol: { value: new THREE.Color(0.72, 0.11, 0.14) }, uHot: { value: new THREE.Color(1.0, 0.85, 0.56) }, uCue: { value: 0 }, uStage: { value: 0 } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
     vertexShader: `attribute float aAge, aV; varying float vAge, vV, vD; void main(){ vAge = aAge; vV = aV; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 uCol, uHot; uniform float uCue; varying float vAge, vV, vD;
+    fragmentShader: `uniform vec3 uCol, uHot; uniform float uCue, uStage; varying float vAge, vV, vD;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
       void main(){ float age = clamp(vAge, 0.0, 1.0);
-        // Smooth, subtle silk smear following the physical blade without competing visually with slashArc
-        float tipLead = smoothstep(0.0, 0.2, age + (vV - 0.5) * 0.1);
-        float w = (0.48 * pow(max(1.0 - age, 0.0), 0.65)) * tipLead;
+        // Calligraphic silk smear escalating across combo stages I -> IV: obsidian ink inner wake, combed solar-crimson plasma, razor Planck white-gold leading bevel
+        float stageN = clamp(uStage / 3.0, 0.0, 1.0);
+        float tipLead = smoothstep(0.0, 0.14, age + (vV - 0.5) * 0.14);
+        float w = ((0.58 + stageN * 0.16) * pow(max(1.0 - age, 0.0), 0.52)) * tipLead;
         float x = (vV - (1.0 - w)) / max(w, 1e-3);
         if (x < 0.0 || vAge > 1.0) discard;
-        float n = n2(vec2(vV * 6.0 + vAge * 2.5, vAge * 10.0)) * 0.6 + n2(vec2(vV * 19.0, vAge * 25.0)) * 0.4;
-        float erode = smoothstep(0.16, 1.0, age);
-        float keep = smoothstep(erode - 0.08, erode + 0.08, n * 0.72 + x * 0.45);
+        float n = n2(vec2(vV * 6.5 + vAge * 2.8, vAge * 11.0)) * 0.58 + n2(vec2(vV * 21.0, vAge * 28.0)) * 0.42;
+        float erode = smoothstep(0.14, 1.0, age);
+        float keep = smoothstep(erode - 0.075, erode + 0.075, n * 0.68 + x * 0.52);
         if (keep < 0.02) discard;
-        float st = n2(vec2(vV * 28.0, vAge * 3.5)) * 0.65 + n2(vec2(vV * 64.0, vAge * 8.0 + 3.0)) * 0.35;
-        float heat = pow(max(x, 0.0), 2.1) * (1.0 - 0.62 * age) * (0.6 + 0.7 * st);
-        vec3 ink = vec3(0.05, 0.015, 0.025);
-        vec3 col = mix(ink, uCol * 0.95, smoothstep(0.04, 0.36, x));
-        col = mix(col, vec3(0.95, 0.34, 0.05) * 1.15, smoothstep(0.22, 0.68, heat));
-        float razor = smoothstep(0.88, 0.99, x + st * 0.04) * (1.0 - age * 0.6);
-        col = mix(col, uHot * (1.35 + uCue * 0.85), clamp(smoothstep(0.74, 1.0, heat) + razor * 0.7, 0.0, 1.0));
-        col *= (smoothstep(0.0, 0.25, keep - 0.02) * 0.6 + 0.4) * (0.55 + 0.5 * st);
-        float a = keep * mix(0.14, 0.56, smoothstep(0.18, 0.86, x)) * (0.5 + 0.45 * st) * smoothstep(0.0, 0.14, vAge + 0.01) * smoothstep(1.1, 2.1, vD);
+        float st = n2(vec2(vV * 34.0, vAge * 4.4)) * 0.60 + n2(vec2(vV * 78.0, vAge * 10.2 + 3.0)) * 0.40;
+        float heat = pow(max(x, 0.0), mix(1.85, 1.45, stageN)) * (1.0 - 0.52 * age) * (0.66 + 0.74 * st);
+        vec3 ink = mix(vec3(0.032, 0.007, 0.015), vec3(0.015, 0.005, 0.014), stageN);
+        vec3 midCol = mix(uCol * 1.14, vec3(0.95, 0.24, 0.06) * 1.24, stageN * 0.7);
+        vec3 col = mix(ink, midCol, smoothstep(0.05, 0.34, x));
+        col = mix(col, vec3(1.0, 0.46, 0.09) * (1.24 + stageN * 0.32), smoothstep(0.22, 0.66, heat));
+        float razor = smoothstep(0.84, 0.99, x + st * 0.05) * (1.0 - age * 0.46);
+        float twinFil = exp(-pow((x - 0.62) / 0.055, 2.0)) * (0.35 + stageN * 0.65) * (1.0 - age * 0.6) * (0.6 + 0.4 * st);
+        vec3 hotCol = mix(uHot, vec3(1.0, 0.96, 0.84), stageN * 0.55);
+        col = mix(col, hotCol * (1.58 + uCue * 0.92 + stageN * 0.42), clamp(smoothstep(0.68, 1.0, heat) + razor * 0.84 + twinFil * 0.55, 0.0, 1.0));
+        col *= (smoothstep(0.0, 0.22, keep - 0.02) * 0.6 + 0.4) * (0.60 + 0.48 * st);
+        float a = keep * mix(0.24, 0.76, smoothstep(0.14, 0.86, x)) * (0.54 + 0.46 * st) * smoothstep(0.0, 0.11, vAge + 0.01) * smoothstep(1.0, 2.0, vD);
         gl_FragColor = vec4(col, a); }`,
   });
   mat.userData.bloom = true;
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; scene.add(mesh);
   return { mesh, pos, age, hist: [], g, mat, on: false };
 })();
-function updateTrail(t, rootW, tipW, active) {
+function updateTrail(t, rootW, tipW, active, lifeDur = 0.15) {
   const h = trail.hist;
-  if (active) h.unshift({ r: rootW.clone(), p: tipW.clone(), t });
-  while (h.length > 24 || (h.length && t - h[h.length - 1].t > 0.16)) h.pop();
-  // densify: 4 Catmull-Rom steps per recorded segment (a 30 fps swing would otherwise draw a polygon)
+  if (active && !trail.on) h.length = 0; // fresh swing: never bridge a polygon from the previous skill's blade!
+  trail.on = active;
+  if (active) {
+    if (h.length && h[0].p.distanceTo(tipW) > 0.82) h.length = 0; // guard against extreme flip/teleport chords
+    h.unshift({ r: rootW.clone(), p: tipW.clone(), t });
+  }
+  while (h.length > 26 || (h.length && t - h[h.length - 1].t > lifeDur)) h.pop();
+  if (h.length < 2) {
+    trail.age.fill(2);
+    trail.g.attributes.aAge.needsUpdate = true;
+    return;
+  }
+  // densify: 4 smooth Catmull-Rom steps (with damped tension so fast flips never produce sharp fin overshoots)
   const d = [];
-  const cr = (a, b, c, e, u, k) => { const u2 = u * u, u3 = u2 * u; return 0.5 * (2 * b[k] + (-a[k] + c[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - e[k]) * u2 + (-a[k] + 3 * b[k] - 3 * c[k] + e[k]) * u3); };
+  const cr = (a, b, c, e, u, k) => {
+    const lin = b[k] + (c[k] - b[k]) * u;
+    const u2 = u * u, u3 = u2 * u;
+    const cat = 0.5 * (2 * b[k] + (-a[k] + c[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - e[k]) * u2 + (-a[k] + 3 * b[k] - 3 * c[k] + e[k]) * u3);
+    return lin * 0.30 + cat * 0.70;
+  };
   for (let i = 0; i < h.length; i++) {
     if (i === h.length - 1) { d.push(h[i]); break; }
     const A = h[Math.max(0, i - 1)], B = h[i], C = h[i + 1], E = h[Math.min(h.length - 1, i + 2)];
@@ -722,7 +775,7 @@ function updateTrail(t, rootW, tipW, active) {
     const s = d[Math.min(i, d.length - 1)];
     if (!s) { trail.age[i * 2] = trail.age[i * 2 + 1] = 2; continue; }
     trail.pos.set([s.r.x, s.r.y, s.r.z], i * 6); trail.pos.set([s.p.x, s.p.y, s.p.z], i * 6 + 3);
-    const a = i < d.length ? (t - s.t) / 0.16 : 2; trail.age[i * 2] = trail.age[i * 2 + 1] = a;
+    const a = i < d.length ? (t - s.t) / lifeDur : 2; trail.age[i * 2] = trail.age[i * 2 + 1] = a;
   }
   trail.g.attributes.position.needsUpdate = true; trail.g.attributes.aAge.needsUpdate = true;
 }
@@ -957,7 +1010,7 @@ composer.addPass(new RenderPass(scene, camera));
 // result is added back before grading. Only the HDR fire cores (2.5-4x) glow; the character stays crisp.
 const bloomComposer = new EffectComposer(renderer); bloomComposer.renderToScreen = false;
 bloomComposer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.48, 0.34, 1.12); bloomComposer.addPass(bloom);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.66, 0.36, 1.02); bloomComposer.addPass(bloom);
 const BLOOM_BLACK = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
 const _bloomHidden = [], _bloomSwapped = [];
 function renderBloom() {
@@ -985,29 +1038,41 @@ const bloomMix = new ShaderPass({
 bloomMix.uniforms.tBloom.value = bloom.renderTargetsHorizontal[0].texture;
 composer.addPass(bloomMix);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uAb: { value: 0 }, uVig: { value: 1 }, uDark: { value: 0 }, uFlash: { value: 0 }, uImp: { value: 0 }, uInv: { value: 0 }, uImpCol: { value: new THREE.Color(1, 1, 1) },
+  uniforms: { tDiffuse: { value: null }, tBloom: { value: null }, uAb: { value: 0 }, uVig: { value: 1 }, uDark: { value: 0 }, uFlash: { value: 0 }, uHeat: { value: 0 }, uImp: { value: 0 }, uInv: { value: 0 }, uImpCol: { value: new THREE.Color(1, 1, 1) },
     uW0: { value: new THREE.Vector4(0, 0, 0, 0) }, uW1: { value: new THREE.Vector4(0, 0, 0, 0) }, uSpeed: { value: 0 }, uSpeedC: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1 }, uTime: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  // runs before tone mapping (linear HDR): radial chromatic split on impacts, soft vignette, a cool shadow tint
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uAb, uVig, uDark, uFlash, uImp, uInv, uSpeed, uAspect, uTime; uniform vec3 uImpCol; uniform vec4 uW0, uW1; uniform vec2 uSpeedC; varying vec2 vUv;
+  // runs before tone mapping (linear HDR): thermal heat-haze air mirage, shockwave refraction, chromatic split, cinema halation, anamorphic streak, filmic split-tone & micro-grain
+  fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uAb, uVig, uDark, uFlash, uHeat, uImp, uInv, uSpeed, uAspect, uTime; uniform vec3 uImpCol; uniform vec4 uW0, uW1; uniform vec2 uSpeedC; varying vec2 vUv;
     float hs(float x){ return fract(sin(x * 91.17) * 43758.5453); }
+    float hs2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     // a shockwave bends the picture behind it: a thin refracting band (Gaussian in radius) pushes pixels outward
     vec2 wave(vec2 uv, vec4 w){ if (w.w <= 0.0) return uv; vec2 d = uv - w.xy; d.x *= uAspect; float r = length(d);
       float band = exp(-pow((r - w.z) / 0.018, 2.0)) * w.w * smoothstep(0.04, 0.12, w.z); vec2 dir = r > 1e-4 ? d / r : vec2(0.0); dir.x /= uAspect; return uv - dir * band * 0.035; }
     void main(){ vec2 c = vUv - 0.5; float d = dot(c, c);
       vec2 uv = wave(wave(vUv, uW0), uW1);
+      // Real-world thermal heat-haze refraction rising above active flames & lava (masked cleanly by selective fire bloom!)
+      if (uHeat > 0.01) {
+        vec3 bl = texture2D(tBloom, uv).rgb;
+        float heatMask = smoothstep(0.04, 0.42, dot(bl, vec3(0.35, 0.55, 0.10))) * uHeat;
+        float h1 = sin(uv.y * 54.0 - uTime * 11.5 + uv.x * 18.0) * cos(uv.x * 41.0 + uTime * 7.2);
+        float h2 = sin(uv.y * 92.0 - uTime * 16.0 - uv.x * 29.0);
+        uv += vec2(h1 * 0.0024 + h2 * 0.0012, h2 * 0.0016) * heatMask;
+      }
       vec2 o = c * uAb * 0.012;
       vec3 col = vec3(texture2D(tDiffuse, uv + o).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - o).b);
-      // Subtle cinematic anamorphic horizontal lens streak strictly on HDR fire/eclipse peaks (zero haze on shadows)
-      vec3 ana = vec3(0.0);
+      // Physical 35mm cinema lens anamorphic streak + warm crimson-amber film halation strictly on HDR fire/eclipse peaks
+      vec3 ana = vec3(0.0), hal = vec3(0.0);
       for (int k = -2; k <= 2; k++) {
         if (k == 0) continue;
         vec3 s = texture2D(tDiffuse, uv + vec2(float(k) * 0.011, 0.0)).rgb;
         float sl = dot(s, vec3(0.2126, 0.7152, 0.0722));
         float w = (k == -1 || k == 1) ? 0.34 : 0.16;
         ana += max(s - vec3(1.28), vec3(0.0)) * smoothstep(1.25, 2.2, sl) * w;
+        vec3 sv = texture2D(tDiffuse, uv + vec2(0.0, float(k) * 0.007)).rgb;
+        float svl = dot(sv, vec3(0.2126, 0.7152, 0.0722));
+        hal += (max(s - vec3(1.38), vec3(0.0)) * smoothstep(1.35, 2.4, sl) + max(sv - vec3(1.38), vec3(0.0)) * smoothstep(1.35, 2.4, svl)) * w * 0.5;
       }
-      col += ana * vec3(1.0, 0.72, 0.40) * 0.26;
+      col += ana * vec3(1.0, 0.72, 0.40) * 0.24 + hal * vec3(1.0, 0.22, 0.08) * 0.18;
       // anime speed lines converging on the action: thin, random, re-drawn 24 times a second
       if (uSpeed > 0.0) { vec2 s = vUv - uSpeedC; s.x *= uAspect; float a = atan(s.y, s.x), rr = length(s);
         float id = floor(a * 95.0); float on = step(0.86, hs(id + floor(uTime * 24.0) * 13.0));
@@ -1015,12 +1080,27 @@ const grade = new ShaderPass({
         float lines = on * thin * smoothstep(0.3 + 0.18 * hs(id), 0.7, rr);
         col = mix(col, vec3(0.95, 0.97, 1.0), lines * uSpeed * 0.4); }
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      // Filmic split-tone & micro-contrast: cool moonlit shadows, rich fiery warm mid-highlights, velvety deep blacks
-      col = mix(col, col * vec3(0.82, 0.95, 1.15), smoothstep(0.28, 0.0, lum) * 0.65);
-      col = mix(col, col * vec3(1.06, 1.01, 0.94), smoothstep(0.42, 1.25, lum) * 0.22);
+      // AgX-inspired cinema highlight shoulder: keeps super-hot fire & lava richly amber-gold instead of pastel peach-white under ACES
+      if (lum > 1.25) {
+        float ex = lum - 1.25;
+        float comp = 1.25 + ex / (1.0 + ex * 0.42);
+        vec3 warmPeak = mix(col * (comp / max(lum, 1e-4)), vec3(1.0, 0.56, 0.18) * comp, smoothstep(1.25, 3.6, lum) * 0.24);
+        col = warmPeak;
+        lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      }
+      // Velvety cinema dark-toe contrast: crushes subtle bloom bleed so the Black Sun interior & dark volcanic soot stay pure abyssal obsidian black
+      float toeCut = mix(0.036, 0.115, uDark);
+      float toeFloor = mix(0.36, 0.045, uDark);
+      col *= mix(toeFloor, 1.0, smoothstep(0.0, toeCut, lum));
+      // Filmic split-tone & micro-contrast: cool moonlit shadows, rich fiery warm mid-highlights
+      col = mix(col, col * vec3(0.82, 0.95, 1.15), smoothstep(0.28, 0.0, lum) * 0.64);
+      col = mix(col, col * vec3(1.07, 1.01, 0.93), smoothstep(0.40, 1.25, lum) * 0.24);
       col *= 1.0 - uVig * smoothstep(0.12, 0.60, d) * 0.54;
-      col *= 1.0 - uDark * 0.40;
-      col += vec3(1.0, 0.80, 0.50) * uFlash * exp(-d * 42.0) * 1.05;
+      col *= 1.0 - uDark * 0.42;
+      col += vec3(1.0, 0.80, 0.50) * uFlash * exp(-d * 42.0) * 1.02;
+      // Subtle 35mm photographic sensor micro-grain (eliminates 8-bit shadow banding in dark volcanic smoke)
+      float grain = (hs2(floor(vUv * vec2(1280.0, 720.0)) + fract(uTime * 17.3)) - 0.5) * 0.011;
+      col += grain * smoothstep(0.85, 0.0, lum);
       // impact frame: two or three frames reduced to two tones by luminance (the hand-drawn hit frame);
       // the very first is inverted (light becomes ink)
       if (uImp > 0.0) { float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); float t = step(0.16, l);
@@ -1028,6 +1108,7 @@ const grade = new ShaderPass({
         col = mix(col, two, uImp); }
       gl_FragColor = vec4(col, 1.0); }`,
 });
+grade.uniforms.tBloom.value = bloom.renderTargetsHorizontal[0].texture;
 composer.addPass(grade);
 composer.addPass(new OutputPass());
 // ---------------------------------------------------------------- audio
@@ -1222,6 +1303,31 @@ class Dummy {
     for (const sx of [-1, 1]) for (const r of [0.7, -0.7]) { const st = add(new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.006, 0.006), M.stitch)); st.position.set(sx * 0.032, 0.745, 0.079); st.rotation.z = r; }
     // a strip of old crimson rag knotted to one arm
     const rag = add(new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.12, 1, 4), M.rag)); rag.position.set(0.15, 0.49, 0.03); rag.rotation.set(0, 0.3, 0.15); this.rag = rag;
+    // Eclipse Mark (Án Tử) 3D ground sigil: flame-broken eclipse arcs + 3 orbiting crescent pips (no compass circles)
+    this.sigilMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: FU.uTime, uMarks: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform float uTime, uMarks; varying vec2 vUv;
+        void main(){
+          if (uMarks < 0.5) discard;
+          vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
+          float full = step(2.5, uMarks);
+          float rot = a + uTime * (1.1 + full * 1.45);
+          float warp = (sin(a * 5.0 - uTime * 2.4) * 0.50 + sin(a * 11.0 + uTime * 3.7) * 0.34 + sin(a * 17.0 - uTime * 5.3) * 0.16) * 0.044;
+          float rw = r + warp;
+          float breakMask = smoothstep(0.18, 0.78, 0.5 + 0.5 * sin(rot * 3.0 + sin(rot * 6.0) * 0.4));
+          float ring = exp(-abs(rw - 0.76) * 32.0) * (0.45 + 0.65 * breakMask) + exp(-abs(rw - 0.54) * 40.0) * 0.52 * full * (0.35 + 0.65 * breakMask);
+          float pips = smoothstep(0.84, 0.99, cos(rot * 3.0)) * exp(-abs(rw - 0.76) * 16.0);
+          float pulse = 0.74 + 0.26 * sin(uTime * (4.0 + full * 5.0));
+          vec3 col = mix(vec3(0.92, 0.12, 0.14), vec3(1.32, 0.78, 0.26), full * (0.55 + 0.45 * pips));
+          float f = (ring * (0.46 + 0.54 * full) + pips * 0.92) * pulse * smoothstep(1.0, 0.84, r);
+          if (f < 0.01) discard;
+          gl_FragColor = vec4(col * f * (0.42 + 0.18 * uMarks), 1.0);
+        }`,
+    });
+    this.sigil = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), this.sigilMat);
+    this.sigil.rotation.x = -Math.PI / 2; this.sigil.position.y = 0.016; this.sigil.renderOrder = 3;
+    this.g.add(this.sigil);
     // tag: marks and state
     this.tag = document.createElement('div'); this.tag.className = 'dtag';
     this.tag.innerHTML = '<div class="pips"><i></i><i></i><i></i></div><div class="st"></div>'; tagLayer.appendChild(this.tag);
@@ -1239,6 +1345,8 @@ class Dummy {
   update(dt) {
     // marks expire together after mark_duration_sec without a fresh application
     if (this.marks > 0) { this.markT -= dt; if (this.markT <= 0) this.marks = 0; }
+    this.sigilMat.uniforms.uMarks.value = this.marks;
+    this.sigil.position.y = 0.016 - this.y;
     this.stun = Math.max(0, this.stun - dt); this.slow = Math.max(0, this.slow - dt); this.pulled = Math.max(0, this.pulled - dt);
     // sliding on an iron-shod base: Coulomb friction, a little slower in the molten zone
     const sp = this.vel.length(), fr = 6 * dt;
@@ -1354,17 +1462,21 @@ function kick(p, v, w, r) {
   }
 }
 
-// ---------------------------------------------------------------- overlap layer: critically damped springs
+// ---------------------------------------------------------------- overlap layer: tuned martial springs (subtle underdamped whip & follow-through)
 class Spring3 {
-  constructor(w) { this.w = w; this.x = null; this.v = [0, 0, 0]; }
+  constructor(w, zeta = 1) { this.w = w; this.zeta = zeta; this.x = null; this.v = [0, 0, 0]; }
   step(t, dt) {
     if (!this.x) { this.x = t.slice(); return this.x; }
-    const w = this.w;
-    for (let k = 0; k < 3; k++) { const a = w * w * (t[k] - this.x[k]) - 2 * w * this.v[k]; this.v[k] += a * dt; this.x[k] += this.v[k] * dt; }
+    const w = this.w, z = this.zeta, h = Math.min(dt, 1 / 30);
+    for (let k = 0; k < 3; k++) {
+      const a = w * w * (t[k] - this.x[k]) - 2 * z * w * this.v[k];
+      this.v[k] += a * h;
+      this.x[k] += this.v[k] * h;
+    }
     return this.x;
   }
 }
-const sprHips = new Spring3(16), sprChest = new Spring3(13), sprHandR = new Spring3(20), sprHand = new Spring3(32), sprDir = new Spring3(30);
+const sprHips = new Spring3(18, 0.96), sprChest = new Spring3(14.5, 0.78), sprHandR = new Spring3(19, 0.84), sprHand = new Spring3(34, 0.88), sprDir = new Spring3(27, 0.80);
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -1374,6 +1486,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space') { e.preventDefault(); jump(); }
   if (e.code === 'KeyJ' || e.code === 'KeyK') attack();
+  if (e.code === 'KeyC') startAutoCombo();
   if (/^Digit[1-4]$/.test(e.code)) castDirect(+e.code.slice(5) - 1);
   if (e.code === 'KeyT') $('#slow').click();
   if (e.code === 'KeyB') $('#bones').click();
@@ -1398,7 +1511,7 @@ const CAM_S3_YAW = -0.6;
 // the character a little left of centre (rule of thirds) while exploring and centred while a skill plays, the frame leading the run
 const BASE_FOV = 46, SHOULDER = 0.26;
 let camShoulder = 1, camDcur = 3.6, camLead = V();
-let camYaw = Math.PI, camPitch = 0.3, camDist = 3.6, trauma = 0, camS4 = 0, camS3 = 0;
+let camYaw = Math.PI, camPitch = 0.3, camDist = 3.6, trauma = 0, camS4 = 0, camS3 = 0, camS2 = 0;
 const camT = V(0, 0.6, 0), shakeSeed = Math.random() * 100;
 const nz = (x) => Math.sin(x * 1.7) * 0.5 + Math.sin(x * 3.1 + 1.3) * 0.3 + Math.sin(x * 7.3 + 2.1) * 0.2;
 function camBasis() { const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)); return { f, r: V(-f.z, 0, f.x) }; }
@@ -1469,10 +1582,11 @@ const SK = SKC.map((k, i) => ({ name: k.name_vi, step: ['Đòn I', 'Đòn II', '
 const DMG = [120, 45, 165, 150]; // per hit; the dummy has no health, the numbers are for reading the totality bonus
 const cds = [0, 0, 0, 0];
 let prevTipD = null, prevRootD = null;
-const TRAIL_WIN = [[1.08, 1.34], [1.86, 2.24], [2.94, 3.47], [4.44, 4.66]];
+const TRAIL_WIN = [[1.09, 1.34], [1.86, 2.24], [3.26, 3.48], [4.98, 5.16]];
 const CRIMSON = new THREE.Color(CFG.color_palette.crimson_core), GOLD = new THREE.Color(CFG.color_palette.eclipse_gold_hot), HOTC = new THREE.Color(CFG.color_palette.ember_white_core);
 const TEAL = GOLD; // (legacy name used by the combo page's helpers)
 let cur = null, blend = null, chainN = 0, lastCast = { i: -1, perfect: false }, rhythmCue = 0, pendingFresh = false;
+let comboSurge = 0, autoCombo = false;
 const vfx = createEclipseVFX({ scene, palette: CFG.color_palette });
 vfx.setCamera(camera);
 
@@ -1510,7 +1624,7 @@ function cast(i, { perfect = false, chained = false } = {}) {
   const tm = SKC[i].timing_sec;
   const s = { i, tau: 0, st: a, a, keys, durs, total: durs.reduce((x, y) => x + y, 0), perfect, chained, cut,
     win: tm.rhythm_window_start != null ? [tm.rhythm_window_start - cut, tm.rhythm_window_end - cut] : null,
-    yaw0, pos0: ch.pos.clone(), corr: V(), target: tgt, yawFrom: ch.yaw, blendT: chained ? 0.1 : 0.16,
+    yaw0, pos0: ch.pos.clone(), corr: V(), target: tgt, yawFrom: ch.yaw, blendT: chained ? 0.085 : 0.15,
     c0x: tr.rootX(a)[0], c0z: tr.rootZ(a)[0], cyaw0: tr.rootYaw(a)[0], evI: 0, buffered: false, missed: false, late: false, hitOnce: new Set(),
     pin: i === 3, warp: 0, totality: false };
   s.fwd = rotY(V(0, 0, 1), yaw0);
@@ -1536,14 +1650,31 @@ function attack() {
 }
 function chainNext() {
   const n = cur.i + 1;
-  if (n === 3 && cds[3] > 0) { cur.missed = true; cue('cooldown'); return; }
-  const prev = cur; cur = null;
-  if (cast(n, { perfect: true, chained: true })) { cue('perfect'); }
-  else { cur = prev; prev.missed = true; }
+  if (n === 3 && cds[3] > 0) { cur.missed = true; autoCombo = false; $('#comboBtn')?.setAttribute('aria-pressed', 'false'); cue('cooldown'); return; }
+  const prev = cur;
+  const prevPos = ch.pos.clone();
+  const prevTip = rig ? swordW(SW_TIP) : ch.pos.clone().add(V(0, 0.7, 0));
+  cur = null;
+  if (cast(n, { perfect: true, chained: true })) {
+    comboSurge = 1.0;
+    ch.hsv -= 1.55; // springy martial weight-drop anticipation into the chained stance
+    rhythmCue = Math.max(rhythmCue, 1.0);
+    vfx.comboBridge?.({ pos: ch.pos.clone(), prevPos, yaw: ch.yaw, stage: n, tip: prevTip, perfect: true });
+    cue('perfect');
+  } else { cur = prev; prev.missed = true; }
+}
+// Auto-combo kata (key C / toolbar icon): chains the full 1 -> 2 -> 3 -> 4 Eclipse Totality kata with optimal martial rhythm
+function startAutoCombo() {
+  if (!started || !rig || !ch.grounded) return;
+  autoCombo = true;
+  $('#comboBtn')?.setAttribute('aria-pressed', 'true');
+  for (let k = 0; k < 4; k++) cds[k] = 0; // ensure full 4-hit kata can always showcase cleanly
+  if (!cur) cast(0);
 }
 // 1-4: test any skill on its own, any time the body is free (recovery can be cancelled)
 function castDirect(i) {
   if (!started) return;
+  autoCombo = false; $('#comboBtn')?.setAttribute('aria-pressed', 'false');
   if (!cur) { cast(i); return; }
   const activeEnd = phaseStart(cur, cur.durs.length - 1);
   if (cur.tau >= activeEnd && cds[i] <= 0) { const prev = cur; cur = null; if (!cast(i)) cur = prev; }
@@ -1551,8 +1682,9 @@ function castDirect(i) {
 function endSkill() {
   // hand the body back to the gait: feet stay where the skill planted them
   for (const s of ['L', 'R']) { const b = rig.bones['foot_' + s].getWorldPosition(V()); feet[s].pos.set(b.x, ANKLE, b.z); feet[s].yaw = ch.yaw; feet[s].sw = null; }
-  ch.mode = 'loco'; cur = null; gait.moving = false; snapshotPose(0.22);
+  ch.mode = 'loco'; cur = null; gait.moving = false; snapshotPose(0.24);
   skillEl.classList.remove('on');
+  if (autoCombo) { autoCombo = false; $('#comboBtn')?.setAttribute('aria-pressed', 'false'); }
   if (pendingFresh) { pendingFresh = false; cast(0); }
 }
 const swordW = (local) => rig.bones.hand_L.localToWorld(local.clone());
@@ -1595,12 +1727,14 @@ function pollPad(rdt) {
   if (edge(8)) $('#slow').click();
   pad.prev = g.buttons.map(b => b.pressed);
 }
-function feel(fb) {
-  freeze = Math.max(freeze, fb.hitstop_ms / 1000);
+function feel(fb, perfect = false) {
+  const k = perfect ? 1.22 : 1;
+  freeze = Math.max(freeze, (fb.hitstop_ms * k) / 1000);
   // the lens punches in with the blow (a spring, so it overshoots a little and settles), weighted like the shake
-  fovPunch.v -= 108 * Math.sqrt(Math.min(1, fb.camera_shake_intensity)); // ~1.9 deg for a light cut, ~4 deg for the finisher
-  haptic(fb.hitstop_ms + 90 * fb.camera_shake_intensity, Math.min(1, fb.camera_shake_intensity * 1.4));
-  if (fb.camera_shake_intensity >= shake.amp * (1 - shake.t / shake.dur)) Object.assign(shake, { amp: fb.camera_shake_intensity, dur: fb.camera_shake_duration_sec, t: 0 });
+  const amp = fb.camera_shake_intensity * k;
+  fovPunch.v -= 108 * Math.sqrt(Math.min(1.25, amp)); // ~1.9 deg for a light cut, ~4.4 deg for a perfect finisher
+  haptic(fb.hitstop_ms * k + 90 * amp, Math.min(1, amp * 1.4));
+  if (amp >= shake.amp * (1 - shake.t / shake.dur)) Object.assign(shake, { amp, dur: fb.camera_shake_duration_sec * (perfect ? 1.12 : 1), t: 0 });
 }
 function strike(t, dmg, dir, { push = 0.6, kind = '' } = {}) {
   t.hit(0, dir.clone().multiplyScalar(push));
@@ -1627,28 +1761,37 @@ function skillEvents(s) {
   if (s.i === 0) {
     const R = hb.radius * WORLD, span = s.perfect ? 210 : hb.angle_deg;
     E.push([at(0, 0.2), () => sfx('whoosh1')]);
-    E.push([at(1, 0), () => { vfx.crescentCleave({ pos: rootW(), yaw: s.yaw0, radius: R * boost, spanDeg: span, sweep: s.durs[1], perfect: s.perfect }); sfx('crescent', 0.8); sfx('fire_whoosh', 0.75); }]);
+    E.push([at(0, 0.78), () => vfx.bladeGlint({ pos: swordW(SW_TIP), size: s.perfect ? 0.54 : 0.44, dur: 0.18, col: s.perfect ? HOTC : GOLD })]);
+    E.push([at(1, 0), () => { vfx.crescentCleave({ pos: rootW(), yaw: s.yaw0, radius: R * boost, spanDeg: span, sweep: s.durs[1], perfect: s.perfect }); post.speed = Math.max(post.speed, s.perfect ? 0.36 : 0.24); sfx('crescent', 0.8); sfx('fire_whoosh', 0.75); }]);
     E.push([at(1, 0.6), () => { let any = false;
       for (const t of dummies) if (inArc(t, ch.pos, R, span / 2 * Math.PI / 180, s.fwd)) { any = true; const dir = V(t.pos.x - ch.pos.x, 0, t.pos.z - ch.pos.z).normalize();
         strike(t, DMG[0], dir, { push: 0.7, kind: s.perfect ? 'perfect' : '' }); t.addMark(SKC[0].combo_effect.applies_marks); burns.ignite(t, t.center(0.5).addScaledVector(dir, -0.13), dir, 3); }
-      if (any) { feel(fb); sfx('impact1'); } }]);
+      if (any) { feel(fb, s.perfect); sfx('impact1'); } }]);
   } else if (s.i === 1) {
     const R = hb.radius * WORLD * (s.perfect ? 4.4 / hb.radius : 1);
-    E.push([at(0, 0.3), () => sfx('spin')]);
-    E.push([at(1, 0), () => { vfx.crimsonVortex({ pos: rootW(), radius: R, dur: s.durs[1] + 0.2, perfect: s.perfect }); sfx('vortex_roar', 0.6); }]);
+    E.push([at(0, 0.3), () => { sfx('spin'); vfx.spinWindup({ pos: rootW(), radius: R * 0.92, dur: s.durs[0] * 0.75 }); }]);
+    E.push([at(1, 0), () => { vfx.crimsonVortex({ pos: rootW(), radius: R, dur: s.durs[1] + 0.2, perfect: s.perfect }); post.speed = Math.max(post.speed, 0.22); sfx('vortex_roar', 0.6); }]);
     for (let k = 0; k < hb.hits; k++) E.push([at(1, (k + 0.5) / hb.hits), () => { let any = false;
       for (const t of dummies) if (inArc(t, ch.pos, R, Math.PI, s.fwd)) { any = true; const dir = V(t.pos.x - ch.pos.x, 0, t.pos.z - ch.pos.z).normalize();
         strike(t, DMG[1], dir, { push: 0.25, kind: s.perfect ? 'perfect' : '' });
         if (!s.hitOnce.has(t)) { s.hitOnce.add(t); t.addMark(SKC[1].combo_effect.applies_marks); burns.ignite(t, t.center(0.45).addScaledVector(dir, -0.13), dir, 2); } }
-      if (any) { feel(fb); sfx('impact2', 0.7); } }]);
+      if (any) { feel(fb, s.perfect); sfx('impact2', 0.7); } }]);
     s.pull = { R, force: hb.pull_force_inward * WORLD };
   } else if (s.i === 2) {
     const R = hb.radius * WORLD, off = hb.offset_forward * WORLD;
     E.push([at(0, 0.05), () => sfx('leap')]);
-    E.push([at(0, 0.72), () => vfx.slamCleave({ pos: rootW(), yaw: s.yaw0, sweep: s.durs[0] * 0.28 + s.durs[1] * 0.23, perfect: s.perfect })]);
+    E.push([at(0, 0.42), () => {
+      const landEst = ch.pos.clone().addScaledVector(s.fwd, off + 0.28);
+      vfx.leapBurst({ pos: rootW(), yaw: s.yaw0, targetPos: landEst, radius: R * 0.75 * boost });
+      ch.hsv += 0.85;
+    }]);
+    E.push([at(0, 0.68), () => vfx.slamCleave({ pos: rootW(), yaw: s.yaw0, sweep: s.durs[0] * 0.32 + s.durs[1] * 0.23, perfect: s.perfect })]);
     E.push([at(1, 0.23), () => {
       const tip = swordW(SW_TIP), c = V(tip.x, 0, tip.z), hc = ch.pos.clone().addScaledVector(s.fwd, off);
       vfx.slamImpact({ at: c, radius: R * 0.75 * boost, perfect: s.perfect, yaw: s.yaw0 });
+      ch.hsv -= 1.65;
+      prints.stamp('L'); prints.stamp('R');
+      post.speed = Math.max(post.speed, s.perfect ? 0.48 : 0.36);
       sfx('slam'); sfx('crack', 0.6); sfx('flame_erupt', 0.8); vfx.later(0.12, () => sfx('debris', 0.55)); impactFrame(GOLD, 2, true); shockwave(V(c.x, 0.05, c.z), 0.3, 0.55, 1.0); grade.uniforms.uAb.value = 1.0;
       flashLight(V(c.x, 0.35, c.z), 0xff7020, 2.2, 0.32, 3.2);
       let any = false;
@@ -1657,18 +1800,24 @@ function skillEvents(s) {
         t.stun = 0.8; t.vy = 1.9; t.y = 0.001; t.vel.addScaledVector(dir, 0.6);
         if (s.perfect) t.slow = 2; burns.ignite(t, t.center(0.3).addScaledVector(dir, -0.13), dir, 3); }
       if (s.perfect) { s.zone = { c, R: R * 0.9, t: 2 }; zones.push(s.zone); }
-      feel(fb); if (any) sfx('impact2', 0.5); }]);
+      feel(fb, s.perfect); if (any) sfx('impact2', 0.5); }]);
   } else {
     const R = hb.radius * WORLD;
     E.push([at(0, 0.0), () => sfx('charge')]);
     E.push([at(1, 0.0), () => { s.void = vfx.eclipseCompress({ pos: rootW(), dur: s.durs[1], radius: 1.12 }); sfx('void_suck', 0.7); sfx('eclipse_hum', 0.45); }]);
+    E.push([at(1, 0.84), () => vfx.bladeGlint({ pos: swordW(SW_TIP), size: 0.62, dur: 0.22, col: HOTC })]);
     E.push([at(2, 0.0), () => {
       const marked = dummies.some(t => t.marks >= TOTAL.required_marks && inArc(t, ch.pos, R, Math.PI, s.fwd));
       s.totality = (s.chained && s.perfect) || marked;
       vfx.eclipseDetonate({ pos: rootW(), radius: R, perfect: s.perfect, totality: s.totality });
+      ch.hsv -= 1.9;
+      post.speed = Math.max(post.speed, s.totality ? 0.62 : 0.46);
       sfx('cut'); sfx('shatter', 0.9); sfx('eclipse_boom', s.totality ? 0.95 : 0.8); sfx('eclipse_hum', 0.3); vfx.later(0.15, () => sfx('lava_crackle', 0.5)); vfx.later(1.3, () => sfx('void_collapse', 0.65));
-      impactFrame(s.totality ? HOTC : GOLD, 2, true); shockwave(V(ch.pos.x, 0.4, ch.pos.z), 0.6, 0.8, 1.3); grade.uniforms.uAb.value = 1.5;
-      flashLight(V(ch.pos.x, 0.75, ch.pos.z), 0xff9a3c, 2.4, 0.32, 5.4); feel(SKC[3].feedback); s.detT = 0;
+      impactFrame(s.totality ? HOTC : GOLD, 2, true);
+      shockwave(V(ch.pos.x, 0.4, ch.pos.z), 0.58, 0.72, 1.3);
+      vfx.later(0.085, () => shockwave(V(ch.pos.x, 0.4, ch.pos.z), 0.76, 0.88, 0.95));
+      grade.uniforms.uAb.value = 1.5;
+      flashLight(V(ch.pos.x, 0.75, ch.pos.z), 0xff9a3c, 2.4, 0.32, 5.4); feel(SKC[3].feedback, s.perfect || s.totality); s.detT = 0;
       post.flash = s.totality ? 0.22 : 0.16;
       if (s.totality) { flash(0.06); cue('totality'); }
       detonateHit(s, R, 0); }]);
@@ -1841,22 +1990,25 @@ function locoPose() {
   const bank = clamp(-ch.yawRate * v * 0.06, -0.25, 0.25);
   const crouch = ch.jumpT > 0 ? -0.07 * Math.sin(Math.PI * 0.5 * (1 - ch.jumpT / 0.1)) : 0;
   const idle = 1 - move;
-  // standing keeps the fighting stance (hips turned 0.15 rad, the sword side forward); moving squares up
-  const hipsRot = [lerp(0.04, lean * 0.5, move), lerp(0.15, pelvYaw, move), roll + bank * 0.5];
-  const chest = [lerp(0.06, lean * 0.6, move) + 0.25 * ch.air, lerp(-0.05, -1.5 * pelvYaw, move), -roll * 0.6 + bank * 0.5];
-  const hipsOff = [sway, -0.03 + bob - 0.012 * run + ch.hs + crouch, 0];
+  const swayIdle = Math.sin(simT * 1.05) * idle;
+  const breathIdle = Math.sin(simT * 2.05) * idle;
+  // standing keeps a living martial guard (hips turned 0.16 rad, breathing weight shift, sword tip poised); moving squares up cleanly
+  const hipsRot = [lerp(0.045 + breathIdle * 0.014, lean * 0.52, move), lerp(0.16 + swayIdle * 0.032, pelvYaw, move), roll + bank * 0.52 + swayIdle * 0.018];
+  const chest = [lerp(0.065 - breathIdle * 0.018, lean * 0.62, move) + 0.25 * ch.air, lerp(-0.055 - swayIdle * 0.024, -1.55 * pelvYaw, move), -roll * 0.6 + bank * 0.52 - swayIdle * 0.015];
+  const hipsOff = [sway + swayIdle * 0.009, -0.03 + bob - 0.012 * run + ch.hs + crouch + breathIdle * 0.0055, 0];
   // arms swing against the legs; elbows fold and hands rise as the run builds
-  const kA = lerp(0.07, 0.12, run) * move;
+  const kA = lerp(0.075, 0.13, run) * move;
   const RUN_HAND = [0.22, 0.46, -0.04], RUN_DIR = [0.28, -0.48, -0.83];
-  const hand = [lerp(STANCE.hand[0], RUN_HAND[0], run), lerp(STANCE.hand[1], RUN_HAND[1], run) + 0.05 * ch.air + 0.006 * Math.sin(simT * 1.3) * idle, lerp(STANCE.hand[2], RUN_HAND[2], run) - kA * 0.6 * armPh];
-  const dir = [lerp(STANCE.dir[0], RUN_DIR[0], run), lerp(STANCE.dir[1], RUN_DIR[1], run), lerp(STANCE.dir[2], RUN_DIR[2], run)];
-  const handR = [STANCE.handR[0] + 0.02 * run, STANCE.handR[1] + 0.07 * run + 0.015 * Math.abs(armPh) + 0.08 * ch.air + 0.005 * Math.sin(simT * 1.3 + 1.0) * idle, STANCE.handR[2] + kA * armPh];
+  const hand = [lerp(STANCE.hand[0], RUN_HAND[0], run) + swayIdle * 0.008, lerp(STANCE.hand[1], RUN_HAND[1], run) + 0.05 * ch.air + 0.011 * breathIdle, lerp(STANCE.hand[2], RUN_HAND[2], run) - kA * 0.6 * armPh];
+  const dir = [lerp(STANCE.dir[0], RUN_DIR[0], run) + swayIdle * 0.025, lerp(STANCE.dir[1], RUN_DIR[1], run) + breathIdle * 0.022, lerp(STANCE.dir[2], RUN_DIR[2], run)];
+  const handR = [STANCE.handR[0] + 0.02 * run - swayIdle * 0.009, STANCE.handR[1] + 0.07 * run + 0.015 * Math.abs(armPh) + 0.08 * ch.air + 0.012 * Math.sin(simT * 2.05 + 0.8) * idle, STANCE.handR[2] + kA * armPh];
   return { pos: ch.pos, y: ch.y, yaw: ch.yaw, pitch: 0, hipsOff, hipsRot, chest, hand, dir, handR,
     feetW: { L: feet.L.pos, R: feet.R.pos }, footYaw: { L: feet.L.yaw, R: feet.R.yaw }, footPitch: { L: feet.L.pitch, R: feet.R.pitch },
     air: ch.air, look: null, lookYaw: ch.lookYaw, lookW: 1, yawRate: ch.yawRate };
 }
 
 // ---------------------------------------------------------------- skill pose: combo tracks in the caster's frame
+const prevSkFoot = { L: null, R: null };
 function warpAt(s, t) { if (s.i !== 3 || t < 5.12) return 0; const u = clamp((t - 5.12) / 0.2, 0, 1); return s.warp * (1 - (1 - u) ** 3); }
 function skillPose(dt) {
   const s = cur, t = s.st;
@@ -1867,12 +2019,22 @@ function skillPose(dt) {
   const bw = smooth01(s.tau / s.blendT); yaw = s.yawFrom + angDiff(s.yawFrom, yaw) * bw;
   const prevYaw = ch.yaw; ch.yaw = yaw; ch.yawRate = angDiff(prevYaw, yaw) / Math.max(dt, 1e-4);
   // pinned (IV): the feet keep their place relative to the body, not to where the keyed dash would carry it
-  const foot = (k, side) => { const f = tr[k](t); const ox = s.pin ? tr.rootX(t)[0] : s.c0x, oz = s.pin ? tr.rootZ(t)[0] : s.c0z;
+  const foot = (k) => { const f = tr[k](t); const ox = s.pin ? tr.rootX(t)[0] : s.c0x, oz = s.pin ? tr.rootZ(t)[0] : s.c0z;
     return (s.pin ? ch.pos.clone() : s.pos0.clone().add(s.corr)).add(rotY(V((f[0] - ox) * KS, 0, (f[2] - oz) * KS), s.yaw0)).setY(f[1] * KS); };
+  const fL = foot('footL'), fR = foot('footR');
+  // dynamic natural ankle pitch (toe push-off on lunges / lifts) + subtle athletic stance turnout
+  const fPitch = (curP, prevP) => {
+    const hLift = clamp((curP.y - ANKLE) * 2.8, 0, 0.42);
+    const vy = prevP && dt > 1e-4 ? clamp((curP.y - prevP.y) / dt, -2.5, 2.5) : 0;
+    return clamp(hLift * 0.72 + vy * 0.08, -0.22, 0.44);
+  };
+  const fpL = fPitch(fL, prevSkFoot.L), fpR = fPitch(fR, prevSkFoot.R);
+  prevSkFoot.L = fL.clone(); prevSkFoot.R = fR.clone();
   const look = s.target ? s.target.pos.clone().setY(0.6) : s.aim.clone().setY(0.6);
-  const fy = s.yaw0 + tr.rootYaw(t)[0] - s.cyaw0 + tr.hipsRot(t)[1] * 0.5;
+  const fy = s.yaw0 + tr.rootYaw(t)[0] - s.cyaw0 + tr.hipsRot(t)[1] * 0.52;
+  const turnout = 0.13;
   return { pos: ch.pos, y: tr.rootY ? 0 : 0, yTrack: rootY(t), yaw, pitch: tr.rootPitch(t)[0], hipsOff: tr.hipsOff(t).map((v, k) => v + (k === 1 ? ch.hs : 0)), hipsRot: tr.hipsRot(t), chest: tr.chest(t),
-    hand: tr.hand(t), dir: tr.dir(t), handR: tr.handR(t), feetW: { L: foot('footL'), R: foot('footR') }, footYaw: { L: fy, R: fy }, footPitch: { L: 0, R: 0 },
+    hand: tr.hand(t), dir: tr.dir(t), handR: tr.handR(t), feetW: { L: fL, R: fR }, footYaw: { L: fy + turnout, R: fy - turnout }, footPitch: { L: fpL, R: fpR },
     air: tr.air(t)[0], look, lookW: tr.look(t)[0], lookYaw: 0, yawRate: ch.yawRate };
 }
 
@@ -1880,10 +2042,10 @@ function skillPose(dt) {
 const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 const TUCK_LS = V(0.1, 0.17, 0.0), TUCK_RS = V(-0.1, 0.13, 0.07);
 const cape = [
-  { a: 0.06, v: 0, s: 0, sv: 0 },
-  { a: 0.05, v: 0, s: 0, sv: 0 },
-  { a: 0.04, v: 0, s: 0, sv: 0 },
-  { a: 0.03, v: 0, s: 0, sv: 0 },
+  { a: 0.06, v: 0, s: 0, sv: 0, tw: 0, twv: 0 },
+  { a: 0.05, v: 0, s: 0, sv: 0, tw: 0, twv: 0 },
+  { a: 0.04, v: 0, s: 0, sv: 0, tw: 0, twv: 0 },
+  { a: 0.03, v: 0, s: 0, sv: 0, tw: 0, twv: 0 },
 ];
 const prevRoot = V(), rootVel = V(), edgeS = V(1, 0, 0); let prevTipR = null;
 function applyPose(P, dt) {
@@ -1894,90 +2056,120 @@ function applyPose(P, dt) {
   const piv = V(0, 0.44 * KS, 0), pivR = piv.clone().applyQuaternion(qr);
   B.root.position.set(P.pos.x, y, P.pos.z).add(piv).sub(pivR);
   B.root.quaternion.copy(qr);
-  // overlap: the spine trails the pelvis, the head trails the chest, spin and somersault leave the head behind
+  // overlap wave: pelvis initiates, spine & chest trail with subtle underdamped whip, neck & head settle gracefully
   const H = sprHips.step(P.hipsRot, dt), C = sprChest.step(P.chest, dt);
   const lagH = [H[0] - P.hipsRot[0], H[1] - P.hipsRot[1], H[2] - P.hipsRot[2]];
   const lagC = [C[0] - P.chest[0], C[1] - P.chest[1], C[2] - P.chest[2]];
-  const spinLag = clamp(-P.yawRate * 0.02, -0.3, 0.3);
-  const breath = Math.sin(simT * 2.2) * 0.020;
+  const spinLag = clamp(-P.yawRate * 0.024, -0.34, 0.34);
+  const breath = Math.sin(simT * 2.1) * 0.022;
   B.hips.position.add(V(...P.hipsOff).multiplyScalar(KS));
   B.hips.quaternion.copy(Q(P.hipsRot[0], P.hipsRot[1], P.hipsRot[2]));
-  B.spine.quaternion.copy(Q(P.chest[0] * 0.4 + lagH[0] * 0.45, P.chest[1] * 0.4 + lagH[1] * 0.45 + spinLag * 0.3, P.chest[2] * 0.4 + lagH[2] * 0.45));
-  B.chest.quaternion.copy(Q(P.chest[0] * 0.6 + breath, P.chest[1] * 0.6 + spinLag * 0.4, P.chest[2] * 0.6));
+  B.spine.quaternion.copy(Q(P.chest[0] * 0.42 + lagH[0] * 0.50, P.chest[1] * 0.42 + lagH[1] * 0.52 + spinLag * 0.34, P.chest[2] * 0.42 + lagH[2] * 0.48));
+  B.chest.quaternion.copy(Q(P.chest[0] * 0.58 + lagC[0] * 0.22 + breath, P.chest[1] * 0.58 + lagC[1] * 0.26 + spinLag * 0.44, P.chest[2] * 0.58 + lagC[2] * 0.22));
   rig.model.updateMatrixWorld(true);
   {
-    // head: looks at the target (or leads the turn), stays level against the pelvis bob, lags the chest
-    let yawH = P.lookYaw - (P.hipsRot[1] + P.chest[1]) * 0.7, pitchH = -P.chest[0] * 0.4;
+    // head: tracks target with smooth neck-to-head wave propagation and inertial lag
+    let yawH = P.lookYaw - (P.hipsRot[1] + P.chest[1]) * 0.7, pitchH = -P.chest[0] * 0.42;
     if (P.look) {
       const hp = B.head.getWorldPosition(V()), dirW = P.look.clone().sub(hp).normalize();
       const dl = dirW.applyQuaternion(B.neck.getWorldQuaternion(new THREE.Quaternion()).invert());
-      yawH = clamp(Math.atan2(dl.x, dl.z), -0.75, 0.75) * P.lookW; pitchH = clamp(-Math.asin(clamp(dl.y, -1, 1)), -0.5, 0.45) * P.lookW;
+      yawH = clamp(Math.atan2(dl.x, dl.z), -0.78, 0.78) * P.lookW; pitchH = clamp(-Math.asin(clamp(dl.y, -1, 1)), -0.5, 0.45) * P.lookW;
     }
-    yawH += lagC[1] * 0.55 + spinLag; pitchH += lagC[0] * 0.55;
-    B.neck.quaternion.copy(Q(pitchH * 0.32, yawH * 0.35, lagC[2] * 0.25));
-    B.head.quaternion.copy(Q(pitchH * 0.68, yawH * 0.65, lagC[2] * 0.35));
+    yawH += lagC[1] * 0.58 + spinLag * 0.9; pitchH += lagC[0] * 0.52;
+    B.neck.quaternion.copy(Q(pitchH * 0.34, yawH * 0.38, lagC[2] * 0.28));
+    B.head.quaternion.copy(Q(pitchH * 0.66, yawH * 0.62, lagC[2] * 0.38));
     B.neck.updateMatrixWorld(true);
   }
   const rootM = B.root.matrixWorld, toW = (v) => V(v[0], v[1], v[2]).applyMatrix4(rootM);
   const fwdH = V(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, P.yaw + P.hipsRot[1], 0)));
+  const sideH = V(fwdH.z, 0, -fwdH.x);
+  const crouchDepth = clamp((-P.hipsOff[1] - 0.05) / 0.22, 0, 1);
   for (const [side, tuck] of [['L', TUCK_LS], ['R', TUCK_RS]]) {
     const leap = cur && cur.i === 2 && cur.st < 3.42 ? 1 : 0;
     const tk = tuck.clone().lerp(V(Math.sign(tuck.x) * 0.06, 0.05, 0.02), leap);
     const target = P.feetW[side].clone().lerp(tk.multiplyScalar(KS).applyMatrix4(rootM), P.air);
     const thigh = B['thigh_' + side], shin = B['shin_' + side], foot = B['foot_' + side], toe = B['toe_' + side];
     const hipW = thigh.getWorldPosition(V());
-    twoBone(thigh, shin, foot, target, hipW.clone().add(target).multiplyScalar(0.5).add(fwdH.clone().multiplyScalar(0.55)), BEND_KNEE);
+    // Athletic outward knee flare during deep crouches & combat stances prevents knock-kneed squats
+    const kneeOut = (side === 'L' ? 1 : -1) * (0.09 + crouchDepth * 0.17);
+    const kneePole = hipW.clone().add(target).multiplyScalar(0.5).addScaledVector(fwdH, 0.55).addScaledVector(sideH, kneeOut);
+    twoBone(thigh, shin, foot, target, kneePole, BEND_KNEE);
     const fq = new THREE.Quaternion().setFromEuler(new THREE.Euler(P.footPitch[side] + P.air * 0.55, P.footYaw[side], 0, 'YXZ'));
     foot.quaternion.copy(foot.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(fq));
     // Counter-bend toe joint during heel-lift so boot forefoot stays flush with the stone floor
-    if (toe) toe.quaternion.copy(Q(clamp(-P.footPitch[side] * 0.65, -0.4, 0.35), 0, 0));
+    if (toe) toe.quaternion.copy(Q(clamp(-P.footPitch[side] * 0.68, -0.42, 0.36), 0, 0));
     foot.updateMatrixWorld(true);
   }
-  // sword arm: natural clavicle elevation/protraction + smoothed 2-bone IK + wrist edge alignment
+  // sword arm: clavicle-scapula coupling + dynamically steered martial elbow pole + inertial blade edge follow-through
   {
     const hs = sprHand.step(P.hand, dt).map(v => v * KS), ds = sprDir.step(P.dir, dt);
     if (B.clavicle_L) {
-      const liftL = clamp((hs[1] - 0.72) * 0.45, -0.06, 0.24);
-      const reachL = clamp((hs[2] - 0.14) * 0.32, -0.14, 0.18);
+      const liftL = clamp((hs[1] - 0.70) * 0.48, -0.08, 0.28);
+      const reachL = clamp((hs[2] - 0.14) * 0.34 + spinLag * 0.18, -0.18, 0.22);
       B.clavicle_L.quaternion.copy(Q(0, -reachL, liftL));
       B.clavicle_L.updateMatrixWorld(true);
     }
     const hand = toW(hs), dirR = V(...ds).normalize(), dir = dirR.clone().transformDirection(rootM);
     const sh = B.upperarm_L.getWorldPosition(V());
-    twoBone(B.upperarm_L, B.forearm_L, B.hand_L, hand, sh.clone().add(V(0.36, -0.25, -1.0).transformDirection(rootM).multiplyScalar(0.45)), BEND_ELBOW);
+    const overheadL = smooth01((hs[1] - 0.72) / 0.52);
+    const crossL = clamp(-hs[0] * 1.45, 0, 1);
+    const poleL = V(
+      0.38 + overheadL * 0.18 - crossL * 0.08,
+      -0.25 + overheadL * 0.36 + crossL * 0.22,
+      -1.0 + overheadL * 0.72 + crossL * 0.44
+    ).transformDirection(rootM).multiplyScalar(0.46);
+    twoBone(B.upperarm_L, B.forearm_L, B.hand_L, hand, sh.clone().add(poleL), BEND_ELBOW);
     const tipR = V(...hs).addScaledVector(dirR, 0.65);
     const want = V(1, 0, 0);
-    if (prevTipR && dt > 0) { const vel = tipR.clone().sub(prevTipR); const sp = smooth01((vel.length() / dt - 0.6) / 2.2);
+    if (prevTipR && dt > 0) { const vel = tipR.clone().sub(prevTipR); const sp = smooth01((vel.length() / dt - 0.55) / 2.0);
       if (vel.lengthSq() > 1e-10) { vel.normalize(); if (vel.dot(edgeS) < 0) vel.negate(); want.lerp(vel, sp); } }
-    if (dt > 0) { prevTipR = tipR; edgeS.lerp(want, 1 - Math.exp(-14 * dt)).normalize(); }
+    if (dt > 0) { prevTipR = tipR; edgeS.lerp(want, 1 - Math.exp(-15 * dt)).normalize(); }
     const edgeR = edgeS.clone();
     orientHand(B.hand_L, dir, edgeR.transformDirection(rootM));
   }
   {
     const hr = sprHandR.step(P.handR, dt).map(v => v * KS), hand = toW(hr);
     if (B.clavicle_R) {
-      const liftR = clamp((hr[1] - 0.72) * 0.45, -0.06, 0.24);
-      const reachR = clamp((hr[2] - 0.12) * 0.32, -0.14, 0.18);
+      const liftR = clamp((hr[1] - 0.70) * 0.48, -0.08, 0.26);
+      const reachR = clamp((hr[2] - 0.12) * 0.34 - spinLag * 0.16, -0.18, 0.20);
       B.clavicle_R.quaternion.copy(Q(0, reachR, -liftR));
       B.clavicle_R.updateMatrixWorld(true);
     }
     const sh = B.upperarm_R.getWorldPosition(V());
-    twoBone(B.upperarm_R, B.forearm_R, B.hand_R, hand, sh.clone().add(V(-0.34, -0.25, -1.0).transformDirection(rootM).multiplyScalar(0.45)), BEND_ELBOW);
+    const overheadR = smooth01((hr[1] - 0.72) / 0.52);
+    const poleR = V(
+      -0.36 - overheadR * 0.16,
+      -0.24 + overheadR * 0.32,
+      -1.0 + overheadR * 0.62
+    ).transformDirection(rootM).multiplyScalar(0.46);
+    twoBone(B.upperarm_R, B.forearm_R, B.hand_R, hand, sh.clone().add(poleR), BEND_ELBOW);
   }
-  // 4-bone cape spring chain: clears legs cleanly in idle and billows with velocity, fall speed, and spin
+  // 5-axis 4-bone spiral cloak chain: graceful pitch billow, lateral whip, AND helical Y-twist during whirlwind spins & combo transitions
   const rp = B.root.getWorldPosition(V());
-  if (dt > 0) rootVel.lerp(rp.clone().sub(prevRoot).divideScalar(dt), 0.5);
+  if (dt > 0) rootVel.lerp(rp.clone().sub(prevRoot).divideScalar(dt), 0.52);
   prevRoot.copy(rp);
   const vLocal = rootVel.clone().applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, P.yaw + P.hipsRot[1], 0)).invert());
-  const lift = clamp(0.08 + vLocal.z * 0.28 - rootVel.y * 0.15 + Math.abs(P.yawRate) * 0.055, 0.02, 1.25);
-  const swayC = clamp(-vLocal.x * 0.32, -0.48, 0.48);
+  let capeBlast = comboSurge * 0.52;
+  if (cur) {
+    if (cur.i === 0 && cur.st > 1.05 && cur.st < 1.42) capeBlast = Math.max(capeBlast, 0.44);
+    else if (cur.i === 1 && cur.st > 1.82 && cur.st < 2.34) capeBlast = Math.max(capeBlast, 0.94);
+    else if (cur.i === 2 && cur.st > 2.86 && cur.st < 3.58) capeBlast = Math.max(capeBlast, 0.86);
+    else if (cur.i === 3 && cur.st > 4.40 && cur.st < 5.08) capeBlast = Math.max(capeBlast, 0.96);
+    else if (cur.i === 3 && cur.st >= 5.08 && cur.st < 5.72) capeBlast = Math.max(capeBlast, 1.12 * Math.max(0, 1 - (cur.st - 5.08) / 0.64));
+  }
+  const lift = clamp(0.09 + vLocal.z * 0.32 - rootVel.y * 0.22 + Math.abs(P.yawRate) * 0.085 + capeBlast, 0.02, 1.65);
+  const swayC = clamp(-vLocal.x * 0.36 - clamp(P.yawRate * 0.042, -0.58, 0.58), -0.74, 0.74);
+  const twistC = clamp(-P.yawRate * 0.055, -0.68, 0.68);
   if (dt > 0) cape.forEach((c, i) => {
-    const k = [72, 92, 112, 128][i], damp = [7.5, 8.0, 8.5, 9.0][i];
-    const tgt = lift * [0.46, 0.32, 0.24, 0.18][i] + (i ? cape[i - 1].a * 0.22 : 0) + 0.028 * Math.sin(simT * 1.5 - i * 0.85);
+    const k = [72, 92, 112, 130][i], damp = [6.6, 7.0, 7.6, 8.2][i];
+    const wave = (0.038 + capeBlast * 0.095) * Math.sin(simT * (2.0 + capeBlast * 6.8) - i * 1.02);
+    const tgt = lift * [0.48, 0.36, 0.27, 0.21][i] + (i ? cape[i - 1].a * 0.26 : 0) + wave;
     c.v += (k * (tgt - c.a) - damp * c.v) * dt; c.a += c.v * dt;
-    c.sv += (k * (swayC * [0.42, 0.30, 0.22, 0.16][i] - c.s) - damp * c.sv) * dt; c.s += c.sv * dt;
+    c.sv += (k * (swayC * [0.46, 0.36, 0.28, 0.22][i] - c.s) - damp * c.sv) * dt; c.s += c.sv * dt;
+    const twTgt = twistC * [0.42, 0.36, 0.30, 0.24][i] + Math.cos(simT * 2.4 - i * 0.9) * (0.02 + capeBlast * 0.08);
+    c.twv += (k * 0.85 * (twTgt - c.tw) - damp * c.twv) * dt; c.tw += c.twv * dt;
   });
-  cape.forEach((c, i) => { const cb = B['cape' + (i + 1)]; if (cb) cb.quaternion.copy(Q(c.a, 0, c.s)); });
+  cape.forEach((c, i) => { const cb = B['cape' + (i + 1)]; if (cb) cb.quaternion.copy(Q(c.a, c.tw, c.s)); });
   // a short cross-fade from the last pose whenever the body changes what drives it
   if (blend) {
     blend.t += dt; const w = smooth01(blend.t / blend.dur);
@@ -2024,28 +2216,28 @@ const prints = (() => {
     vertexShader: `attribute vec4 iD; attribute vec2 iT; varying vec2 vP; varying float vSide, vAge, vDepth;
       void main(){ vP = position.xz; vSide = iD.w; vAge = iT.x; vDepth = iT.y;
         float c = cos(iD.z), s = sin(iD.z);
-        vec2 q = position.xz * vec2(0.085, 0.15);                 // sole: 8.5 cm wide, 15 cm long (chibi boot)
+        vec2 q = position.xz * vec2(0.115, 0.21);                 // sole: heroic executioner boot scale
         vec2 w = vec2(q.x * c + q.y * s, -q.x * s + q.y * c);
         gl_Position = projectionMatrix * viewMatrix * vec4(iD.x + w.x, 0.002, iD.y + w.y, 1.0); }`,
     fragmentShader: `uniform float uTime; varying vec2 vP; varying float vSide, vAge, vDepth;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float sdE(vec2 p, vec2 r){ float k = length(p / r); return (k - 1.0) * min(r.x, r.y); }
       void main(){ float age = uTime - vAge; if (age < 0.0 || age > 10.0) discard;
-        vec2 p = vP * vec2(0.085, 0.15); p.x *= vSide;            // mirror: +x is always the outer edge
+        vec2 p = vP * vec2(0.115, 0.21); p.x *= vSide;            // mirror: +x is always the outer edge
         // forefoot pad, heel pad, a narrow waist; the arch eats the inner side of the waist
-        float fore = sdE(p - vec2(0.004, 0.032), vec2(0.04, 0.046));
-        float heel = sdE(p - vec2(0.0, -0.048), vec2(0.031, 0.03));
-        float waist = sdE(p - vec2(0.012, -0.008), vec2(0.022, 0.04));
+        float fore = sdE(p - vec2(0.006, 0.044), vec2(0.054, 0.064));
+        float heel = sdE(p - vec2(0.0, -0.066), vec2(0.042, 0.042));
+        float waist = sdE(p - vec2(0.016, -0.011), vec2(0.03, 0.056));
         float d = min(min(fore, heel), waist);
         float n = hh(floor(vP * 40.0));
-        d += (n - 0.5) * 0.003;                                   // grainy, broken outline
-        if (d > 0.006) discard;
+        d += (n - 0.5) * 0.004;                                   // grainy, broken outline
+        if (d > 0.008) discard;
         // tread: transverse lugs on the pads, a smooth waist
-        float lugs = step(0.5, fract(p.y * 95.0)) * step(min(fore, heel), 0.0);
-        float press = smoothstep(0.004, -0.004, d);
-        float rim = smoothstep(0.006, 0.002, d) * (1.0 - press);   // dust pushed out round the edge
+        float lugs = step(0.5, fract(p.y * 70.0)) * step(min(fore, heel), 0.0);
+        float press = smoothstep(0.005, -0.005, d);
+        float rim = smoothstep(0.008, 0.0025, d) * (1.0 - press); // dust pushed out round the edge
         float fade = 1.0 - smoothstep(4.0, 10.0, age);
-        float a = (press * (0.55 + 0.2 * lugs) * vDepth + rim * 0.1) * fade;
+        float a = (press * (0.55 + 0.2 * lugs) * vDepth + rim * 0.12) * fade;
         vec3 col = mix(vec3(0.045, 0.043, 0.042), vec3(0.32, 0.31, 0.3), rim);
         gl_FragColor = vec4(col, a); }`,
   });
@@ -2074,8 +2266,10 @@ const prints = (() => {
 // darken what is behind it; only the rim is above 1.0, so bloom picks out the outline, not the mass.
 const CUE_U = { value: 0 };
 const DARK_FIRE_FRAG = `uniform sampler2D uTex; uniform float uTime, uCue; varying vec2 vUv; varying float vF, vA; ${FLIP}
-  // Silky dark-eclipse fire wisps: dark smoky charcoal-crimson outer aura, glowing blood-red body,
-  // and hot ember inner heart so adjacent tongues merge into a continuous burning silhouette.
+  // Signature inverted eclipse darkness-flame (attached-fire/SKILL.md):
+  // Normal blending lets the dense inner core stay pitch-obsidian (darkening what sits behind it),
+  // mid-density burns saturated blood-crimson, and the thin outer sheath spikes HDR gold-orange (>1.0)
+  // so selective bloom outlines the silhouette crisply without flooding the mass.
   float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
@@ -2085,16 +2279,16 @@ const DARK_FIRE_FRAG = `uniform sampler2D uTex; uniform float uTime, uCue; varyi
     float n = vn(q) * 0.65 + vn(q * 2.4 + 7.1) * 0.35;
     vec2 uv = vec2(0.5 + (vUv.x - 0.5) * 0.88 + (n - 0.5) * 0.28 * vUv.y, vUv.y + (n - 0.5) * 0.08);
     float f = texture2D(uTex, flip(clamp(uv, 0.0, 1.0), vF)).r;
-    float taper = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.45, vUv.y);
-    f *= taper * (0.65 + 0.65 * n);
-    float a = smoothstep(0.1, 0.58, f) * vA;
+    float taper = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.34, vUv.y);
+    f *= taper * (0.64 + 0.64 * n);
+    float a = smoothstep(0.08, 0.62, f) * vA;
     if (a < 0.01) discard;
-    vec3 soot = vec3(0.035, 0.008, 0.014);
-    vec3 crimson = mix(vec3(0.68, 0.04, 0.055), vec3(1.25, 0.42, 0.08), uCue);
-    vec3 ember = mix(vec3(1.45, 0.48, 0.12), vec3(1.9, 0.92, 0.42), uCue);
-    vec3 col = mix(soot, crimson, smoothstep(0.14, 0.46, f));
-    col = mix(col, ember, smoothstep(0.52, 0.88, f) * (1.0 - vUv.y * 0.55));
-    gl_FragColor = vec4(col, a * 0.72); }`;
+    vec3 rimCol = mix(vec3(1.52, 0.52, 0.13), vec3(2.15, 1.28, 0.50), uCue);
+    vec3 bodyCol = mix(vec3(0.68, 0.04, 0.05), vec3(1.25, 0.42, 0.08), uCue);
+    vec3 coreCol = vec3(0.042, 0.010, 0.018);
+    vec3 col = mix(rimCol, bodyCol, smoothstep(0.14, 0.46, f));
+    col = mix(col, coreCol, smoothstep(0.56, 0.88, f) * (1.0 - vUv.y * 0.45));
+    gl_FragColor = vec4(col, a * 0.64); }`;
 const darkFire = (() => {
   const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2]); return g; };
   const dyn = (arr, k) => { const t = new THREE.InstancedBufferAttribute(arr, k); t.setUsage(THREE.DynamicDrawUsage); return t; };
@@ -2176,10 +2370,10 @@ const darkFire = (() => {
         const out = V(tmp.x - cen.x, 0, tmp.z - cen.z).normalize().multiplyScalar(0.02);
         aP.set([tmp.x + out.x, tmp.y + 0.005, tmp.z + out.z], k * 3); aL.set([lean.x, 0, lean.z], k * 3);
         // ends of the hem burn lower than its middle
-        // organic wispy dark-fire veil curling off the tattered crimson cloak hem
-        const varH = 0.65 + 0.55 * Math.abs(Math.sin(k * 1.9 + 0.7));
-        const h = 0.072 * varH * (1 + 0.22 * Math.sin(simT * 6.3 + k * 2.3) + 0.12 * Math.sin(simT * 11.7 + k * 0.9));
-        aS[k * 4] = h * 0.95; aS[k * 4 + 1] = h; aS[k * 4 + 3] = 0.48 * varH;
+        // organic wispy dark-fire veil curling seamlessly off the tattered crimson cloak hem
+        const varH = 0.68 + 0.52 * Math.abs(Math.sin(k * 1.9 + 0.7));
+        const h = 0.078 * varH * (1 + 0.22 * Math.sin(simT * 6.3 + k * 2.3) + 0.12 * Math.sin(simT * 11.7 + k * 0.9));
+        aS[k * 4] = h * 1.38; aS[k * 4 + 1] = h * 1.12; aS[k * 4 + 3] = 0.44 * varH;
       });
       ag.attributes.iP.needsUpdate = ag.attributes.iL.needsUpdate = ag.attributes.iS.needsUpdate = true; anchored.visible = true;
       // embers tear off faster when the hem moves through the air
@@ -2281,7 +2475,7 @@ const bladeFire = (() => {
   function update(dt) {
     if (!rig || dt <= 0) return;
     if (!heatAttached) { rig.bones.hand_L.add(heat); heatAttached = true; }
-    const want = cur && cur.i === 3 && cur.st > 4.56 && cur.st < 6.05 ? 1 : 0;
+    const want = cur && cur.i === 3 && cur.st > 5.08 && cur.st < 6.05 ? 1 : (cur && cur.i === 2 && cur.st > 3.36 && cur.st < 3.85 ? 0.62 : 0);
     plant += (want - plant) * (1 - Math.exp(-(want ? 9 : 3) * dt));
     heatMat.uniforms.uHeat.value = plant; heatMat.uniforms.uT.value = simT;
     let speedMax = 0;
@@ -2319,8 +2513,9 @@ const burns = (() => {
       const side = V(-dir.z, 0, dir.x).multiplyScalar((Math.random() - 0.5) * 0.18);
       const radial = V(off.x, 0, off.z).add(side); if (radial.lengthSq() < 1e-6) radial.copy(dir).multiplyScalar(-1);
       radial.setLength(0.12 + 0.02 * Math.random()); off.x = radial.x; off.z = radial.z;
+      const storedOff = t.body ? (t.body.updateMatrixWorld(true), t.body.worldToLocal(t.g.position.clone().add(off))) : off;
       if (spots.length >= K) spots.shift();
-      spots.push({ t, off, age: 0, life: 3 + Math.random() * 2, h: 0.17 + Math.random() * 0.1 });
+      spots.push({ t, off: storedOff, age: 0, life: 3 + Math.random() * 2, h: 0.17 + Math.random() * 0.1 });
     }
     if (!lights.has(t)) { const l = new THREE.PointLight(0xff4a1c, 0, 1.6, 2); scene.add(l); lights.set(t, l); }
   }
@@ -2336,9 +2531,10 @@ const burns = (() => {
       const s = spots[k];
       if (!s) { fs.off(k); continue; }
       const u = s.age / s.life;
-      const p = s.t.g.position.clone().add(s.off);
+      const p = s.t.body ? s.t.body.localToWorld(s.off.clone()) : s.t.g.position.clone().add(s.off);
       const h = s.h * Math.min(1, s.age * 8) * (1 - u * u);       // flares up, then burns down
-      fs.set(k, p, V(s.off.x, 0, s.off.z).multiplyScalar(0.25), h, 0.95);
+      const leanVec = V(s.off.x, 0, s.off.z).multiplyScalar(0.25);
+      fs.set(k, p, leanVec, h, 0.95);
       if (dt > 0 && Math.random() < dt * 4 * (1 - u)) darkFire.emit(p.clone().add(V(0, h * 0.6, 0)), V((Math.random() - 0.5) * 0.1, 0.35, (Math.random() - 0.5) * 0.1), 0.06 + 0.04 * Math.random());
     }
     fs.commit();
@@ -2378,8 +2574,12 @@ function frame(rdt) {
       s.tau += dt; s.st = animAt(s, s.tau);
       while (s.evI < s.events.length && s.tau >= s.events[s.evI][0]) { s.events[s.evI][1](); s.evI++; if (cur !== s) break; }
       if (cur === s) {
-        // rhythm window: the blade and cloak trim flare gold; a buffered press fires the moment it opens
-        if (s.win && s.tau >= s.win[0] && s.tau <= s.win[1] && !s.missed && !s.late) { rhythmCue = Math.max(rhythmCue, 0.7); if (s.buffered) chainNext(); }
+        // rhythm window: the blade and cloak trim flare gold; a buffered press or active auto-combo kata chains seamlessly
+        if (s.win && s.tau >= s.win[0] && s.tau <= s.win[1] && !s.missed && !s.late) {
+          rhythmCue = Math.max(rhythmCue, 0.72);
+          const autoReady = autoCombo && s.tau >= s.win[0] + Math.min(0.06, (s.win[1] - s.win[0]) * 0.28);
+          if (s.buffered || autoReady) chainNext();
+        }
         if (cur === s && s.pull && s.tau > phaseStart(s, 1) && s.tau < phaseStart(s, 2)) {
           // Huyết Toàn draws everything in reach toward the spin: an inward acceleration, capped speed
           for (const t of dummies) { const v = V(ch.pos.x - t.pos.x, 0, ch.pos.z - t.pos.z), d = v.length();
@@ -2387,30 +2587,44 @@ function frame(rdt) {
         }
         if (cur === s && s.tau >= s.total) endSkill();
       }
-      // Nhật Thực: the world dims while the void forms, then snaps back at the detonation
-      if (cur && cur.i === 3) { const c0 = phaseStart(cur, 1), c1 = phaseStart(cur, 2);
+      // Kinetic lens anticipation & release curves (hit-feel-post/SKILL.md)
+      if (cur && cur.i === 0) {
+        const c1 = phaseStart(cur, 1);
+        fovOff = cur.tau < c1 ? -1.2 * smooth01(cur.tau / Math.max(0.01, c1)) : 1.8 * Math.exp(-(cur.tau - c1) * 9.0);
+      } else if (cur && cur.i === 1) {
+        fovOff = 1.4 * Math.sin(clamp(cur.tau / Math.max(0.1, cur.total), 0, 1) * Math.PI);
+      } else if (cur && cur.i === 2) {
+        const c1 = phaseStart(cur, 1) + cur.durs[1] * 0.23;
+        fovOff = cur.tau < c1 ? -2.8 * smooth01(cur.tau / Math.max(0.01, c1)) : 3.4 * Math.exp(-(cur.tau - c1) * 6.5);
+      } else if (cur && cur.i === 3) { const c0 = phaseStart(cur, 1), c1 = phaseStart(cur, 2);
         dark = cur.tau < c0 ? smooth01((cur.tau - c0 + 0.12) / 0.12) * 0.3 : cur.tau < c1 ? 0.3 + 0.7 * smooth01((cur.tau - c0) / (c1 - c0)) : Math.max(0, 1 - smooth01((cur.tau - c1 - 0.55) / 0.75)) * 0.92;
         // lens: a slow push-in while the void compresses, then a kick out on the detonation that settles back
         fovOff = cur.tau < c0 ? 0 : cur.tau < c1 ? -4 * smooth01((cur.tau - c0) / (c1 - c0)) : 7 * Math.exp(-(cur.tau - c1) * 5) * Math.min(1, (cur.tau - c1) / 0.03) - 4 * Math.exp(-(cur.tau - c1) * 40); }
     }
+    comboSurge = Math.max(0, comboSurge - dt * 2.4);
     if (cur) P = skillPose(dt);
     else { if (started && dt > 0) updateLoco(dt); P = locoPose(); }
     if (dt > 0) applyPose(P, dt);
-    // blade trail
+    // blade trail: stays lush and continuous across chained combos with escalating combo stage heat (I -> IV)
     const tip = swordW(SW_TIP), root = swordW(SW_ROOT);
-    const active = !!cur && TRAIL_WIN.some(([a, b]) => cur.st > a && cur.st < b);
-    updateTrail(simT, root, tip, active);
-    // the cut sheds blood-red sand off its outer half, left behind in the air as the blade passes
-    if (active && dt > 0 && prevTipD) { const vt = tip.clone().sub(prevTipD).divideScalar(dt);
+    const active = !!cur && (TRAIL_WIN.some(([a, b]) => cur.st > a && cur.st < b) || comboSurge > 0.35);
+    const comboStage = cur ? (cur.chained ? cur.i : Math.min(cur.i, 1)) : 0;
+    updateTrail(simT, root, tip, active, cur && cur.chained ? 0.19 : 0.15);
+    // the cut sheds blood-red sand and escalating golden eclipse sparks off its outer half as the blade passes
+    if (active && dt > 0 && prevTipD) {
+      const vt = tip.clone().sub(prevTipD).divideScalar(dt);
       for (let k = 0; k < 10; k++) { const f = 0.45 + Math.random() * 0.6, p = root.clone().lerp(tip, f).lerp(prevTipD.clone().lerp(prevRootD, 1 - f), Math.random());
-        vfx.dust(p, vt.clone().multiplyScalar(0.06), { n: 1, spread: 0.35 }); } }
+        vfx.dust(p, vt.clone().multiplyScalar(0.06), { n: 1, spread: 0.35 }); }
+      if (comboStage >= 1 || comboSurge > 0.15) vfx.comboFlowSpark?.({ root, tip, vel: vt, stage: comboStage + comboSurge });
+    }
     prevTipD = tip.clone(); prevRootD = root.clone();
     trail.mat.uniforms.uCol.value.copy(CRIMSON);
-    trail.mat.uniforms.uCue.value = rhythmCue;
+    trail.mat.uniforms.uCue.value = Math.max(rhythmCue, comboSurge * 0.85);
+    trail.mat.uniforms.uStage.value = comboStage;
     // Dynamic hero sculpting rim light + live weapon fire bounce tracking the Broad-Dao tip
     heroRim.position.set(ch.pos.x - 0.85, ch.y + 1.55, ch.pos.z - 0.75);
     bladeLight.position.copy(tip).add(V(0, 0.08, 0));
-    bladeLight.intensity = (active ? 1.85 : 0.62) + rhythmCue * 1.1;
+    bladeLight.intensity = (active ? 1.95 + comboStage * 0.25 : 0.65) + Math.max(rhythmCue, comboSurge) * 1.15;
     if (cur && cur.i === 2 && cur.st > 3.45 && cur.st < 3.85 && Math.random() < 0.5 && dt > 0) vfx.ember(V(tip.x, 0.02, tip.z), V((Math.random() - 0.5) * 0.8, 0.6 + Math.random(), (Math.random() - 0.5) * 0.8), { life: 0.4, size: 0.009 });
   }
   // Subtle ambient volcanic embers drifting across the dark hex arena + cyan arcane motes rising off sanctuary obelisks
@@ -2464,6 +2678,20 @@ function frame(rdt) {
     }
   }
   vfx.update(dt);
+  // Drive real-time wet basalt puddle fire reflections + thermal air heat-haze distortion from live fire radiance
+  {
+    const fr = vfx.getFireRadiance();
+    const useVfx = fr.intensity > bladeLight.intensity * 0.65 && fr.pos;
+    const tgtPos = useVfx ? fr.pos : bladeLight.position;
+    const tgtCol = useVfx ? fr.color : bladeLight.color;
+    const tgtInt = Math.min(4.2, fr.intensity + bladeLight.intensity * 0.55);
+    const kF = 1 - Math.exp(-16 * Math.max(rdt, 1 / 60));
+    FU.uFirePos.value.lerp(tgtPos, kF);
+    FU.uFireCol.value.lerp(tgtCol, kF);
+    FU.uFireInt.value += (tgtInt - FU.uFireInt.value) * kF;
+    const wantHeat = clamp(0.18 + fr.intensity * 0.26 + (cur && cur.i >= 2 ? 0.25 : 0), 0, 1.0);
+    grade.uniforms.uHeat.value += (wantHeat - grade.uniforms.uHeat.value) * (1 - Math.exp(-8 * Math.max(rdt, 1 / 60)));
+  }
   updateFloaters(dt);
   grade.uniforms.uAb.value = Math.max(0, grade.uniforms.uAb.value - rdt * 5);
   if (post.speed > 0) post.speed = Math.max(0, post.speed - dt * 10);
@@ -2478,9 +2706,11 @@ function frame(rdt) {
     camS4 += ((cur && cur.i === 3 ? 1 : 0) - camS4) * (1 - Math.exp(-3.5 * rdt));
     // the leap-slam swings the camera round to the sword side, so the spike of fire beside the blade is not hidden behind the body
     camS3 += ((cur && cur.i === 2 ? 1 : 0) - camS3) * (1 - Math.exp(-3 * rdt));
+    // the crimson whirlwind drifts the lens gracefully around the spiral cloak & cyclone ribbons
+    camS2 += ((cur && cur.i === 1 ? 1 : 0) - camS2) * (1 - Math.exp(-3.2 * rdt));
     camShoulder += ((cur ? 0 : 1) - camShoulder) * (1 - Math.exp(-4 * rdt));
-    const dWant = camDist + camS4 * 1.25 + camS3 * 0.3 + (cur && cur.i === 1 ? 0.22 : 0), cp = camPitch + (Math.min(camPitch, 0.26) - camPitch) * Math.max(camS4, camS3 * 0.6);
-    const cy = camYaw + CAM_S3_YAW * camS3;
+    const dWant = camDist + camS4 * 1.25 + camS3 * 0.3 + camS2 * 0.26, cp = camPitch + (Math.min(camPitch, 0.25) - camPitch) * Math.max(camS4, camS3 * 0.62);
+    const cy = camYaw + CAM_S3_YAW * camS3 + 0.34 * camS2;
     const dir = V(Math.sin(cy) * Math.cos(cp), Math.sin(cp), Math.cos(cy) * Math.cos(cp));
     const side = V(Math.cos(cy), 0, -Math.sin(cy)).multiplyScalar(SHOULDER * camShoulder);
     // keep the columns and obelisks out of the lens: shorten the boom where it would pass through one (fast in, slow out)
@@ -2569,6 +2799,10 @@ for (const el of document.querySelectorAll('.slot')) { const l = el.querySelecto
 $('#jump').addEventListener('click', (e) => { e.stopPropagation(); jump(); });
 for (const el of document.querySelectorAll('#bar, .top')) el.addEventListener('pointerdown', (e) => e.stopPropagation());
 const slowBtn = $('#slow'); slowBtn.addEventListener('click', () => { slowMo = !slowMo; slowBtn.setAttribute('aria-pressed', slowMo); });
+const comboBtn = $('#comboBtn'); comboBtn?.addEventListener('click', () => {
+  if (autoCombo) { autoCombo = false; comboBtn.setAttribute('aria-pressed', 'false'); }
+  else startAutoCombo();
+});
 const soundBtn = $('#sound'); soundBtn.addEventListener('click', () => { soundOn = !soundOn; soundBtn.setAttribute('aria-pressed', soundOn); if (windGain) windGain.gain.value = soundOn ? 0.35 : 0; });
 const bonesBtn = $('#bones'); bonesBtn.addEventListener('click', () => {
   if (!rig) return;
@@ -2596,5 +2830,5 @@ if (rig) {
 }
 resize();
 if (new URLSearchParams(location.search).has('rec')) {
-  window.__dbgScene = scene; window.__play = { frame, start: () => { $('#start').style.display = 'none'; started = true; }, keys, attack, castDirect, jump, ch, gait, feet, get cur() { return cur; }, get rig() { return rig; }, dummies, vfx, get slow() { return slowMo; }, set slow(v) { slowMo = v; }, camera, set cam(v) { [camYaw, camPitch, camDist] = v; } };
+  window.__dbgScene = scene; window.__play = { frame, start: () => { $('#start').style.display = 'none'; started = true; }, keys, attack, castDirect, playCombo: startAutoCombo, jump, ch, gait, feet, get cur() { return cur; }, get rig() { return rig; }, dummies, vfx, get slow() { return slowMo; }, set slow(v) { slowMo = v; }, camera, set cam(v) { [camYaw, camPitch, camDist] = v; } };
 } else renderer.setAnimationLoop(() => frame(Math.min(clock.getDelta(), 0.05)));
