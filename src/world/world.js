@@ -33,7 +33,7 @@ export class World {
     for (const [k, gs] of this.batches) {
       const [mat, zone] = k.split('|'), far = zone === 'far', cells = new Map();
       for (const g of gs) { g.computeBoundingBox(); const b = g.boundingBox, c = zone !== 'castle' && !far ? `${Math.floor((b.min.x + b.max.x) / 2 / 44)},${Math.floor((b.min.z + b.max.z) / 2 / 44)}` : ''; (cells.get(c) || cells.set(c, []).get(c)).push(g); }
-      for (const l of cells.values()) { const mesh = new THREE.Mesh(weld(merge(l)), mats[mat]); mesh.castShadow = mat !== 'glowWindow' && !far && !(this.cheap && zone === 'castle'); mesh.receiveShadow = !far; mesh.matrixAutoUpdate = false; this.group.add(mesh); }
+      for (const l of cells.values()) { const mesh = new THREE.Mesh(weld(merge(l)), mats[mat]); mesh.castShadow = mat !== 'glowWindow' && mat !== 'roseWindow' && !far && !(this.cheap && zone === 'castle'); mesh.receiveShadow = !far; mesh.matrixAutoUpdate = false; this.group.add(mesh); }
     }
     this.batches.clear();
   }
@@ -85,7 +85,7 @@ export class World {
     A('brick', new THREE.ExtrudeGeometry(gate, { depth: 7, bevelEnabled: true, bevelSize: 0.2, bevelThickness: 0.2, bevelSegments: 1, curveSegments: 20 }), M(0, 0, Z - 3.5));
     for (let i = 0; i < 4; i++) { const w = 6.7 + i * 0.75; A('statue', archRing(w, 21 + i * 0.85, 0.5, 0.9), M(0, 0, Z + 3.4 + i * 0.55 - 0.4)); for (const s of [-1, 1]) A('statue', cyl(0.34, 0.3, 14, 10), M(s * (w + 0.35), 0, Z + 4 + i * 0.6)); }
     A('iron', box(13.6, 24, 0.6, 0.05), M(0, 11, Z + 0.5)); for (let i = -6; i <= 6; i++) A('iron', cyl(0.16, 0.16, 21, 6), M(i * 1.02, 0, Z + 1.4)); for (let i = 1; i < 9; i++) A('iron', box(13.2, 0.26, 0.26, 0.05), M(0, i * 2.3, Z + 1.5));
-    A('glowWindow', new THREE.CircleGeometry(6.4, 32), M(0, 40, Z - 0.4)); // rose window
+    A('roseWindow', new THREE.CircleGeometry(6.4, 32), M(0, 40, Z - 0.4)); // rose window
     for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; A('brick', box(0.34, 5.8, 0.6, 0.05), M(Math.sin(a) * 3.4, 40 + Math.cos(a) * 3.4, Z + 0.3, 0, 0, -a)); A('brick', new THREE.TorusGeometry(1.05, 0.17, 5, 14), M(Math.sin(a + 0.26) * 4.7, 40 + Math.cos(a + 0.26) * 4.7, Z + 0.3)); }
     A('brick', new THREE.TorusGeometry(6.4, 0.55, 8, 40), M(0, 40, Z + 3.7)); A('brick', new THREE.TorusGeometry(2.1, 0.25, 6, 24), M(0, 40, Z + 0.3));
     this.col.box(0, Z, 17, 6, 0, 60);

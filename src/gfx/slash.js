@@ -14,7 +14,7 @@ const HEAD = FOE + /* glsl */`varying vec4 vK; varying float vD; varying vec3 vP
 const FIRE = HEAD + /* glsl */`void main(){
   float age=vK.x, d=vK.z-uLag, px=fwidth(vK.y); if(age>=1.||d<0.) discard;
   float w=uW*(.16+.84*smoothstep(0.,.75,d))*smoothstep(0.,1.5,vK.w)*pow(1.-age,.45); // a needle at the head, a point where the cut began
-  float v=1.-(1.-vK.y)/max(w,1e-3); if(v<=0.) discard;
+  float v=1.-(1.-vK.y)/max(w,1e-3), steel=(1.-uThin)*smoothstep(.20,.0,d)*smoothstep(.30,.0,age)*smoothstep(0.,.5,vK.w)*smoothstep(.0,.25,vK.y); if(v<=0.&&steel<.01) discard; v=max(v,0.); // steel: the blade itself shines along its whole length while it cuts
   float s=vK.w+uSeed, aa=clamp(px/max(w,1e-3),.002,.6); vec2 q=vec2(s*.11-d*.03,v*1.25);
   float torn=smoothstep(.17,.42,N(q+vec2(-uTime*.55,uTime*.10))*N(q*vec2(2.3,1.9)+vec2(uTime*.8,-uTime*.2)+.37)*1.7);
   float burn=smoothstep(age*1.25-.22,age*1.25+.04,torn*.45+v*.45+.12);            // burns away from the inside and the tail
@@ -31,7 +31,8 @@ const FIRE = HEAD + /* glsl */`void main(){
     c+=mix(gold*1.6,white*3.4,hot)*hair(v-.970,.015,aa)*(.65+.5*torn)+mix(uC,gold,.5)*smoothstep(.935,.97,v)*smoothstep(1.,.98,v)*.35;
   }
   c+=white*head*hot*1.25;
-  gl_FragColor=vec4(c*burn*uP*(1.-age*age)*smoothstep(uNear,uNear*3.2,vD)*(1.-.78*onFoe(vP)),1.); }`; // it thins out over the man it strikes, or nobody sees him struck
+  c*=burn*step(.0001,v)*(1.-.78*onFoe(vP)); c+=mix(uE,white,.6)*steel*steel*(.35+.65*vK.y)*1.5;
+  gl_FragColor=vec4(c*uP*(1.-age*age)*smoothstep(uNear,uNear*3.2,vD),1.); }`; // it thins out over the man it strikes, or nobody sees him struck
 const DARK = HEAD + /* glsl */`void main(){
   float age=vK.x/${SMOKE.toFixed(2)}, d=vK.z; if(age>=1.) discard;
   float w=1.05*smoothstep(0.,1.1,d)*smoothstep(0.,1.3,vK.w); float v=1.-(1.-vK.y)/max(w,1e-3); if(v<=0.) discard;

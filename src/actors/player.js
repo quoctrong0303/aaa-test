@@ -3,7 +3,7 @@ import { Humanoid, sample, makePose, gait, copyPose, mixPose } from './rig.js';
 import { PA } from './anims.js';
 import { buildPlayer, buildGodslayerSword } from './models.js';
 import { hero, dressRig } from './hero.js';
-import { overlay, moves, cadence } from './mocap.js';
+import { overlay, moves, cadence, TUNE } from './mocap.js';
 import { M } from '../gfx/geo.js';
 import { Cape } from './cape.js';
 import { Trail } from '../gfx/slash.js';
@@ -96,7 +96,7 @@ export class Player {
     }
     this.rig.group.rotation.y = this.yaw + (this.act?.spinA || 0); this.rig.apply(target, dt); this.mocap(dt); this.rig.group.updateMatrixWorld(true);
     // blade sweep
-    this.rig.bladeWorld(0.15, 1.64); const h = this.act?.c.hit; if (h && this.act.t >= h[0] - 0.02 && this.act.t <= h[1] + 0.05 && !this.act.air) { trailOn = true; if (this.act.t >= h[0] && this.act.t <= h[1]) G.bladeHits(this, this.pb, this.pt, this.rig.base, this.rig.tip); } if (this.act?.name === 'execute' && this.act.t > 0.3 && this.act.t < 1.2) trailOn = true; { const w = this.act?.c.heavy || this.act?.name === 'execute' ? 1.25 : 1, m = this.trail.push(this.rig.base, this.rig.tip, trailOn, w); if (trailOn) G.vfx.edge(this, this.rig.tip, this.pt, m, dt, w); } this.pb.copy(this.rig.base); this.pt.copy(this.rig.tip);
+    this.rig.bladeWorld(0.15, 1.64); const h = this.act?.c.hit; if (h && this.act.t >= h[0] - 0.02 && this.act.t <= h[1] + 0.05 && !this.act.air) { trailOn = !(moves[this.act.name] && this.act.t > TUNE[this.act.name]?.cutEnd); if (this.act.t >= h[0] && this.act.t <= h[1]) G.bladeHits(this, this.pb, this.pt, this.rig.base, this.rig.tip); } if (this.act?.name === 'execute' && this.act.t > 0.3 && this.act.t < 1.2) trailOn = true; { const w = this.act?.c.heavy || this.act?.name === 'execute' ? 1.25 : 1, m = this.trail.push(this.rig.base, this.rig.tip, trailOn, w); if (trailOn) G.vfx.edge(this, this.rig.tip, this.pt, m, dt, w); } this.pb.copy(this.rig.base); this.pt.copy(this.rig.tip);
     this.updateCape(dt); shared.uPlayer.value.copy(this.pos);
   }
   // Captured motion, where a clip exists, drawn over the keyed pose

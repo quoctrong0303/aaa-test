@@ -157,6 +157,7 @@ export function initMaterials(renderer, texSize, cheap = false) {
   mats.spear = weather(std('metal', { color: 0x4a4644, metalness: 0.85 }), { ash: 0.35, reach: 0.3, tall: 3 });
   mats.gold = weather(std('metal', { color: 0x9c7436, metalness: 0.95, roughness: 0.9 }), { ash: 0.3, laid: true });
   mats.glowWindow = new THREE.MeshStandardMaterial({ color: 0x0a0503, emissive: 0xff7a2a, emissiveIntensity: 1.5, roughness: 0.6 });
+  mats.roseWindow = mats.glowWindow.clone(); // the great one over the gate: it burns low during the last fight, or it outshines the god's face in front of it
 }
 
 // One material drives a whole character: per-vertex colour + (metal, rough, emissive).

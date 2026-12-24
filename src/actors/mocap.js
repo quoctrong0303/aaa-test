@@ -12,7 +12,8 @@ const BIND = { upperR: zrot(-SIDE), foreR: zrot(-SIDE), // the hilt runs from th
   handR: new Q4().setFromUnitVectors(new V3(0, 0, 1), new V3(-0.35, 0.35, 0.87).normalize()).multiply(new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(-1, 0, 0), new V3(0, 0, 1), new V3(0, 1, 0)))), upperL: zrot(SIDE), foreL: zrot(SIDE), handL: zrot(SIDE) };
 export const moves = {};
 // Per clip: lean the upper body into the cut (radians, for cuts captured too high to land) and seconds around the impact played at true speed
-const TUNE = { light1: { lean: 0.42, linger: 0.06 } }, UPPER = ['spine', 'chest', 'neck', 'upperR', 'foreR', 'handR', 'upperL', 'foreL', 'handL'], LEAN = new Q4(), XA = new V3(1, 0, 0);
+// cutEnd: when the captured cut is over and the arms only lift the sword away; no trail is drawn after it
+export const TUNE = { light1: { lean: 0.42, linger: 0.06, cutEnd: 0.325 } }, UPPER = ['spine', 'chest', 'neck', 'upperR', 'foreR', 'handR', 'upperL', 'foreL', 'handL'], LEAN = new Q4(), XA = new V3(1, 0, 0);
 
 export async function loadMoves() {
   if (!file) return; const d = await (await fetch(file)).json(), i16 = (s) => new Int16Array(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer);
